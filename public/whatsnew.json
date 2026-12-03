@@ -1,4 +1,23 @@
 {
-  "latest": null,
-  "releases": []
+  "latest": "1.0.0",
+  "releases": [
+    {
+      "version": "1.0.0",
+      "date": "2026-12-03",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Add game client with PixiJS board, synthesized SFX and all play modes"
+        },
+        {
+          "kind": "new",
+          "text": "Polish lobby, PWA assets and docs"
+        },
+        {
+          "kind": "new",
+          "text": "Add PostHog analytics and session replay"
+        }
+      ]
+    }
+  ]
 }
