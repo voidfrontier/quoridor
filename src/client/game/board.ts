@@ -1,0 +1,738 @@
+// PixiJS board: renders the game state, animates every move and wall with
+// GSAP, and turns pointer input into actions.
+
+import { gsap } from 'gsap';
+import { Application, Container, Graphics, Rectangle, type FederatedPointerEvent } from 'pixi.js';
+import { COLORS } from '../../shared/protocol';
+import {
+  type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
+  canPlaceWall, distances, goalOf, pawnMoves,
+} from '../../shared/rules';
+import { buzz, sfx } from '../audio';
+import { Particles } from './particles';
+
+// Board geometry in "board units"; the whole board is scaled to fit the screen.
+const C = 78; // cell size
+const G = 20; // groove (wall slot) width
+const PAD = 34;
+const STEP = C + G;
+export const BOARD = PAD * 2 + SIZE * C + (SIZE - 1) * G;
+
+const cellX = (x: number) => PAD + x * STEP;
+const cellCenter = (x: number) => cellX(x) + C / 2;
+
+const BOARD_BG = 0x4b2fb8;
+const BOARD_EDGE = 0x2e1a80;
+const CELL = 0xf1ebff;
+const CELL_SHADE = 0xc9bdf2;
+
+const hex = (c: string) => parseInt(c.slice(1), 16);
+const SEAT_COLORS = COLORS.map(hex);
+
+function darken(c: number, f: number) {
+  const r = ((c >> 16) & 255) * f, g = ((c >> 8) & 255) * f, b = (c & 255) * f;
+  return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+}
+
+export interface BoardCallbacks {
+  onAction(a: Action): void;
+  onInvalid(): void;
+}
+
+class PawnSprite {
+  root = new Container();
+  shadow = new Graphics();
+  body = new Container();
+  aura = new Graphics();
+  ring = new Graphics();
+  eyes = new Container();
+  pupils: Graphics[] = [];
+  lids = new Graphics();
+  bobPhase = Math.random() * Math.PI * 2;
+  lift = 0;
+  hopping = false;
+
+  constructor(readonly seat: number) {
+    const col = SEAT_COLORS[seat];
+    this.aura.circle(0, 0, 46).fill({ color: 0xff3b3b, alpha: 0.35 });
+    this.aura.visible = false;
+    this.ring.circle(0, 0, 40).stroke({ width: 6, color: 0xffffff, alpha: 0.9 });
+    this.ring.visible = false;
+    this.shadow.ellipse(0, 22, 26, 9).fill({ color: 0x000000, alpha: 0.28 });
+
+    const g = new Graphics();
+    // Blobby body with a darker belly and a shine.
+    g.roundRect(-28, -30, 56, 56, 26).fill(darken(col, 0.72));
+    g.roundRect(-28, -34, 56, 54, 26).fill(col);
+    g.ellipse(-12, -22, 9, 6).fill({ color: 0xffffff, alpha: 0.45 });
+    // Cheeks
+    g.circle(-17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
+    g.circle(17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
+    this.body.addChild(g);
+
+    for (const ex of [-10, 10]) {
+      const white = new Graphics().ellipse(ex, -12, 8, 9).fill(0xffffff);
+      const pupil = new Graphics().circle(0, 0, 4.2).fill(0x1d1240);
+      pupil.position.set(ex, -11);
+      this.pupils.push(pupil);
+      this.eyes.addChild(white, pupil);
+    }
+    this.lids.visible = false;
+    this.lids.rect(-19, -22, 38, 20).fill(col);
+    this.eyes.addChild(this.lids);
+    const mouth = new Graphics().arc(0, 2, 7, 0.15 * Math.PI, 0.85 * Math.PI).stroke({ width: 3, color: 0x1d1240 });
+    this.body.addChild(this.eyes, mouth);
+    this.root.addChild(this.aura, this.ring, this.shadow, this.body);
+  }
+
+  lookAt(dx: number, dy: number) {
+    const len = Math.hypot(dx, dy) || 1;
+    for (const [i, p] of this.pupils.entries()) {
+      const base = i === 0 ? -10 : 10;
+      gsap.to(p, { x: base + (dx / len) * 3, y: -11 + (dy / len) * 3, duration: 0.2 });
+    }
+  }
+
+  blink() {
+    this.lids.visible = true;
+    window.setTimeout(() => { this.lids.visible = false; }, 110);
+  }
+}
+
+export class BoardView {
+  app = new Application();
+  private root = new Container();
+  private bg = new Graphics();
+  private tints = new Graphics();
+  private hints = new Container();
+  private wallsLayer = new Container();
+  private ghost = new Graphics();
+  private ghostPawn = new Graphics();
+  private pawnsLayer = new Container();
+  private fx!: Particles;
+  private screenFx!: Particles;
+  private pawns: PawnSprite[] = [];
+  private wallSprites = new Map<string, Graphics>();
+  private state: GameState | null = null;
+  private viewRotation = 0;
+  private ready: Promise<void>;
+  private destroyed = false;
+
+  /** Seat that can act on this device right now (null = input locked). */
+  private activeSeat: number | null = null;
+  wallMode = false;
+  orient: Orientation = 'h';
+  private pending: Wall | null = null; // touch: previewed wall waiting for a confirming tap
+  private hoverWall: Wall | null = null;
+  private hoverCell: Pos | null = null;
+  private legal: Pos[] = [];
+  private busy = false;
+  private blinkTimer = 0;
+  private danger = new Set<number>();
+  onDanger: (seat: number, steps: number) => void = () => {};
+  onPendingChange: (w: Wall | null) => void = () => {};
+
+  constructor(private host: HTMLElement, private cb: BoardCallbacks) {
+    this.ready = this.init();
+  }
+
+  private async init() {
+    await this.app.init({
+      resizeTo: this.host,
+      backgroundAlpha: 0,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    if (this.destroyed) { this.app.destroy(true); return; }
+    this.host.appendChild(this.app.canvas);
+    this.fx = new Particles();
+    this.screenFx = new Particles();
+    this.drawBoard();
+    this.ghost.visible = false;
+    this.ghostPawn.visible = false;
+    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.pawnsLayer, this.fx.layer);
+    this.root.pivot.set(BOARD / 2, BOARD / 2);
+    this.app.stage.addChild(this.root, this.screenFx.layer);
+
+    const stage = this.app.stage;
+    stage.eventMode = 'static';
+    stage.hitArea = new Rectangle(0, 0, 1e5, 1e5);
+    stage.on('pointermove', (e) => this.onPointerMove(e));
+    stage.on('pointerdown', (e) => this.onPointerDown(e));
+    stage.on('pointerleave', () => { if (!this.pending) this.clearHover(); });
+    this.app.canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      this.rotateWall();
+    });
+
+    this.app.ticker.add((t) => this.tick(t.deltaMS));
+    this.layout();
+    this.app.renderer.on('resize', () => this.layout());
+  }
+
+  whenReady() { return this.ready; }
+
+  destroy() {
+    this.destroyed = true;
+    gsap.killTweensOf(this.root);
+    try { this.app.destroy(true, { children: true }); } catch { /* not initialised yet */ }
+  }
+
+  private layout() {
+    const w = this.app.screen.width, h = this.app.screen.height;
+    const s = Math.min(w, h) / BOARD * 0.98;
+    this.root.scale.set(s);
+    this.root.position.set(w / 2, h / 2);
+  }
+
+  private drawBoard() {
+    const g = this.bg;
+    g.clear();
+    g.roundRect(0, 10, BOARD, BOARD, 40).fill(BOARD_EDGE);
+    g.roundRect(0, 0, BOARD, BOARD, 40).fill(BOARD_BG);
+    // Subtle dotted pattern in the grooves.
+    for (let y = 0; y < SIZE; y++) {
+      for (let x = 0; x < SIZE; x++) {
+        g.roundRect(cellX(x), cellX(y) + 5, C, C, 16).fill(CELL_SHADE);
+        g.roundRect(cellX(x), cellX(y), C, C, 16).fill(CELL);
+      }
+    }
+    for (let y = 0; y < WSIZE; y++) {
+      for (let x = 0; x < WSIZE; x++) {
+        g.circle(cellX(x + 1) - G / 2, cellX(y + 1) - G / 2, 3.5).fill({ color: 0xffffff, alpha: 0.25 });
+      }
+    }
+  }
+
+  private drawTints(s: GameState) {
+    const g = this.tints;
+    g.clear();
+    for (let seat = 0; seat < s.n; seat++) {
+      if (s.out[seat]) continue;
+      const goal = goalOf(s.n, seat);
+      const col = SEAT_COLORS[seat];
+      for (let i = 0; i < SIZE; i++) {
+        const [x, y] = goal === 'top' ? [i, 0] : goal === 'bottom' ? [i, SIZE - 1]
+          : goal === 'left' ? [0, i] : [SIZE - 1, i];
+        g.roundRect(cellX(x) + 4, cellX(y) + 4, C - 8, C - 8, 12).fill({ color: col, alpha: 0.22 });
+      }
+      // Goal stripe on the board edge
+      const t = 10;
+      if (goal === 'top') g.roundRect(PAD, PAD - t - 8, BOARD - PAD * 2, t, 5).fill(col);
+      if (goal === 'bottom') g.roundRect(PAD, BOARD - PAD + 8, BOARD - PAD * 2, t, 5).fill(col);
+      if (goal === 'left') g.roundRect(PAD - t - 8, PAD, t, BOARD - PAD * 2, 5).fill(col);
+      if (goal === 'right') g.roundRect(BOARD - PAD + 8, PAD, t, BOARD - PAD * 2, 5).fill(col);
+    }
+  }
+
+  /** Rotate so that `seat` starts at the bottom. */
+  setViewSeat(seat: number | null, n: number) {
+    let r = 0;
+    if (seat !== null) r = n === 2 ? (seat === 1 ? Math.PI : 0) : -seat * Math.PI / 2;
+    this.viewRotation = r;
+    this.root.rotation = r;
+    for (const p of this.pawns) { p.body.rotation = -r; p.shadow.rotation = -r; }
+  }
+
+  /** Replace the whole state without animation. */
+  async sync(s: GameState) {
+    await this.ready;
+    if (this.destroyed) return;
+    this.state = s;
+    this.drawTints(s);
+    // Pawns
+    for (const p of this.pawns) p.root.destroy({ children: true });
+    this.pawns = [];
+    for (let i = 0; i < s.n; i++) {
+      const p = new PawnSprite(i);
+      p.body.rotation = -this.viewRotation;
+      p.shadow.rotation = -this.viewRotation;
+      p.root.position.set(cellCenter(s.pawns[i].x), cellCenter(s.pawns[i].y));
+      p.root.visible = !s.out[i];
+      this.pawnsLayer.addChild(p.root);
+      this.pawns.push(p);
+    }
+    // Walls
+    this.wallsLayer.removeChildren().forEach((c) => c.destroy());
+    this.wallSprites.clear();
+    for (const w of s.walls) this.wallsLayer.addChild(this.makeWall(w, w.by));
+    this.danger.clear();
+    this.refresh();
+  }
+
+  private makeWall(w: Wall, by: number): Graphics {
+    const col = SEAT_COLORS[by];
+    const g = new Graphics();
+    const len = C * 2 + G, th = G - 2;
+    if (w.o === 'h') {
+      g.roundRect(-len / 2, -th / 2 + 4, len, th, th / 2).fill(darken(col, 0.6));
+      g.roundRect(-len / 2, -th / 2, len, th, th / 2).fill(col);
+      g.roundRect(-len / 2 + 8, -th / 2 + 3, len - 16, 4, 2).fill({ color: 0xffffff, alpha: 0.45 });
+      g.position.set(cellX(w.x) + len / 2, cellX(w.y + 1) - G / 2);
+    } else {
+      g.roundRect(-th / 2 + 3, -len / 2 + 3, th, len, th / 2).fill(darken(col, 0.6));
+      g.roundRect(-th / 2, -len / 2, th, len, th / 2).fill(col);
+      g.roundRect(-th / 2 + 3, -len / 2 + 8, 4, len - 16, 2).fill({ color: 0xffffff, alpha: 0.45 });
+      g.position.set(cellX(w.x + 1) - G / 2, cellX(w.y) + len / 2);
+    }
+    this.wallSprites.set(`${w.x},${w.y},${w.o}`, g);
+    return g;
+  }
+
+  /** Animate one action from `before` to `after`. Resolves when the animation finishes. */
+  async play(seat: number, a: Action, after: GameState): Promise<void> {
+    await this.ready;
+    if (this.destroyed) return;
+    this.busy = true;
+    this.clearHover();
+    this.hints.removeChildren().forEach((c) => c.destroy());
+    const before = this.state!;
+    this.state = after;
+    try {
+      if (a.type === 'move') await this.animateMove(seat, before.pawns[seat], a);
+      else await this.animateWall(seat, a);
+    } finally {
+      this.busy = false;
+    }
+    if (this.destroyed) return;
+    this.drawTints(after);
+    for (let i = 0; i < after.n; i++) {
+      if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
+    }
+    this.refresh();
+  }
+
+  private animateMove(seat: number, from: Pos, to: Pos): Promise<void> {
+    const p = this.pawns[seat];
+    const dx = to.x - from.x, dy = to.y - from.y;
+    const isJump = Math.abs(dx) + Math.abs(dy) > 1;
+    p.lookAt(...this.screenDir(dx, dy));
+    const tx = cellCenter(to.x), ty = cellCenter(to.y);
+    const height = isJump ? 90 : 46;
+    const dur = isJump ? 0.48 : 0.34;
+    if (isJump) sfx.jump(); else sfx.hop();
+    return new Promise((resolve) => {
+      p.hopping = true;
+      const tl = gsap.timeline({
+        onComplete: () => {
+          p.hopping = false;
+          sfx.land();
+          this.dust(tx, ty + 18, SEAT_COLORS[seat], isJump ? 16 : 9);
+          resolve();
+        },
+      });
+      tl.to(p.body.scale, { x: 1.2, y: 0.78, duration: 0.07, ease: 'power2.out' })
+        .to(p.root, { x: tx, y: ty, duration: dur, ease: 'power1.inOut' })
+        .to(p, {
+          lift: height, duration: dur / 2, ease: 'power2.out', yoyo: true, repeat: 1,
+        }, '<')
+        .to(p.body.scale, { x: 0.86, y: 1.18, duration: dur / 2 }, '<')
+        .to(p.body, { rotation: -this.viewRotation + (isJump ? Math.PI * 2 * Math.sign(dx || 1) : 0), duration: dur }, '<')
+        .to(p.body.scale, { x: 1.25, y: 0.75, duration: 0.06 })
+        .to(p.body.scale, { x: 1, y: 1, duration: 0.35, ease: 'elastic.out(1.2, 0.4)' });
+      if (isJump) tl.set(p.body, { rotation: -this.viewRotation });
+    });
+  }
+
+  private animateWall(seat: number, w: Wall): Promise<void> {
+    const g = this.makeWall(w, seat);
+    this.wallsLayer.addChild(g);
+    const fy = g.y;
+    g.alpha = 0;
+    g.scale.set(2.2);
+    sfx.wallWhoosh();
+    return new Promise((resolve) => {
+      gsap.timeline({ onComplete: resolve })
+        .to(g, { alpha: 1, duration: 0.1 })
+        .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: 'power3.in' }, '<')
+        .add(() => {
+          sfx.wallThud();
+          buzz(30);
+          this.shake(10);
+          const along = w.o === 'h';
+          for (let i = -2; i <= 2; i++) {
+            const ox = along ? i * 34 : 0, oy = along ? 0 : i * 34;
+            this.dust(g.x + ox, fy + oy, 0xffffff, 3);
+          }
+          this.sparkle(g.x, fy, SEAT_COLORS[seat], 10);
+        })
+        .to(g.scale, { x: w.o === 'h' ? 1.06 : 0.9, y: w.o === 'h' ? 0.9 : 1.06, duration: 0.06 })
+        .to(g.scale, { x: 1, y: 1, duration: 0.3, ease: 'elastic.out(1, 0.35)' });
+    });
+  }
+
+  /** Convert a board-space direction to the screen direction for eye tracking. */
+  private screenDir(dx: number, dy: number): [number, number] {
+    const r = this.viewRotation;
+    // Pupils live inside the counter-rotated body, i.e. in screen space.
+    return [dx * Math.cos(r) - dy * Math.sin(r), dx * Math.sin(r) + dy * Math.cos(r)];
+  }
+
+  private shake(intensity: number) {
+    const ox = this.root.x, oy = this.root.y;
+    const tl = gsap.timeline({ onComplete: () => this.layout() });
+    for (let i = 0; i < 6; i++) {
+      const k = intensity * (1 - i / 6);
+      tl.to(this.root, { x: ox + (Math.random() - 0.5) * k * 2, y: oy + (Math.random() - 0.5) * k * 2, duration: 0.035 });
+    }
+    tl.to(this.root, { x: ox, y: oy, duration: 0.05 });
+  }
+
+  /** Short zoom punch, used for dramatic moments. */
+  punch(amount = 0.04) {
+    const s = this.root.scale.x;
+    gsap.timeline()
+      .to(this.root.scale, { x: s * (1 + amount), y: s * (1 + amount), duration: 0.12, ease: 'power2.out' })
+      .to(this.root.scale, { x: s, y: s, duration: 0.4, ease: 'elastic.out(1, 0.5)' });
+  }
+
+  private dust(x: number, y: number, color: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 60 + Math.random() * 160;
+      this.fx.spawn({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6 - 40,
+        size: 5 + Math.random() * 7, color, life: 0.45 + Math.random() * 0.3, gravity: 200, shape: 'circle',
+      });
+    }
+  }
+
+  private sparkle(x: number, y: number, color: number, n: number) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 150 + Math.random() * 250;
+      this.fx.spawn({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, size: 6 + Math.random() * 6,
+        color, life: 0.5 + Math.random() * 0.4, gravity: 300, shape: 'star',
+      });
+    }
+  }
+
+  private poof(seat: number) {
+    const p = this.pawns[seat];
+    this.dust(p.root.x, p.root.y, 0xdddddd, 24);
+    gsap.to(p.root.scale, { x: 0, y: 0, duration: 0.3, ease: 'back.in', onComplete: () => { p.root.visible = false; } });
+  }
+
+  /** Confetti across the whole screen and a victory dance. */
+  celebrate(winner: number) {
+    const p = this.pawns[winner];
+    if (p) {
+      gsap.timeline({ repeat: 5 })
+        .to(p, { lift: 60, duration: 0.25, ease: 'power2.out' })
+        .to(p.body.scale, { x: 0.85, y: 1.2, duration: 0.25 }, '<')
+        .to(p, { lift: 0, duration: 0.22, ease: 'bounce.out' })
+        .to(p.body.scale, { x: 1.2, y: 0.85, duration: 0.1 })
+        .to(p.body.scale, { x: 1, y: 1, duration: 0.1 });
+      gsap.to(p.body, { rotation: `+=${Math.PI * 4}`, duration: 1.2, ease: 'power2.inOut', delay: 0.3 });
+      this.sparkle(p.root.x, p.root.y, SEAT_COLORS[winner], 40);
+    }
+    this.punch(0.06);
+    const w = this.app.screen.width, h = this.app.screen.height;
+    const burst = (delay: number) => window.setTimeout(() => {
+      if (this.destroyed) return;
+      sfx.confettiPop();
+      for (let i = 0; i < 90; i++) {
+        const fromLeft = i % 2 === 0;
+        this.screenFx.spawn({
+          x: fromLeft ? 0 : w, y: h * 0.75,
+          vx: (fromLeft ? 1 : -1) * (200 + Math.random() * 500), vy: -(500 + Math.random() * 700),
+          size: 7 + Math.random() * 8, color: SEAT_COLORS[i % 4] ?? 0xffffff,
+          life: 2.2 + Math.random(), gravity: 700, shape: 'rect', spin: (Math.random() - 0.5) * 16, drag: 0.6,
+        });
+      }
+    }, delay);
+    burst(0); burst(600); burst(1300);
+  }
+
+  /** Screen position (CSS px, relative to the canvas) of a seat's pawn. */
+  pawnScreenPos(seat: number): { x: number; y: number } | null {
+    const p = this.pawns[seat];
+    if (!p) return null;
+    const g = p.root.getGlobalPosition();
+    return { x: g.x, y: g.y };
+  }
+
+  // ------------------------------------------------------------ input state
+
+  setActiveSeat(seat: number | null) {
+    this.activeSeat = seat;
+    this.pending = null;
+    this.onPendingChange(null);
+    this.refresh();
+  }
+
+  setWallMode(on: boolean) {
+    this.wallMode = on;
+    this.pending = null;
+    this.onPendingChange(null);
+    this.clearHover();
+    this.refresh();
+  }
+
+  rotateWall() {
+    this.orient = this.orient === 'h' ? 'v' : 'h';
+    sfx.rotate();
+    if (this.pending) {
+      this.pending = { ...this.pending, o: this.orient };
+      this.onPendingChange(this.pending);
+      this.showGhost(this.pending);
+    } else if (this.hoverWall) {
+      this.hoverWall = { ...this.hoverWall, o: this.orient };
+      this.showGhost(this.hoverWall);
+    }
+  }
+
+  /** Confirm the wall previewed on touch devices. */
+  confirmPending() {
+    if (!this.pending || this.activeSeat === null || !this.state) return;
+    const w = this.pending;
+    if (canPlaceWall(this.state, this.activeSeat, w)) {
+      this.pending = null;
+      this.onPendingChange(null);
+      this.clearHover();
+      this.cb.onAction({ type: 'wall', ...w });
+    } else {
+      this.cb.onInvalid();
+      this.flashGhost();
+    }
+  }
+
+  cancelPending() {
+    this.pending = null;
+    this.onPendingChange(null);
+    this.clearHover();
+  }
+
+  private refresh() {
+    const s = this.state;
+    if (!s) return;
+    this.hints.removeChildren().forEach((c) => c.destroy());
+    this.legal = [];
+    for (let i = 0; i < s.n; i++) {
+      const p = this.pawns[i];
+      if (!p) continue;
+      p.ring.visible = s.winner === null && s.turn === i && !s.out[i];
+      if (p.ring.visible) {
+        gsap.killTweensOf(p.ring.scale);
+        p.ring.scale.set(1);
+        gsap.to(p.ring.scale, { x: 1.18, y: 1.18, duration: 0.6, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+      }
+    }
+    // Danger: someone is 1-2 steps from their goal.
+    const d = distances(s);
+    for (let i = 0; i < s.n; i++) {
+      const close = !s.out[i] && s.winner === null && d[i] >= 1 && d[i] <= 2;
+      const p = this.pawns[i];
+      if (p) p.aura.visible = close;
+      if (close && !this.danger.has(i)) {
+        this.danger.add(i);
+        this.onDanger(i, d[i]);
+      } else if (close && d[i] === 1 && this.danger.has(i) && !this.danger.has(100 + i)) {
+        this.danger.add(100 + i);
+        this.onDanger(i, 1);
+      }
+      if (!close) { this.danger.delete(i); this.danger.delete(100 + i); }
+    }
+    if (this.activeSeat === null || s.winner !== null || s.turn !== this.activeSeat || this.busy) return;
+    this.legal = pawnMoves(s, this.activeSeat);
+    if (this.wallMode) return;
+    const col = SEAT_COLORS[this.activeSeat];
+    for (const m of this.legal) {
+      const dot = new Graphics().circle(0, 0, 14).fill({ color: col, alpha: 0.7 });
+      dot.circle(0, 0, 22).stroke({ width: 4, color: col, alpha: 0.35 });
+      dot.position.set(cellCenter(m.x), cellCenter(m.y));
+      dot.scale.set(0);
+      gsap.to(dot.scale, { x: 1, y: 1, duration: 0.35, ease: 'back.out(3)', delay: Math.random() * 0.1 });
+      this.hints.addChild(dot);
+    }
+  }
+
+  private boardPoint(e: FederatedPointerEvent) {
+    return this.root.toLocal(e.global);
+  }
+
+  /** Nearest wall anchor to a board point. */
+  private anchorAt(px: number, py: number, o: Orientation): Wall {
+    const ax = Math.round((px - PAD + G / 2) / STEP) - 1;
+    const ay = Math.round((py - PAD + G / 2) / STEP) - 1;
+    // For a horizontal wall the anchor is the left cell; centre the wall on the pointer.
+    const cx = o === 'h' ? Math.floor((px - PAD - C / 2) / STEP) : ax;
+    const cy = o === 'v' ? Math.floor((py - PAD - C / 2) / STEP) : ay;
+    return {
+      x: Math.max(0, Math.min(WSIZE - 1, cx)),
+      y: Math.max(0, Math.min(WSIZE - 1, cy)),
+      o,
+    };
+  }
+
+  /** Which groove (if any) a board point sits in. */
+  private grooveAt(px: number, py: number): Orientation | null {
+    const lx = px - PAD, ly = py - PAD;
+    if (lx < 0 || ly < 0 || lx > BOARD - 2 * PAD || ly > BOARD - 2 * PAD) return null;
+    const inV = lx % STEP > C - 4; // between columns
+    const inH = ly % STEP > C - 4; // between rows
+    if (inV && inH) return this.orient;
+    if (inH) return 'h';
+    if (inV) return 'v';
+    return null;
+  }
+
+  private cellAt(px: number, py: number): Pos | null {
+    const x = Math.floor((px - PAD) / STEP), y = Math.floor((py - PAD) / STEP);
+    if (x < 0 || y < 0 || x >= SIZE || y >= SIZE) return null;
+    return { x, y };
+  }
+
+  private canInteract() {
+    return this.activeSeat !== null && !this.busy && this.state?.winner === null
+      && this.state?.turn === this.activeSeat;
+  }
+
+  private onPointerMove(e: FederatedPointerEvent) {
+    if (!this.canInteract() || this.pending) return;
+    if (e.pointerType === 'touch' && !this.wallMode) return;
+    const p = this.boardPoint(e);
+    const groove = this.wallMode ? this.orient : this.grooveAt(p.x, p.y);
+    const s = this.state!;
+    if (groove && s.wallsLeft[this.activeSeat!] > 0) {
+      if (!this.wallMode) this.orient = groove;
+      const w = this.anchorAt(p.x, p.y, groove);
+      if (!this.hoverWall || w.x !== this.hoverWall.x || w.y !== this.hoverWall.y || w.o !== this.hoverWall.o) {
+        this.hoverWall = w;
+        this.showGhost(w);
+      }
+      this.hoverCell = null;
+      this.ghostPawn.visible = false;
+      this.app.canvas.style.cursor = 'pointer';
+      return;
+    }
+    this.hoverWall = null;
+    this.ghost.visible = false;
+    const c = this.cellAt(p.x, p.y);
+    const legal = c && this.legal.some((m) => m.x === c.x && m.y === c.y);
+    if (legal && (!this.hoverCell || this.hoverCell.x !== c.x || this.hoverCell.y !== c.y)) {
+      this.hoverCell = c;
+      this.ghostPawn.clear();
+      this.ghostPawn.roundRect(-30, -30, 60, 60, 26).fill({ color: SEAT_COLORS[this.activeSeat!], alpha: 0.35 });
+      this.ghostPawn.position.set(cellCenter(c.x), cellCenter(c.y));
+      this.ghostPawn.visible = true;
+      sfx.hover();
+    } else if (!legal) {
+      this.hoverCell = null;
+      this.ghostPawn.visible = false;
+    }
+    this.app.canvas.style.cursor = legal ? 'pointer' : 'default';
+  }
+
+  private onPointerDown(e: FederatedPointerEvent) {
+    if (!this.canInteract()) return;
+    if (e.button === 2) return;
+    const p = this.boardPoint(e);
+    const s = this.state!;
+    const seat = this.activeSeat!;
+    const touch = e.pointerType !== 'mouse';
+
+    const groove = this.wallMode ? this.orient : (touch ? null : this.grooveAt(p.x, p.y));
+    if (groove) {
+      if (s.wallsLeft[seat] <= 0) { this.cb.onInvalid(); return; }
+      if (!this.wallMode) this.orient = groove;
+      const w = this.anchorAt(p.x, p.y, groove);
+      if (touch) {
+        // First tap previews, tapping the same spot again places it.
+        if (this.pending && this.pending.x === w.x && this.pending.y === w.y && this.pending.o === w.o) {
+          this.confirmPending();
+        } else {
+          this.pending = w;
+          this.onPendingChange(w);
+          this.showGhost(w);
+          sfx.select();
+        }
+        return;
+      }
+      if (canPlaceWall(s, seat, w)) {
+        this.clearHover();
+        this.cb.onAction({ type: 'wall', ...w });
+      } else {
+        this.cb.onInvalid();
+        this.flashGhost();
+      }
+      return;
+    }
+    const c = this.cellAt(p.x, p.y);
+    if (!c) return;
+    if (this.legal.some((m) => m.x === c.x && m.y === c.y)) {
+      this.clearHover();
+      this.cb.onAction({ type: 'move', x: c.x, y: c.y });
+    } else if (!(s.pawns[seat].x === c.x && s.pawns[seat].y === c.y)) {
+      this.cb.onInvalid();
+      const pw = this.pawns[seat];
+      gsap.fromTo(pw.body, { x: -6 }, { x: 0, duration: 0.3, ease: 'elastic.out(1, 0.2)' });
+    }
+  }
+
+  private showGhost(w: Wall) {
+    const s = this.state!;
+    const ok = this.activeSeat !== null && canPlaceWall(s, this.activeSeat, w);
+    const g = this.ghost;
+    g.clear();
+    const len = C * 2 + G, th = G - 2;
+    const col = ok ? 0x4be37a : 0xff4d4d;
+    if (w.o === 'h') {
+      g.roundRect(-len / 2, -th / 2, len, th, th / 2).fill({ color: col, alpha: 0.75 });
+      g.position.set(cellX(w.x) + len / 2, cellX(w.y + 1) - G / 2);
+    } else {
+      g.roundRect(-th / 2, -len / 2, th, len, th / 2).fill({ color: col, alpha: 0.75 });
+      g.position.set(cellX(w.x + 1) - G / 2, cellX(w.y) + len / 2);
+    }
+    g.visible = true;
+    g.scale.set(0.85);
+    gsap.to(g.scale, { x: 1, y: 1, duration: 0.18, ease: 'back.out(3)' });
+  }
+
+  private flashGhost() {
+    if (!this.ghost.visible) return;
+    gsap.fromTo(this.ghost, { alpha: 0.2 }, { alpha: 1, duration: 0.08, repeat: 3, yoyo: true });
+  }
+
+  private clearHover() {
+    this.hoverWall = null;
+    this.hoverCell = null;
+    if (!this.pending) this.ghost.visible = false;
+    this.ghostPawn.visible = false;
+    if (this.app.canvas) this.app.canvas.style.cursor = 'default';
+  }
+
+  private tick(dms: number) {
+    const dt = dms / 1000;
+    const t = performance.now() / 1000;
+    for (const p of this.pawns) {
+      const active = this.state?.turn === p.seat && this.state?.winner === null;
+      const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
+      // Lift and bob are along the screen's up direction, so undo the board rotation.
+      const up = -(p.lift + Math.max(0, bob));
+      const r = this.viewRotation;
+      p.body.x = Math.sin(r) * up;
+      p.body.y = Math.cos(r) * up;
+      p.shadow.scale.set(1 - Math.min(0.5, p.lift / 180));
+      if (p.aura.visible) {
+        p.aura.scale.set(1 + Math.sin(t * 8) * 0.12);
+        if (Math.random() < 0.25) {
+          this.fx.spawn({
+            x: p.root.x + (Math.random() - 0.5) * 50, y: p.root.y + 10,
+            vx: 0, vy: -60 - Math.random() * 60, size: 5 + Math.random() * 5,
+            color: Math.random() < 0.5 ? 0xff7b29 : 0xffd23f, life: 0.6, gravity: -40, shape: 'circle',
+          });
+        }
+      }
+    }
+    this.blinkTimer -= dt;
+    if (this.blinkTimer <= 0 && this.pawns.length) {
+      this.pawns[Math.floor(Math.random() * this.pawns.length)].blink();
+      this.blinkTimer = 0.8 + Math.random() * 2;
+    }
+    this.fx.update(dt);
+    this.screenFx.update(dt);
+  }
+}

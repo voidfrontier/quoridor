@@ -1,0 +1,453 @@
+import './style.css';
+import type { BotLevel } from '../shared/bot';
+import { COLOR_NAMES, type RoomView, isValidCode } from '../shared/protocol';
+import type { PlayerCount } from '../shared/rules';
+import {
+  musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
+} from './audio';
+import { GameScreen } from './game/screen';
+import { guest, setGuestName } from './guest';
+import {
+  MatchQueue, RoomConnection, createRoom, fetchLeaderboard, fetchProfile, roomInfo,
+} from './net';
+import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
+import { el, esc, toast } from './ui';
+
+const app = document.getElementById('app')!;
+let cleanup: (() => void) | null = null;
+
+function show(node: HTMLElement, onLeave?: () => void) {
+  cleanup?.();
+  cleanup = onLeave ?? null;
+  app.replaceChildren(node);
+}
+
+// Unlock audio on the first interaction anywhere (mobile browsers require it).
+window.addEventListener('pointerdown', () => { unlockAudio(); startMusic('menu'); }, { once: true });
+// Click sound for every button.
+document.addEventListener('click', (e) => {
+  const t = e.target as HTMLElement;
+  if (t.closest('.btn, .seg button, .iconbtn') && !t.closest('.game')) sfx.click();
+});
+
+function setUrlRoom(code: string | null) {
+  const url = new URL(location.href);
+  if (code) url.searchParams.set('room', code); else url.searchParams.delete('room');
+  history.replaceState(null, '', url);
+}
+
+// ------------------------------------------------------------------ menu
+
+function menu() {
+  setUrlRoom(null);
+  startMusic('menu');
+  const g = guest();
+  const node = el(`
+    <div class="screen">
+      <div class="toprow">
+        <div class="row" style="width:auto;gap:8px">
+          <button class="iconbtn ${sfxEnabled() ? '' : 'off'}" data-act="sfx" aria-label="Sound effects">🔊</button>
+          <button class="iconbtn ${musicEnabled() ? '' : 'off'}" data-act="music" aria-label="Music">🎵</button>
+        </div>
+        <div class="row" style="width:auto;gap:8px">
+          <button class="iconbtn" data-act="lb" aria-label="Leaderboard">🏆</button>
+          <button class="iconbtn" data-act="help" aria-label="How to play">❓</button>
+        </div>
+      </div>
+      <h1 class="logo">${'QUORIDOR'.split('').map((c, i) => `<span style="animation-delay:${i * 0.08}s">${c}</span>`).join('')}<span class="party">PARTY</span></h1>
+      <p class="tagline">Race to the other side. Block your friends. Cause chaos.</p>
+      <div class="card">
+        <div class="namebar">
+          <div class="avatar c0"></div>
+          <input class="text" maxlength="16" value="${esc(g.name)}" aria-label="Your nickname" />
+        </div>
+        <div class="stats"></div>
+        <div class="stack">
+          <button class="btn" data-act="quick"><span class="emoji">⚡</span> Quick Match</button>
+          <button class="btn blue" data-act="friends"><span class="emoji">🎉</span> Play with Friends</button>
+          <button class="btn green" data-act="bot"><span class="emoji">🤖</span> Vs Bot</button>
+          <button class="btn purple" data-act="hotseat"><span class="emoji">📱</span> Pass &amp; Play</button>
+        </div>
+      </div>
+    </div>`);
+  const input = node.querySelector<HTMLInputElement>('input')!;
+  input.addEventListener('change', () => { setGuestName(input.value); input.value = guest().name; });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  node.addEventListener('click', (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+    if (!b) return;
+    setGuestName(input.value);
+    switch (b.dataset.act) {
+      case 'quick': return quickMatch();
+      case 'friends': return friends();
+      case 'bot': return localSetup('bot');
+      case 'hotseat': return localSetup('hotseat');
+      case 'lb': return leaderboard();
+      case 'help': return howTo();
+      case 'sfx': setSfx(!sfxEnabled()); b.classList.toggle('off', !sfxEnabled()); return;
+      case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
+    }
+  });
+  fetchProfile(g.id).then((p) => {
+    if (p && p.games > 0) {
+      node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
+    }
+  }).catch(() => { /* offline is fine */ });
+  show(node);
+}
+
+function backBar() {
+  return `<div class="toprow"><button class="iconbtn" data-act="back" aria-label="Back">←</button></div>`;
+}
+
+function seg(name: string, opts: [string, string][], value: string) {
+  return `<div class="seg" data-seg="${name}">${opts.map(([v, label]) =>
+    `<button data-v="${v}" class="${v === value ? 'on' : ''}">${label}</button>`).join('')}</div>`;
+}
+
+function bindSegs(node: HTMLElement, onChange: (name: string, v: string) => void) {
+  node.querySelectorAll<HTMLElement>('[data-seg]').forEach((s) => {
+    s.addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLElement>('button[data-v]');
+      if (!b) return;
+      s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+      onChange(s.dataset.seg!, b.dataset.v!);
+    });
+  });
+}
+
+// ----------------------------------------------------------- quick match
+
+function quickMatch() {
+  let size: PlayerCount = 2;
+  const node = el(`
+    <div class="screen">
+      ${backBar()}
+      <div class="card stack">
+        <h2>⚡ Quick Match</h2>
+        <p class="muted center">Get matched with random players online.</p>
+        ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
+        <p class="muted center sizehint">Classic duel: 10 walls each.</p>
+        <button class="btn" data-act="go">Find a match</button>
+      </div>
+    </div>`);
+  bindSegs(node, (_, v) => {
+    size = v === '4' ? 4 : 2;
+    node.querySelector('.sizehint')!.textContent = size === 4
+      ? 'Four-way chaos: 5 walls each. Bots fill empty seats after 45s.' : 'Classic duel: 10 walls each.';
+  });
+  node.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (a === 'back') menu();
+    if (a === 'go') matchmaking(size);
+  });
+  show(node);
+}
+
+function matchmaking(size: PlayerCount) {
+  const started = Date.now();
+  let since = started;
+  let waiting = 1;
+  const node = el(`
+    <div class="screen">
+      <div class="card stack center">
+        <h2>Finding players…</h2>
+        <div class="searching">${Array.from({ length: size }, (_, i) => `<div class="avatar c${i}"></div>`).join('')}</div>
+        <div class="bigtime">0:00</div>
+        <p class="muted status">Connecting…</p>
+        <button class="btn green" data-act="bot" hidden>🤖 Play a bot instead</button>
+        <button class="btn ghost" data-act="cancel">Cancel</button>
+      </div>
+    </div>`);
+  const status = node.querySelector('.status')!;
+  const q = new MatchQueue(size, (m) => {
+    if (m.t === 'queued') {
+      since = m.since;
+      waiting = m.waiting;
+    } else if (m.t === 'matched') {
+      sfx.start();
+      joinRoom(m.code);
+    }
+  }, () => {
+    toast('Lost connection to matchmaking.');
+    menu();
+  });
+  const timer = window.setInterval(() => {
+    const secs = Math.floor((Date.now() - started) / 1000);
+    node.querySelector('.bigtime')!.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
+    if (size === 4) {
+      const fill = Math.max(0, Math.ceil((since + 45_000 - Date.now()) / 1000));
+      status.textContent = `${waiting} of 4 players here · bots join in ${fill}s`;
+    } else {
+      status.textContent = waiting > 1 ? 'Match found!' : 'Waiting for an opponent…';
+      if (secs >= 20) node.querySelector<HTMLElement>('[data-act=bot]')!.hidden = false;
+    }
+  }, 250);
+  node.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (a === 'cancel') menu();
+    if (a === 'bot') startLocal(2, [
+      { kind: 'local', name: guest().name },
+      { kind: 'bot', level: 'medium', name: 'Bumble (bot)' },
+    ]);
+  });
+  show(node, () => { clearInterval(timer); q.cancel(); });
+}
+
+// --------------------------------------------------------------- friends
+
+function friends() {
+  let size: PlayerCount = 2;
+  const node = el(`
+    <div class="screen">
+      ${backBar()}
+      <div class="card stack">
+        <h2>🎉 Play with Friends</h2>
+        ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
+        <button class="btn blue" data-act="create">Create a room</button>
+        <h3 class="center">or join with a code</h3>
+        <div class="row">
+          <input class="text code" maxlength="5" placeholder="ABCDE" aria-label="Room code" autocomplete="off" autocapitalize="characters" />
+        </div>
+        <button class="btn" data-act="join">Join room</button>
+      </div>
+    </div>`);
+  bindSegs(node, (_, v) => { size = v === '4' ? 4 : 2; });
+  const input = node.querySelector<HTMLInputElement>('input')!;
+  const join = async () => {
+    const code = input.value.trim().toUpperCase();
+    if (!isValidCode(code)) { toast('Room codes have 5 letters or numbers.'); sfx.invalid(); return; }
+    const info = await roomInfo(code).catch(() => null);
+    if (!info) { toast('No room with that code.'); sfx.invalid(); return; }
+    joinRoom(code);
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void join(); });
+  node.addEventListener('click', async (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
+    const a = b?.dataset.act;
+    if (a === 'back') menu();
+    if (a === 'join') void join();
+    if (a === 'create') {
+      b!.disabled = true;
+      try { joinRoom(await createRoom(size)); } catch (err) { toast((err as Error).message); b!.disabled = false; }
+    }
+  });
+  show(node);
+}
+
+// ------------------------------------------------------------ online room
+
+function joinRoom(code: string) {
+  setUrlRoom(code);
+  const conn = new RoomConnection(code);
+  let seat = -1;
+  let game: GameScreen | null = null;
+  let session: OnlineSession | null = null;
+  let lobbyNode: HTMLElement | null = null;
+
+  const loading = el(`<div class="screen"><div class="card center"><h2>Joining ${esc(code)}…</h2>
+    <div class="searching"><div class="avatar c0"></div><div class="avatar c1"></div></div></div></div>`);
+  show(loading, () => { off(); offStatus(); game?.destroy(); session?.detach(); conn.close(); });
+
+  const enterGame = (room: RoomView) => {
+    if (game) return;
+    session = new OnlineSession(conn, seat, room);
+    game = new GameScreen({
+      session,
+      title: room.matchmade ? 'Quick Match' : `Room ${room.code}`,
+      onExit: () => { session?.leave(); menu(); },
+    });
+    lobbyNode = null;
+    app.replaceChildren(game.root);
+  };
+
+  const off = conn.on((m) => {
+    if (m.t === 'welcome') {
+      seat = m.seat;
+      if (m.room.phase === 'lobby') lobby(m.room); else enterGame(m.room);
+    } else if (m.t === 'room' && !game) {
+      if (m.room.phase === 'lobby') lobby(m.room);
+      else { sfx.start(); enterGame(m.room); }
+    } else if (m.t === 'error' && !game) {
+      if (['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(m.code)) {
+        toast(m.message);
+        menu();
+      } else toast(m.message);
+    }
+  });
+  const offStatus = conn.onStatus((online) => game?.setOnline(online));
+
+  function lobby(room: RoomView) {
+    const isHost = room.hostSeat === seat;
+    const link = `${location.origin}/?room=${room.code}`;
+    const seats = room.seats.map((s, i) => {
+      const tags: string[] = [];
+      if (i === room.hostSeat && !s.empty && !s.bot) tags.push('<span class="tag host">HOST</span>');
+      if (s.bot) tags.push(`<span class="tag bot">BOT · ${s.level}</span>`);
+      const controls = isHost && !room.matchmade && i !== seat
+        ? (s.empty
+          ? `<select data-addbot="${i}"><option value="">+ Add bot</option><option value="easy">Easy bot</option><option value="medium">Medium bot</option><option value="hard">Hard bot</option></select>`
+          : `<button class="btn small white" data-kick="${i}">✕</button>`)
+        : '';
+      return `<div class="seat ${s.empty ? 'empty' : ''} ${i === seat ? 'me' : ''}">
+        <div class="avatar c${i}" ${s.empty ? 'style="opacity:.3"' : ''}></div>
+        <div class="name">${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}</div>
+        ${tags.join('')}${controls}</div>`;
+    }).join('');
+    const node = el(`
+      <div class="screen">
+        ${backBar()}
+        <div class="card stack">
+          <h2>${room.matchmade ? 'Match found!' : 'Room'}</h2>
+          ${room.matchmade ? '<p class="muted center">Waiting for everyone to connect…</p>' : `
+          <div class="code-big">${esc(room.code)}</div>
+          <div class="row">
+            <button class="btn small white" data-act="copy">📋 Copy link</button>
+            ${'share' in navigator ? '<button class="btn small white" data-act="share">📤 Share</button>' : ''}
+          </div>`}
+          <div class="seats">${seats}</div>
+          ${room.matchmade ? '' : isHost
+            ? '<button class="btn green" data-act="start">▶ Start game</button><p class="muted center">Empty seats become medium bots.</p>'
+            : '<p class="muted center">Waiting for the host to start…</p>'}
+        </div>
+      </div>`);
+    node.addEventListener('click', async (e) => {
+      const t = e.target as HTMLElement;
+      const a = t.closest<HTMLElement>('[data-act]')?.dataset.act;
+      const kick = t.closest<HTMLElement>('[data-kick]')?.dataset.kick;
+      if (a === 'back') { conn.send({ t: 'leave' }); menu(); }
+      if (a === 'start') conn.send({ t: 'start' });
+      if (a === 'copy') {
+        try { await navigator.clipboard.writeText(link); toast('Link copied! Send it to your friends.'); } catch { toast(link, 5000); }
+      }
+      if (a === 'share') {
+        try { await navigator.share({ title: 'Quoridor Party', text: `Join my Quoridor room ${room.code}!`, url: link }); } catch { /* cancelled */ }
+      }
+      if (kick) conn.send({ t: 'kick', seat: Number(kick) });
+    });
+    node.querySelectorAll<HTMLSelectElement>('[data-addbot]').forEach((s) => {
+      s.addEventListener('change', () => {
+        if (s.value) conn.send({ t: 'addBot', seat: Number(s.dataset.addbot), level: s.value as BotLevel });
+      });
+    });
+    if (lobbyNode) node.style.animation = 'none';
+    lobbyNode = node;
+    app.replaceChildren(node);
+  }
+}
+
+// ----------------------------------------------------------- local games
+
+function localSetup(kind: 'bot' | 'hotseat') {
+  let size: PlayerCount = 2;
+  let level: BotLevel = 'medium';
+  const types: string[] = ['local', 'local', 'local', 'local'];
+  const names = [guest().name, 'Player 2', 'Player 3', 'Player 4'];
+  const node = el(`
+    <div class="screen">
+      ${backBar()}
+      <div class="card stack">
+        <h2>${kind === 'bot' ? '🤖 Vs Bot' : '📱 Pass &amp; Play'}</h2>
+        <p class="muted center">${kind === 'bot' ? 'Practice against the computer.' : 'Share one device and take turns.'}</p>
+        ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
+        ${kind === 'bot' ? seg('level', [['easy', '😊 Easy'], ['medium', '😎 Medium'], ['hard', '😈 Hard']], 'medium') : '<div class="seats"></div>'}
+        <button class="btn green" data-act="go">▶ Play!</button>
+      </div>
+    </div>`);
+  const renderSeats = () => {
+    const s = node.querySelector('.seats');
+    if (!s) return;
+    s.innerHTML = Array.from({ length: size }, (_, i) => `
+      <div class="seat"><div class="avatar c${i}"></div>
+        <input class="text" style="min-height:44px;font-size:17px" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
+        <select data-type="${i}">
+          ${[['local', '🙂 Human'], ['easy', '🤖 Easy'], ['medium', '🤖 Medium'], ['hard', '🤖 Hard']]
+            .map(([v, l]) => `<option value="${v}" ${types[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
+        </select>
+      </div>`).join('');
+    s.querySelectorAll<HTMLInputElement>('[data-name]').forEach((inp) => {
+      inp.addEventListener('input', () => { names[Number(inp.dataset.name)] = inp.value; });
+    });
+    s.querySelectorAll<HTMLSelectElement>('[data-type]').forEach((sel) => {
+      sel.addEventListener('change', () => { types[Number(sel.dataset.type)] = sel.value; });
+    });
+  };
+  renderSeats();
+  bindSegs(node, (name, v) => {
+    if (name === 'size') { size = v === '4' ? 4 : 2; renderSeats(); }
+    if (name === 'level') level = v as BotLevel;
+  });
+  node.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (a === 'back') menu();
+    if (a !== 'go') return;
+    const botNames = ['Bumble', 'Pip', 'Waffles', 'Noodle'];
+    const cfg: LocalSeatConfig[] = Array.from({ length: size }, (_, i) => {
+      if (kind === 'bot') {
+        return i === 0 ? { kind: 'local', name: guest().name }
+          : { kind: 'bot', level, name: `${botNames[i]} (bot)` };
+      }
+      const t = types[i];
+      return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16) }
+        : { kind: 'bot', level: t as BotLevel, name: `${botNames[i]} (bot)` };
+    });
+    startLocal(size, cfg);
+  });
+  show(node);
+}
+
+function startLocal(size: PlayerCount, cfg: LocalSeatConfig[]) {
+  const session = new LocalSession(size, cfg);
+  const game = new GameScreen({
+    session,
+    title: cfg.filter((c) => c.kind === 'local').length > 1 ? 'Pass & Play' : 'Vs Bot',
+    onExit: () => menu(),
+  });
+  show(game.root, () => { session.leave(); game.destroy(); });
+}
+
+// ------------------------------------------------------------- modals
+
+function modal(inner: string): HTMLElement {
+  const node = el(`<div class="overlay" style="position:fixed"><div class="card">${inner}
+    <button class="btn ghost" data-act="close" style="margin-top:14px">Close</button></div></div>`);
+  node.addEventListener('click', (e) => {
+    if (e.target === node || (e.target as HTMLElement).closest('[data-act=close]')) node.remove();
+  });
+  document.body.appendChild(node);
+  return node;
+}
+
+function leaderboard() {
+  const m = modal('<h2>🏆 Leaderboard</h2><div class="modal-list"><p class="muted center">Loading…</p></div>');
+  fetchLeaderboard().then((rows) => {
+    m.querySelector('.modal-list')!.innerHTML = rows.length ? rows.map((r, i) => `
+      <div class="lb-row"><span class="rank">${['🥇', '🥈', '🥉'][i] ?? i + 1}</span>
+        <span class="n">${esc(r.name)}</span><span class="muted">${r.wins}W/${r.games}</span><span class="r">${r.rating}</span></div>`).join('')
+      : '<p class="muted center">No ranked games yet. Be the first!</p>';
+  }).catch(() => {
+    m.querySelector('.modal-list')!.innerHTML = '<p class="muted center">Leaderboard is offline right now.</p>';
+  });
+}
+
+function howTo() {
+  modal(`<h2>❓ How to play</h2>
+    <ol class="howto">
+      <li><b>Goal:</b> be the first to reach the opposite side of the board (the stripe in your color).</li>
+      <li><b>On your turn</b> either <b>move</b> one step, or <b>place a wall</b> to slow others down.</li>
+      <li>Walls are two cells long and can't cross other walls. You can never fully block anyone's path.</li>
+      <li>Face to face with another pawn? <b>Jump over it!</b> If a wall or pawn is behind it, hop diagonally.</li>
+      <li>2 players get 10 walls each, 4 players get 5. Online turns last 30 seconds.</li>
+    </ol>
+    <p class="muted">Desktop: hover a groove to preview a wall, right-click or R to rotate. Phone: tap 🧱 Wall, tap a spot, tap again to place.</p>`);
+}
+
+// ----------------------------------------------------------------- boot
+
+const params = new URLSearchParams(location.search);
+const deepRoom = (params.get('room') ?? '').toUpperCase();
+if (isValidCode(deepRoom)) joinRoom(deepRoom); else menu();
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
+}
