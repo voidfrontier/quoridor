@@ -8,6 +8,7 @@ import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves,
 } from '../../shared/rules';
+import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
 import { Particles } from './particles';
 
@@ -143,6 +144,9 @@ export class BoardView {
       antialias: true,
       autoDensity: true,
       resolution: Math.min(window.devicePixelRatio || 1, 2),
+      // Session replay copies canvas frames; WebGL clears its buffer after each frame
+      // unless asked to keep it, which would record a blank board.
+      preserveDrawingBuffer: canvasReplayWanted(),
     });
     if (this.destroyed) { this.app.destroy(true); return; }
     this.host.appendChild(this.app.canvas);

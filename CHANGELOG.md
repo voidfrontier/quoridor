@@ -1,0 +1,3 @@
+# Changelog
+
+All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.

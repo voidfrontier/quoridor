@@ -22,6 +22,7 @@ front of your friends, send emotes, and celebrate with confetti.
 | Matchmaking | Durable Object `Matchmaker` (single global instance) |
 | Database | D1: guest profiles, ratings, match history |
 | PWA | `manifest.webmanifest` + a small service worker so local modes work offline |
+| Analytics | PostHog (free tier) events and session replay, proxied through the Worker at `/qpx`. See [docs/analytics.md](docs/analytics.md) |
 
 The rules engine in `src/shared/rules.ts` is shared by the client and the server. The server is authoritative:
 every move and wall is validated there (wall overlap/crossing, path-to-goal check for every player, straight and

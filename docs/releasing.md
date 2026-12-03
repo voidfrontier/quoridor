@@ -1,0 +1,64 @@
+# CI, releases and What's New
+
+## CI
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`:
+
+1. **PR title check**: the title must be a [Conventional Commit](https://www.conventionalcommits.org) (`feat: ...`, `fix(board): ...`), because squash merges use it as the commit message and the changelog is built from it.
+2. `npm run lint` (ESLint + typescript-eslint, Prettier-compatible)
+3. `npm run typecheck`
+4. `npm test` (Vitest)
+5. `vite build`
+6. On PRs, the job summary shows a preview of the next release notes.
+
+Locally: `npm run lint`, `npm run lint:fix`, `npm run format` (Prettier, not enforced in CI yet).
+
+## Commit messages
+
+| Prefix                                     | Changelog section  | Shown to players in What's New |
+| ------------------------------------------ | ------------------ | ------------------------------ |
+| `feat:`                                    | Features           | yes, as **New**                |
+| `fix:`                                     | Bug Fixes          | yes, as **Fixed**              |
+| `perf:`                                    | Performance        | yes, as **Better**             |
+| `refactor:`, `style:`                      | Refactoring        | no                             |
+| `docs:`                                    | Documentation      | no                             |
+| `chore:`, `ci:`, `build:`, `test:`         | hidden             | no                             |
+| `feat!:` or `BREAKING CHANGE:` in the body | ⚠ Breaking Changes | (by type)                      |
+
+Player-facing text defaults to the commit subject. To write something friendlier, or to hide a change from players, add a trailer to the commit (or squash-merge) body:
+
+```
+fix(net): retry websocket handshake with backoff
+
+Whats-New: Reconnecting after a network drop is much faster
+```
+
+```
+feat: add admin debug overlay
+
+Whats-New: skip
+```
+
+## Releasing
+
+Actions tab → **Release & Deploy** → **Run workflow** (on `main`) → choose `patch`, `minor` or `major`.
+Tick **Preview only** to see the notes without releasing.
+
+The workflow:
+
+1. Runs the full CI.
+2. `scripts/release/release.mjs <bump>` computes the next version from the latest `vX.Y.Z` tag, updates `package.json`, prepends `CHANGELOG.md`, and updates `public/whatsnew.json`.
+3. Builds, applies D1 migrations (`npm run db:migrate:remote`) and runs `wrangler deploy` (the Worker version is tagged with the release).
+4. Only after a successful deploy: pushes the `chore(release): vX.Y.Z` commit and tag to `main` and creates the GitHub Release with the same notes.
+
+### One-time setup
+
+1. **Cloudflare API token**: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**. Also add the permission **Account → D1 → Edit** (needed for migrations). Restrict it to your account.
+2. **Account ID**: Cloudflare dashboard → Workers & Pages → right sidebar, "Account ID".
+3. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+4. **D1 database**: run `npx wrangler d1 create quoridor` once and put the printed `database_id` in `wrangler.jsonc` (the workflow refuses to deploy with the placeholder id).
+5. If `main` gets branch protection that blocks direct pushes, allow GitHub Actions to bypass it, since the release commit is pushed by the workflow.
+
+## What's New in the game
+
+`src/client/whatsnew.ts` fetches `/whatsnew.json` at boot. If the player's last seen version (localStorage `qp.whatsnew.seen`) is older than `latest`, it shows a popup with the releases they missed. First-time players see nothing. `openWhatsNew()` can open it on demand, for example from a menu button.
