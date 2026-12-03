@@ -5,7 +5,8 @@ import type { PlayerCount } from '../shared/rules';
 import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
 } from './audio';
-import { GameScreen } from './game/screen';
+import { initAnalytics, setPlayerName, track } from './analytics';
+import { GameScreen, type MatchKind } from './game/screen';
 import { guest, setGuestName } from './guest';
 import {
   MatchQueue, RoomConnection, createRoom, fetchLeaderboard, fetchProfile, roomInfo,
@@ -72,19 +73,26 @@ function menu() {
       </div>
     </div>`);
   const input = node.querySelector<HTMLInputElement>('input')!;
-  input.addEventListener('change', () => { setGuestName(input.value); input.value = guest().name; });
+  input.addEventListener('change', () => {
+    const before = guest().name;
+    setGuestName(input.value);
+    input.value = guest().name;
+    if (guest().name !== before) setPlayerName(guest().name);
+  });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   node.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!b) return;
     setGuestName(input.value);
-    switch (b.dataset.act) {
+    const act = b.dataset.act!;
+    if (['quick', 'friends', 'bot', 'hotseat'].includes(act)) track('mode_selected', { mode: act });
+    switch (act) {
       case 'quick': return quickMatch();
       case 'friends': return friends();
       case 'bot': return localSetup('bot');
       case 'hotseat': return localSetup('hotseat');
-      case 'lb': return leaderboard();
-      case 'help': return howTo();
+      case 'lb': track('leaderboard_opened'); return leaderboard();
+      case 'help': track('how_to_play_opened'); return howTo();
       case 'sfx': setSfx(!sfxEnabled()); b.classList.toggle('off', !sfxEnabled()); return;
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
@@ -161,15 +169,22 @@ function matchmaking(size: PlayerCount) {
       </div>
     </div>`);
   const status = node.querySelector('.status')!;
+  let outcome: 'matched' | 'failed' | 'bot' | null = null;
+  const waited = () => Math.round((Date.now() - started) / 1000);
+  track('matchmaking_started', { players: size });
   const q = new MatchQueue(size, (m) => {
     if (m.t === 'queued') {
       since = m.since;
       waiting = m.waiting;
     } else if (m.t === 'matched') {
+      outcome = 'matched';
+      track('matchmaking_matched', { players: size, wait_s: waited(), humans_waiting: waiting });
       sfx.start();
-      joinRoom(m.code);
+      joinRoom(m.code, 'quick');
     }
   }, () => {
+    outcome = 'failed';
+    track('matchmaking_failed', { players: size, wait_s: waited() });
     toast('Lost connection to matchmaking.');
     menu();
   });
@@ -187,12 +202,20 @@ function matchmaking(size: PlayerCount) {
   node.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (a === 'cancel') menu();
-    if (a === 'bot') startLocal(2, [
+    if (a === 'bot') {
+      outcome = 'bot';
+      track('matchmaking_bot_fallback', { players: size, wait_s: waited() });
+    }
+    if (a === 'bot') startLocal('bot', 2, [
       { kind: 'local', name: guest().name },
       { kind: 'bot', level: 'medium', name: 'Bumble (bot)' },
     ]);
   });
-  show(node, () => { clearInterval(timer); q.cancel(); });
+  show(node, () => {
+    clearInterval(timer);
+    q.cancel();
+    if (!outcome) track('matchmaking_cancelled', { players: size, wait_s: waited() });
+  });
 }
 
 // --------------------------------------------------------------- friends
@@ -219,8 +242,14 @@ function friends() {
     const code = input.value.trim().toUpperCase();
     if (!isValidCode(code)) { toast('Room codes have 5 letters or numbers.'); sfx.invalid(); return; }
     const info = await roomInfo(code).catch(() => null);
-    if (!info) { toast('No room with that code.'); sfx.invalid(); return; }
-    joinRoom(code);
+    if (!info) {
+      track('room_join_failed', { reason: 'not_found', via: 'code' });
+      toast('No room with that code.');
+      sfx.invalid();
+      return;
+    }
+    track('room_joined', { via: 'code', players: info.size });
+    joinRoom(code, 'friends');
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void join(); });
   node.addEventListener('click', async (e) => {
@@ -230,7 +259,14 @@ function friends() {
     if (a === 'join') void join();
     if (a === 'create') {
       b!.disabled = true;
-      try { joinRoom(await createRoom(size)); } catch (err) { toast((err as Error).message); b!.disabled = false; }
+      try {
+        const code = await createRoom(size);
+        track('room_created', { players: size });
+        joinRoom(code, 'friends');
+      } catch (err) {
+        toast((err as Error).message);
+        b!.disabled = false;
+      }
     }
   });
   show(node);
@@ -238,7 +274,7 @@ function friends() {
 
 // ------------------------------------------------------------ online room
 
-function joinRoom(code: string) {
+function joinRoom(code: string, kind: MatchKind) {
   setUrlRoom(code);
   const conn = new RoomConnection(code);
   let seat = -1;
@@ -255,6 +291,7 @@ function joinRoom(code: string) {
     session = new OnlineSession(conn, seat, room);
     game = new GameScreen({
       session,
+      kind: room.matchmade ? 'quick' : kind,
       title: room.matchmade ? 'Quick Match' : `Room ${room.code}`,
       onExit: () => { session?.leave(); menu(); },
     });
@@ -271,6 +308,7 @@ function joinRoom(code: string) {
       else { sfx.start(); enterGame(m.room); }
     } else if (m.t === 'error' && !game) {
       if (['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(m.code)) {
+        if (m.code !== 'kicked' && m.code !== 'replaced') track('room_join_failed', { reason: m.code, via: kind === 'quick' ? 'matchmaking' : 'room' });
         toast(m.message);
         menu();
       } else toast(m.message);
@@ -392,15 +430,16 @@ function localSetup(kind: 'bot' | 'hotseat') {
       return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16) }
         : { kind: 'bot', level: t as BotLevel, name: `${botNames[i]} (bot)` };
     });
-    startLocal(size, cfg);
+    startLocal(kind, size, cfg);
   });
   show(node);
 }
 
-function startLocal(size: PlayerCount, cfg: LocalSeatConfig[]) {
+function startLocal(kind: 'bot' | 'hotseat', size: PlayerCount, cfg: LocalSeatConfig[]) {
   const session = new LocalSession(size, cfg);
   const game = new GameScreen({
     session,
+    kind,
     title: cfg.filter((c) => c.kind === 'local').length > 1 ? 'Pass & Play' : 'Vs Bot',
     onExit: () => menu(),
   });
@@ -447,7 +486,11 @@ function howTo() {
 
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
-if (isValidCode(deepRoom)) joinRoom(deepRoom);
+initAnalytics();
+if (isValidCode(deepRoom)) {
+  track('room_joined', { via: 'link' });
+  joinRoom(deepRoom, 'friends');
+}
 else {
   menu();
   void maybeShowWhatsNew();
