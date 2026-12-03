@@ -1,15 +1,20 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
-import { COLOR_NAMES, COLORS, EMOTES } from '../../shared/protocol';
+import { COLOR_NAMES, COLORS, EMOTES, RECONNECT_MS } from '../../shared/protocol';
 import { type Action, distances, wallsPerPlayer } from '../../shared/rules';
+import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import type { Session, SessionEvent } from '../session';
 import { el, esc, toast } from '../ui';
 import { BoardView } from './board';
 
+/** How the match was started, for analytics. */
+export type MatchKind = 'quick' | 'friends' | 'bot' | 'hotseat';
+
 export interface GameScreenOpts {
   session: Session;
+  kind: MatchKind;
   title: string;
   onExit(): void;
 }
@@ -28,6 +33,13 @@ export class GameScreen {
   private tense = false;
   private heartbeat: number | null = null;
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
+  // Analytics bookkeeping for the current match.
+  private matchStart = 0;
+  private matchActive = false;
+  private offlineSince: number | null = null;
+  private emotes = 0;
+  private myTimeouts = 0;
+  private tookOver = false;
 
   constructor(private opts: GameScreenOpts) {
     this.s = opts.session;
@@ -75,6 +87,7 @@ export class GameScreen {
     void this.board.sync(this.s.state).then(() => this.afterChange(true));
     this.renderPlayers();
     this.loop();
+    this.beginMatch();
     startMusic('game');
     setMood('game');
     sfx.start();
@@ -85,6 +98,7 @@ export class GameScreen {
   }
 
   destroy() {
+    this.endMatch('abandoned');
     this.off();
     cancelAnimationFrame(this.raf);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
@@ -96,6 +110,67 @@ export class GameScreen {
   /** Online sessions report connectivity here. */
   setOnline(online: boolean) {
     this.q('.offline-pill').classList.toggle('on', !online);
+    if (!online && this.offlineSince === null) {
+      this.offlineSince = Date.now();
+      track('connection_lost', this.matchProps());
+    } else if (online && this.offlineSince !== null) {
+      const offline = Date.now() - this.offlineSince;
+      // After RECONNECT_MS the server lets a bot play this seat until we're back.
+      if (offline >= RECONNECT_MS) this.tookOver = true;
+      track('connection_restored', {
+        ...this.matchProps(),
+        offline_s: Math.round(offline / 1000),
+        bot_took_over: offline >= RECONNECT_MS,
+      });
+      this.offlineSince = null;
+    }
+  }
+
+  // ------------------------------------------------------------ analytics
+
+  private matchProps() {
+    const s = this.s;
+    const bots = s.seats.filter((x) => x.kind === 'bot');
+    return {
+      mode: this.opts.kind,
+      online: s.mode === 'online',
+      players: s.state.n,
+      humans: s.seats.length - bots.length,
+      bots: bots.length,
+      bot_levels: [...new Set(bots.map((b) => b.level ?? 'medium'))].sort(),
+    };
+  }
+
+  private beginMatch() {
+    this.matchStart = Date.now();
+    this.matchActive = this.s.state.winner === null;
+    this.emotes = 0;
+    this.myTimeouts = 0;
+    this.tookOver = false;
+    if (this.matchActive) track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
+  }
+
+  private endMatch(how: 'finished' | 'abandoned') {
+    if (!this.matchActive) return;
+    this.matchActive = false;
+    const st = this.s.state;
+    const me = this.s.viewSeat;
+    const w = st.winner;
+    const result = how === 'abandoned' ? 'abandoned' : me === null ? 'n/a' : w === me ? 'win' : 'loss';
+    const winner = w === null ? undefined : this.s.seats[w];
+    track(how === 'finished' ? 'match_ended' : 'match_abandoned', {
+      ...this.matchProps(),
+      result,
+      winner_kind: winner ? (winner.kind === 'bot' ? 'bot' : 'human') : undefined,
+      winner_bot_level: winner?.kind === 'bot' ? winner.level : undefined,
+      knocked_out: me !== null && st.out[me],
+      rounds: Math.ceil(st.ply / st.n),
+      duration_s: Math.round((Date.now() - this.matchStart) / 1000),
+      walls_used: me === null ? undefined : wallsPerPlayer(st.n) - st.wallsLeft[me],
+      emotes: this.emotes,
+      my_timeouts: this.myTimeouts,
+      bot_took_over: this.tookOver,
+    });
   }
 
   private act(a: Action) {
@@ -112,12 +187,18 @@ export class GameScreen {
         if (e.auto) {
           this.banner(`${this.nameOf(e.seat)} ran out of time!`, 'Auto move', e.seat);
           sfx.timeout();
+          if (e.seat === this.s.viewSeat) {
+            this.myTimeouts++;
+            track('turn_timed_out', { ...this.matchProps(), count: this.myTimeouts });
+          }
         }
         await this.board.play(e.seat, e.a, this.s.state);
         this.afterChange(false);
         break;
       }
       case 'sync':
+        // A sync to a fresh board is a rematch: close the old match, open a new one.
+        if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchActive) this.beginMatch();
         this.closeOverlay();
         this.board.setViewSeat(this.s.viewSeat, this.s.state.n);
         await this.board.sync(this.s.state);
@@ -323,6 +404,8 @@ export class GameScreen {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-e]');
       if (!b) return;
       this.s.emote(b.dataset.e as (typeof EMOTES)[number]);
+      this.emotes++;
+      track('emote_sent', { ...this.matchProps(), emote: b.dataset.e, finished: this.s.state.winner !== null });
       this.tray?.remove();
       this.tray = null;
     });
@@ -375,6 +458,7 @@ export class GameScreen {
   };
 
   private showResults() {
+    this.endMatch('finished');
     const st = this.s.state;
     const w = st.winner!;
     const me = this.s.viewSeat;
