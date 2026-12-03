@@ -1,0 +1,70 @@
+// Worker entry: JSON API + WebSocket routing to Durable Objects. Everything
+// else is served from static assets (the Vite build in ./dist).
+
+import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
+import { leaderboard, profile } from './db';
+import type { Env } from './env';
+import type { InitBody } from './room';
+
+export { Room } from './room';
+export { Matchmaker } from './matchmaker';
+
+export default {
+  async fetch(req: Request, env: Env): Promise<Response> {
+    const url = new URL(req.url);
+    const p = url.pathname;
+    try {
+      if (p === '/api/health') return json({ ok: true });
+
+      if (p === '/api/rooms' && req.method === 'POST') {
+        const body = (await req.json().catch(() => ({}))) as { size?: number };
+        const size = body.size === 4 ? 4 : 2;
+        for (let i = 0; i < 6; i++) {
+          const code = randomCode();
+          const stub = env.ROOM.get(env.ROOM.idFromName(code));
+          const init: InitBody = { code, size, matchmade: false };
+          const res = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify(init) });
+          if (res.ok) return json({ code, size });
+        }
+        return json({ error: 'busy' }, 503);
+      }
+
+      const m = p.match(/^\/api\/rooms\/([A-Za-z0-9]+)(\/ws)?$/);
+      if (m) {
+        const code = m[1].toUpperCase();
+        if (!isValidCode(code)) return json({ error: 'not_found' }, 404);
+        const stub = env.ROOM.get(env.ROOM.idFromName(code));
+        const target = new URL(m[2] ? '/ws' : '/info', 'https://room');
+        target.search = url.search;
+        return stub.fetch(new Request(target, req));
+      }
+
+      if (p === '/api/match') {
+        const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+        return stub.fetch(new Request(new URL('/ws' + url.search, 'https://mm'), req));
+      }
+
+      if (p === '/api/leaderboard') return json(await leaderboard(env));
+
+      const pm = p.match(/^\/api\/profile\/([a-zA-Z0-9-]+)$/);
+      if (pm) {
+        if (!isValidPid(pm[1])) return json({ error: 'bad_id' }, 400);
+        const prof = await profile(env, pm[1]);
+        return prof ? json(prof) : json({ error: 'not_found' }, 404);
+      }
+
+      if (p.startsWith('/api/')) return json({ error: 'not_found' }, 404);
+      return env.ASSETS.fetch(req);
+    } catch (e) {
+      console.error(e);
+      return json({ error: 'server_error' }, 500);
+    }
+  },
+} satisfies ExportedHandler<Env>;
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+  });
+}
