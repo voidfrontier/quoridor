@@ -1,3 +1,75 @@
 # Quoridor Party
 
-A fun, lively multiplayer Quoridor for mobile and desktop.
+A loud, bouncy, multiplayer Quoridor for phones and desktops. Hop your pawn to the other side, slam walls in
+front of your friends, send emotes, and celebrate with confetti.
+
+- **Modes:** Quick Match (random matchmaking), Play with Friends (room code / share link), Vs Bot, Pass & Play
+  (one device). Every mode supports 2 or 4 players.
+- **Online rules:** 30 second turns. Time out and an automatic move is made for you; 3 timeouts and you forfeit.
+  Disconnect and you have 30 seconds to come back before a bot takes over your seat (you get it back when you
+  reconnect). 4-player matchmaking fills empty seats with bots after 45 seconds.
+- **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
+- **Guests only:** a nickname and a random id stored in the browser. Online results feed a simple Elo rating and
+  leaderboard.
+
+## Stack (everything fits the Cloudflare free plan)
+
+| Part | Tech |
+| --- | --- |
+| Frontend | Vite + TypeScript, PixiJS 8 (board), GSAP (animation), Web Audio synth for all SFX and music (no audio files) |
+| Server | One Cloudflare Worker: static assets + JSON API + WebSockets |
+| Game rooms | Durable Object `Room`, one per room, SQLite-backed, WebSocket Hibernation, alarms for the turn timer, reconnect window and bot turns |
+| Matchmaking | Durable Object `Matchmaker` (single global instance) |
+| Database | D1: guest profiles, ratings, match history |
+| PWA | `manifest.webmanifest` + a small service worker so local modes work offline |
+| Analytics | PostHog (free tier) events and session replay, proxied through the Worker at `/qpx`. See [docs/analytics.md](docs/analytics.md) |
+
+The rules engine in `src/shared/rules.ts` is shared by the client and the server. The server is authoritative:
+every move and wall is validated there (wall overlap/crossing, path-to-goal check for every player, straight and
+diagonal jumps).
+
+```
+src/shared/   rules engine, bots, wire protocol
+src/server/   Worker entry, Room + Matchmaker Durable Objects, D1 queries
+src/client/   UI screens, PixiJS board, audio, networking
+migrations/   D1 schema
+test/         Vitest unit tests (rules + bots)
+scripts/      e2e-server.mjs: end-to-end test against a running server
+```
+
+## Develop
+
+```bash
+npm install
+npm run db:migrate:local      # create the local D1 tables
+npm run build                 # build the frontend into ./dist
+npx wrangler dev              # Worker + Durable Objects + D1 + assets on http://localhost:8787
+```
+
+For hot reload of the frontend, keep `wrangler dev` running and also run `npm run dev` (Vite on :5173 proxies
+`/api` and WebSockets to :8787).
+
+Tests:
+
+```bash
+npm test                      # rules and bot unit tests
+npm run test:e2e              # needs `wrangler dev` running; add -- --slow to also test timeouts and bot takeover (~65s)
+npm run typecheck
+```
+
+## Deploy to Cloudflare (free plan)
+
+1. `npx wrangler login`
+2. `npx wrangler d1 create quoridor` and paste the printed `database_id` into `wrangler.jsonc`.
+3. `npm run db:migrate:remote`
+4. `npm run deploy`
+
+Wrangler prints the `*.workers.dev` URL. Free plan notes: Durable Objects must be SQLite-backed (already
+configured), and daily limits apply (100k Worker/DO requests, D1 5M rows read and 100k written).
+
+## Controls
+
+- **Desktop:** click a glowing cell to move. Hover a groove between cells to preview a wall, click to place it,
+  right-click or `R` to rotate. `W` toggles wall mode, `Esc` cancels.
+- **Phone:** tap a glowing cell to move. Tap **Wall**, tap where you want it, then tap again (or ✓ Place) to drop it.
+  **Rotate** flips it.

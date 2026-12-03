@@ -1,0 +1,101 @@
+// Wire protocol between the browser and the Room / Matchmaker Durable Objects.
+
+import type { Action, GameState, PlayerCount } from './rules';
+import type { BotLevel } from './bot';
+
+export const TURN_MS = 30_000;
+export const RECONNECT_MS = 30_000;
+export const MAX_TIMEOUTS = 3;
+export const BOT_THINK_MS = 900;
+/** 4-player matchmaking waits this long before filling empty seats with bots. */
+export const MATCH_FILL_MS = 45_000;
+/** A matched room waits this long for matched players to connect before using bots. */
+export const MATCH_JOIN_MS = 15_000;
+
+export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG'] as const;
+export type Emote = (typeof EMOTES)[number];
+
+export const COLORS = ['#ff5a5f', '#3ec1ff', '#59d86b', '#ffc93c'] as const;
+export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Yellow'] as const;
+
+export interface SeatView {
+  name: string;
+  bot: boolean;
+  /** Bot difficulty when bot is true. */
+  level?: BotLevel;
+  /** A human is connected for this seat (bots are always "connected"). */
+  connected: boolean;
+  /** A bot is playing because the human dropped. */
+  takeover: boolean;
+  timeouts: number;
+  /** Empty lobby seat. */
+  empty: boolean;
+}
+
+export type RoomPhase = 'lobby' | 'playing' | 'ended';
+
+export interface RoomView {
+  code: string;
+  size: PlayerCount;
+  phase: RoomPhase;
+  matchmade: boolean;
+  seats: SeatView[];
+  hostSeat: number;
+  game: GameState | null;
+  /** Epoch ms when the current turn times out (null when not timed). */
+  turnDeadline: number | null;
+  /** Server clock, for client offset correction. */
+  now: number;
+  /** Players who asked for a rematch after the game ended. */
+  rematch: number[];
+}
+
+export type ClientMsg =
+  | { t: 'action'; a: Action; ply: number }
+  | { t: 'emote'; e: Emote }
+  | { t: 'addBot'; seat: number; level: BotLevel }
+  | { t: 'kick'; seat: number }
+  | { t: 'start' }
+  | { t: 'rematch' }
+  | { t: 'leave' }
+  | { t: 'ping' };
+
+export type ServerMsg =
+  | { t: 'welcome'; seat: number; room: RoomView }
+  | { t: 'room'; room: RoomView }
+  | { t: 'played'; seat: number; a: Action; auto: boolean; room: RoomView }
+  | { t: 'emote'; seat: number; e: Emote }
+  | { t: 'error'; code: string; message: string }
+  | { t: 'pong'; now: number };
+
+export type MatchServerMsg =
+  | { t: 'queued'; size: PlayerCount; waiting: number; since: number }
+  | { t: 'matched'; code: string };
+
+/** Unambiguous code alphabet (no 0/O, 1/I/L). */
+const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+export function randomCode(len = 5): string {
+  const buf = new Uint8Array(len);
+  crypto.getRandomValues(buf);
+  let s = '';
+  for (const b of buf) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
+  return s;
+}
+
+export function isValidCode(code: string): boolean {
+  return /^[A-Z2-9]{5}$/.test(code);
+}
+
+export function cleanName(name: unknown): string {
+  const s = typeof name === 'string' ? name : '';
+  const cleaned = s.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 16);
+  return cleaned || 'Guest';
+}
+
+export function isValidPid(pid: unknown): pid is string {
+  return typeof pid === 'string' && /^[a-zA-Z0-9-]{8,64}$/.test(pid);
+}
+
+export const BOT_NAMES = [
+  'Bumble', 'Pip', 'Waffles', 'Noodle', 'Ziggy', 'Mochi', 'Turbo', 'Biscuit', 'Pixel', 'Sprout',
+];

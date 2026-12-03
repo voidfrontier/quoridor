@@ -1,0 +1,86 @@
+# Analytics and session replay (PostHog)
+
+The client sends product events and session recordings to PostHog Cloud (US).
+Everything is set up to fit PostHog's and Cloudflare's free plans.
+
+## Configuration
+
+Build-time variables (Vite), set in `.env.production`:
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `VITE_POSTHOG_KEY` | project key | Public project key. Analytics is off when empty. |
+| `VITE_POSTHOG_HOST` | `<origin>/qpx` | Where events go. Default is the Worker proxy below. |
+| `VITE_POSTHOG_UI_HOST` | `https://us.posthog.com` | PostHog app URL (toolbar links). |
+| `VITE_POSTHOG_REPLAY_SAMPLE` | `1` | Share of sessions recorded, 0 to 1. |
+| `VITE_POSTHOG_DEV` | unset | `1` sends events from `npm run dev` too. |
+
+Analytics never runs in `vite dev` unless `VITE_POSTHOG_DEV=1`, and the SDK loads lazily
+after first paint. If the SDK is blocked or offline the game plays on as normal.
+
+The project key is not a secret: it can only send events. It is shared with other apps in
+the same PostHog project, so every event carries `app = "quoridor"` and `app_version`.
+Filter on `app` in insights and replay lists.
+
+## Identity
+
+The guest id from `src/client/guest.ts` (`localStorage qp.id`) is the PostHog distinct id,
+the same id the server uses for profiles and the leaderboard. The nickname is stored as the
+person property `name`.
+
+## Events
+
+| Event | When | Key properties |
+| --- | --- | --- |
+| `mode_selected` | A menu mode button is pressed | `mode`: quick, friends, bot, hotseat |
+| `matchmaking_started` | Quick Match search begins | `players` |
+| `matchmaking_matched` | A match is found | `players`, `wait_s`, `humans_waiting` |
+| `matchmaking_cancelled` | The player leaves the queue | `players`, `wait_s` |
+| `matchmaking_failed` | The queue connection drops | `players`, `wait_s` |
+| `matchmaking_bot_fallback` | "Play a bot instead" | `players`, `wait_s` |
+| `room_created` | A private room is created | `players` |
+| `room_joined` | Joining by code or by link | `via`: code, link |
+| `room_join_failed` | Join refused | `reason`, `via` |
+| `match_started` | A game (or rematch) begins | see match properties |
+| `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `my_timeouts`, `bot_took_over` |
+| `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned` |
+| `emote_sent` | Player sends an emote | match properties + `emote`, `finished` |
+| `turn_timed_out` | Player's own turn ran out (auto move) | match properties + `count` |
+| `connection_lost` / `connection_restored` | Room socket drops / comes back | match properties, `offline_s`, `bot_took_over` (offline 30 s or more) |
+| `whats_new_viewed` / `whats_new_closed` | What's New popup | `source`, `latest`, `releases`, `items`, `seconds_open` |
+| `leaderboard_opened`, `how_to_play_opened` | Menu buttons | |
+
+Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.
+PostHog also captures `$pageview`, autocapture clicks and web vitals.
+
+## Session replay
+
+Menus and overlays are DOM and replay normally. The board is a PixiJS WebGL canvas, which
+DOM replay cannot see, so canvas capture is on with light settings:
+
+- 4 frames per second, image quality 0.4, half resolution (`canvasCapture.resolutionScale`).
+- The board keeps its WebGL drawing buffer (`preserveDrawingBuffer`) only when replay can
+  run; without it the recorded board would be blank.
+- Inputs are not masked except passwords (the game only has nickname and room code inputs).
+
+## Free plan budget
+
+- PostHog free tier: 1M events and 5,000 web recordings per month, 1 project, 1 month
+  replay retention. The PostHog project is shared with other apps, so the quota is too.
+  Lower `VITE_POSTHOG_REPLAY_SAMPLE` (for example `0.3`) if recordings run out.
+  Without a card on file PostHog stops ingesting at the limit rather than billing.
+- Cloudflare Workers free plan: 100,000 requests per day for the whole Worker. Every
+  proxied request (event batches every few seconds, replay chunks while a player is active)
+  counts. An actively playing person sends roughly 20 to 40 requests a minute with replay on.
+  If the Worker gets near the limit, the game API would fail too, so either lower the replay
+  sample rate or switch `VITE_POSTHOG_HOST` to PostHog's free managed reverse proxy
+  (a CNAME on your own domain, set up in PostHog organization settings), which costs no
+  Worker requests.
+
+## Proxy
+
+`src/server/posthog-proxy.ts` forwards `/qpx/*` to `us.i.posthog.com`, and `/qpx/static/*`
+and `/qpx/array/*` to `us-assets.i.posthog.com` (cached at the edge), following PostHog's
+Cloudflare Workers guide. It strips cookies and non-PostHog authorization headers and passes
+the player's IP as `X-Forwarded-For` for GeoIP. The path is deliberately not called
+`/analytics` or `/posthog`, which ad blockers match.

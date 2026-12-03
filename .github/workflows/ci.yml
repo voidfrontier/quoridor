@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  pr-title:
+    name: PR title is a Conventional Commit
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          # Squash merges use the PR title as the commit message, and the changelog is built from it.
+          if ! printf '%s' "$TITLE" | grep -Eq '^(feat|fix|perf|refactor|style|docs|test|build|ci|chore|revert)(\([^)]+\))?!?: .+'; then
+            echo "::error::PR title must look like 'feat: add emotes' or 'fix(board): wall flicker'. Got: $TITLE"
+            exit 1
+          fi
+
+  check:
+    name: Lint, typecheck, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build
+        run: npx vite build
+
+      - name: Preview release notes
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --tags --unshallow --quiet || git fetch --tags --quiet
+          {
+            echo '### Release preview (if released as a minor bump)'
+            echo '```'
+            node scripts/release/release.mjs minor --dry-run 2>&1 || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

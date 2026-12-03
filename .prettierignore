@@ -1,0 +1,6 @@
+dist/
+.wrangler/
+node_modules/
+package-lock.json
+CHANGELOG.md
+public/whatsnew.json

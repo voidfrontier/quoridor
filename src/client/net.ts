@@ -1,0 +1,119 @@
+// WebSocket clients for rooms and matchmaking, with automatic reconnect.
+
+import type { ClientMsg, MatchServerMsg, ServerMsg } from '../shared/protocol';
+import type { PlayerCount } from '../shared/rules';
+import { guest } from './guest';
+
+function wsUrl(path: string): string {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  return `${proto}//${location.host}${path}`;
+}
+
+export class RoomConnection {
+  private ws: WebSocket | null = null;
+  private closedByUser = false;
+  private retry = 0;
+  private pingTimer: number | null = null;
+  private listeners = new Set<(m: ServerMsg) => void>();
+  private statusListeners = new Set<(online: boolean) => void>();
+  /** serverNow - Date.now() */
+  clockOffset = 0;
+  online = false;
+
+  constructor(readonly code: string) {
+    this.open();
+  }
+
+  private open() {
+    const g = guest();
+    const q = new URLSearchParams({ pid: g.id, name: g.name });
+    const ws = new WebSocket(wsUrl(`/api/rooms/${this.code}/ws?${q}`));
+    this.ws = ws;
+    ws.onopen = () => {
+      this.retry = 0;
+      this.setOnline(true);
+      this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 25_000);
+    };
+    ws.onmessage = (ev) => {
+      let m: ServerMsg;
+      try { m = JSON.parse(ev.data); } catch { return; }
+      if ('room' in m && m.room) this.clockOffset = m.room.now - Date.now();
+      if (m.t === 'error' && ['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(m.code)) {
+        this.closedByUser = true; // fatal: don't reconnect
+      }
+      for (const l of this.listeners) l(m);
+    };
+    ws.onclose = () => {
+      if (this.pingTimer !== null) clearInterval(this.pingTimer);
+      this.pingTimer = null;
+      this.setOnline(false);
+      if (this.closedByUser) return;
+      const delay = Math.min(4000, 300 * 2 ** this.retry++);
+      window.setTimeout(() => { if (!this.closedByUser) this.open(); }, delay);
+    };
+  }
+
+  private setOnline(v: boolean) {
+    this.online = v;
+    for (const l of this.statusListeners) l(v);
+  }
+
+  send(m: ClientMsg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m));
+  }
+
+  on(l: (m: ServerMsg) => void) { this.listeners.add(l); return () => this.listeners.delete(l); }
+  onStatus(l: (online: boolean) => void) { this.statusListeners.add(l); return () => this.statusListeners.delete(l); }
+
+  close() {
+    this.closedByUser = true;
+    try { this.ws?.close(1000, 'bye'); } catch { /* ignore */ }
+  }
+}
+
+export class MatchQueue {
+  private ws: WebSocket;
+  private done = false;
+  constructor(size: PlayerCount, onMsg: (m: MatchServerMsg) => void, onDrop: () => void) {
+    const g = guest();
+    const q = new URLSearchParams({ pid: g.id, name: g.name, size: String(size) });
+    this.ws = new WebSocket(wsUrl(`/api/match?${q}`));
+    this.ws.onmessage = (ev) => {
+      try {
+        const m = JSON.parse(ev.data) as MatchServerMsg;
+        if (m.t === 'matched') this.done = true;
+        onMsg(m);
+      } catch { /* ignore */ }
+    };
+    this.ws.onclose = () => { if (!this.done) onDrop(); };
+  }
+  cancel() {
+    this.done = true;
+    try { this.ws.close(1000, 'cancel'); } catch { /* ignore */ }
+  }
+}
+
+export async function createRoom(size: PlayerCount): Promise<string> {
+  const r = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ size }) });
+  if (!r.ok) throw new Error('Could not create a room. Try again.');
+  return ((await r.json()) as { code: string }).code;
+}
+
+export async function roomInfo(code: string): Promise<{ size: number; phase: string; players: number } | null> {
+  const r = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
+  if (!r.ok) return null;
+  return r.json();
+}
+
+export interface LeaderRow { name: string; rating: number; games: number; wins: number }
+export async function fetchLeaderboard(): Promise<LeaderRow[]> {
+  const r = await fetch('/api/leaderboard');
+  if (!r.ok) throw new Error('offline');
+  return r.json();
+}
+
+export async function fetchProfile(id: string): Promise<{ rating: number; games: number; wins: number } | null> {
+  const r = await fetch(`/api/profile/${id}`);
+  if (!r.ok) return null;
+  return r.json();
+}

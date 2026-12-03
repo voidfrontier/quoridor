@@ -1,0 +1,170 @@
+// End-to-end smoke test against a running `wrangler dev` (default http://localhost:8787).
+// Usage: node scripts/e2e-server.mjs [baseUrl]
+import WebSocket from 'ws';
+
+const BASE = process.argv.slice(2).find((a) => a.startsWith('http')) ?? 'http://localhost:8787';
+const WS = BASE.replace(/^http/, 'ws');
+let failures = 0;
+const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${msg}`); if (!cond) failures++; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function client(path) {
+  const ws = new WebSocket(WS + path);
+  const msgs = [];
+  const waiters = [];
+  ws.on('message', (d) => {
+    const m = JSON.parse(d.toString());
+    msgs.push(m);
+    for (const w of [...waiters]) if (w.pred(m)) { waiters.splice(waiters.indexOf(w), 1); w.res(m); }
+  });
+  const wait = (pred, ms = 8000) => new Promise((res, rej) => {
+    const hit = msgs.find(pred);
+    if (hit) { msgs.splice(msgs.indexOf(hit), 1); return res(hit); }
+    const w = { pred: (m) => { if (pred(m)) { msgs.splice(msgs.indexOf(m), 1); return true; } return false; }, res };
+    waiters.push(w);
+    setTimeout(() => rej(new Error('timeout waiting')), ms);
+  });
+  const opened = new Promise((r, j) => { ws.on('open', r); ws.on('error', j); });
+  return { ws, msgs, wait, opened, send: (m) => ws.send(JSON.stringify(m)) };
+}
+
+const pid = () => 'test-' + Math.random().toString(36).slice(2, 12);
+
+async function privateRoom2p() {
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
+  ok(/^[A-Z2-9]{5}$/.test(r.code), `create room ${r.code}`);
+  const info = await fetch(`${BASE}/api/rooms/${r.code}`).then((r) => r.json());
+  ok(info.phase === 'lobby' && info.size === 2, 'room info');
+  const p1 = pid(), p2 = pid();
+  const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice`);
+  const wa = await a.wait((m) => m.t === 'welcome');
+  ok(wa.seat === 0 && wa.room.hostSeat === 0, 'alice seat 0 host');
+  const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Bob`);
+  const wb = await b.wait((m) => m.t === 'welcome');
+  ok(wb.seat === 1, 'bob seat 1');
+  // Bob cannot start
+  b.send({ t: 'start' });
+  ok((await b.wait((m) => m.t === 'error')).code === 'forbidden', 'non-host cannot start');
+  a.send({ t: 'start' });
+  const st = await b.wait((m) => m.t === 'room' && m.room.phase === 'playing');
+  ok(st.room.game.turn === 0 && st.room.turnDeadline > Date.now(), 'game started with timer');
+  // Out-of-turn and illegal moves
+  b.send({ t: 'action', a: { type: 'move', x: 4, y: 1 }, ply: 0 });
+  ok((await b.wait((m) => m.t === 'error')).code === 'not_your_turn', 'out of turn rejected');
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 6 }, ply: 0 });
+  ok((await a.wait((m) => m.t === 'error')).code === 'illegal_move', 'illegal move rejected');
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
+  const pl = await b.wait((m) => m.t === 'played');
+  ok(pl.seat === 0 && pl.room.game.pawns[0].y === 7, 'legal move broadcast');
+  b.send({ t: 'action', a: { type: 'wall', x: 3, y: 6, o: 'h' }, ply: 1 });
+  const pw = await a.wait((m) => m.t === 'played' && m.seat === 1);
+  ok(pw.a.type === 'wall' && pw.room.game.wallsLeft[1] === 9, 'wall placed');
+  a.send({ t: 'action', a: { type: 'wall', x: 4, y: 6, o: 'h' }, ply: 2 });
+  ok((await a.wait((m) => m.t === 'error')).code === 'illegal_wall', 'overlapping wall rejected');
+  // Emote
+  a.send({ t: 'emote', e: '🔥' });
+  ok((await b.wait((m) => m.t === 'emote')).e === '🔥', 'emote relayed');
+  // Reconnect: Alice drops and comes back to the same seat
+  a.ws.close();
+  const dc = await b.wait((m) => m.t === 'room' && !m.room.seats[0].connected);
+  ok(!!dc, 'disconnect shown');
+  const a2 = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice`);
+  const wa2 = await a2.wait((m) => m.t === 'welcome');
+  ok(wa2.seat === 0 && wa2.room.seats[0].connected && wa2.room.game.ply === 2, 'reconnected to same seat');
+  // Third player can't join a running game
+  const c = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Eve`);
+  ok((await c.wait((m) => m.t === 'error')).code === 'in_progress', 'late joiner rejected');
+  // Bob leaves -> Alice wins by forfeit
+  b.send({ t: 'leave' });
+  const end = await a2.wait((m) => m.t === 'room' && m.room.phase === 'ended');
+  ok(end.room.game.winner === 0, 'forfeit gives win');
+  a2.ws.close();
+  return p1;
+}
+
+async function botGame4p() {
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 4 }) }).then((r) => r.json());
+  const a = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Solo`);
+  await a.wait((m) => m.t === 'welcome');
+  a.send({ t: 'addBot', seat: 1, level: 'hard' });
+  const rb = await a.wait((m) => m.t === 'room' && m.room.seats[1].bot);
+  ok(rb.room.seats[1].level === 'hard', 'host added hard bot');
+  a.send({ t: 'start' });
+  const st = await a.wait((m) => m.t === 'room' && m.room.phase === 'playing');
+  ok(st.room.seats.every((s) => !s.empty), 'empty seats filled with bots');
+  // Human moves, then the 3 bots should each play on their own.
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
+  await a.wait((m) => m.t === 'played' && m.seat === 0);
+  const seen = new Set();
+  for (let i = 0; i < 3; i++) seen.add((await a.wait((m) => m.t === 'played', 6000)).seat);
+  ok(seen.size === 3, 'three bots played in turn');
+  a.ws.close();
+}
+
+async function matchmaking2p() {
+  const p1 = pid(), p2 = pid();
+  const a = client(`/api/match?size=2&pid=${p1}&name=Mia`);
+  const q = await a.wait((m) => m.t === 'queued');
+  ok(q.waiting === 1, 'queued alone');
+  const b = client(`/api/match?size=2&pid=${p2}&name=Max`);
+  const ma = await a.wait((m) => m.t === 'matched');
+  const mb = await b.wait((m) => m.t === 'matched');
+  ok(ma.code === mb.code, `both matched to ${ma.code}`);
+  const ra = client(`/api/rooms/${ma.code}/ws?pid=${p1}&name=Mia`);
+  await ra.wait((m) => m.t === 'welcome');
+  const intruder = client(`/api/rooms/${ma.code}/ws?pid=${pid()}&name=X`);
+  ok((await intruder.wait((m) => m.t === 'error')).code === 'room_full', 'non-matched player rejected');
+  const rb = client(`/api/rooms/${ma.code}/ws?pid=${p2}&name=Max`);
+  await rb.wait((m) => m.t === 'welcome');
+  const st = await ra.wait((m) => m.room?.phase === 'playing');
+  ok(st.room.seats.filter((s) => !s.bot).length === 2, 'matched game auto-started');
+  // Play to the end quickly with straight moves... just leave instead.
+  rb.send({ t: 'leave' });
+  await ra.wait((m) => m.room?.phase === 'ended');
+  ra.ws.close();
+}
+
+async function timeoutAndTakeover() {
+  // Slow (about 65s): turn timeout auto-move, then disconnect -> bot takeover.
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
+  const p1 = pid(), p2 = pid();
+  const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Slow`);
+  await a.wait((m) => m.t === 'welcome');
+  const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Gone`);
+  await b.wait((m) => m.t === 'welcome');
+  a.send({ t: 'start' });
+  await a.wait((m) => m.room?.phase === 'playing');
+  const auto = await a.wait((m) => m.t === 'played', 35000);
+  ok(auto.auto && auto.seat === 0 && auto.room.seats[0].timeouts === 1, 'timeout made an auto move');
+  b.ws.close();
+  const tk = await a.wait((m) => m.room?.seats[1].takeover, 35000);
+  ok(tk.room.seats[1].bot, 'bot took over after reconnect window');
+  const room = tk.room.game;
+  if (room.turn === 0) {
+    const mv = room.pawns[0];
+    a.send({ t: 'action', a: { type: 'move', x: mv.x, y: mv.y - 1 }, ply: room.ply });
+  }
+  const botMove = await a.wait((m) => m.t === 'played' && m.seat === 1, 5000);
+  ok(!!botMove, 'takeover bot played');
+  a.ws.close();
+}
+
+async function leaderboardCheck(winnerPid) {
+  await sleep(500);
+  const lb = await fetch(BASE + '/api/leaderboard').then((r) => r.json());
+  ok(Array.isArray(lb) && lb.length > 0, `leaderboard has ${lb.length} rows`);
+  const prof = await fetch(`${BASE}/api/profile/${winnerPid}`).then((r) => r.json());
+  ok(prof.wins >= 1 && prof.rating > 1000 && prof.recent.length >= 1, `profile rating ${prof.rating}`);
+}
+
+try {
+  const winner = await privateRoom2p();
+  await botGame4p();
+  await matchmaking2p();
+  await leaderboardCheck(winner);
+  if (process.argv.includes('--slow')) await timeoutAndTakeover();
+} catch (e) {
+  console.error(e); failures++;
+}
+console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
+process.exit(failures ? 1 : 0);
