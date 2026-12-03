@@ -12,6 +12,7 @@ import {
 } from './net';
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
+import { maybeShowWhatsNew } from './whatsnew';
 
 const app = document.getElementById('app')!;
 let cleanup: (() => void) | null = null;
@@ -446,7 +447,11 @@ function howTo() {
 
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
-if (isValidCode(deepRoom)) joinRoom(deepRoom); else menu();
+if (isValidCode(deepRoom)) joinRoom(deepRoom);
+else {
+  menu();
+  void maybeShowWhatsNew();
+}
 
 if ('serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
