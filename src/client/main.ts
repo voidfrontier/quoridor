@@ -440,7 +440,7 @@ function startLocal(kind: 'bot' | 'hotseat', size: PlayerCount, cfg: LocalSeatCo
   const game = new GameScreen({
     session,
     kind,
-    title: cfg.filter((c) => c.kind === 'local').length > 1 ? 'Pass & Play' : 'Vs Bot',
+    title: kind === 'hotseat' ? 'Pass & Play' : 'Vs Bot',
     onExit: () => menu(),
   });
   show(game.root, () => { session.leave(); game.destroy(); });

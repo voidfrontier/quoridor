@@ -12,6 +12,31 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Guests only:** a nickname and a random id stored in the browser. Online results feed a simple Elo rating and
   leaderboard.
 
+## Showcase
+
+<p align="center">
+  <img src="docs/media/gameplay.gif" alt="A full 4-player game: pawns hop, walls slam down, danger auras flare and confetti bursts for the winner" width="640">
+</p>
+
+<p align="center">
+  <img src="docs/media/desktop-game.png" alt="Desktop: playing a hard bot, with glowing move targets and a green wall preview" width="720">
+</p>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/media/phone-online.png" alt="Online match on a phone with an emote bubble and turn timer" width="220"><br><sub>Online match + emotes</sub></td>
+    <td align="center"><img src="docs/media/phone-danger.png" alt="4 players, a pawn one step from winning triggers a warning banner and fire aura" width="220"><br><sub>"One step away!" drama</sub></td>
+    <td align="center"><img src="docs/media/phone-confetti.png" alt="Confetti over a wall-filled 4-player board" width="220"><br><sub>Victory confetti</sub></td>
+    <td align="center"><img src="docs/media/phone-lobby.png" alt="Private room lobby with a shareable room code" width="220"><br><sub>Room code lobby</sub></td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="docs/media/desktop-menu.png" alt="Main menu with Quick Match, Play with Friends, Vs Bot and Pass and Play" width="560">
+</p>
+
+Screenshots and the GIF are produced by `scripts/showcase/` (see [Refreshing the showcase](#refreshing-the-showcase)).
+
 ## Stack (everything fits the Cloudflare free plan)
 
 | Part | Tech |
@@ -73,3 +98,17 @@ configured), and daily limits apply (100k Worker/DO requests, D1 5M rows read an
   right-click or `R` to rotate. `W` toggles wall mode, `Esc` cancels.
 - **Phone:** tap a glowing cell to move. Tap **Wall**, tap where you want it, then tap again (or ✓ Place) to drop it.
   **Rotate** flips it.
+
+## Refreshing the showcase
+
+The images in `docs/media/` come from headless Chromium (Playwright, install it with `npm i -D playwright` if you
+don't have it) driving a local build. With `wrangler dev` running on
+:8787 (build with `VITE_POSTHOG_KEY= npm run build` so the captures don't send analytics), run:
+
+```bash
+node scripts/showcase/stills.mjs        # PNG screenshots -> docs/media/
+node scripts/showcase/gameplay.mjs      # frame-exact 15 fps capture of a 4-bot game -> docs/media/gameplay.gif (needs ffmpeg)
+```
+
+The GIF capture uses Playwright's fake clock, so every animation frame is recorded at exactly 15 fps however slow
+the machine is.
