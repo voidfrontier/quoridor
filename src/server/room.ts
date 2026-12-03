@@ -154,7 +154,8 @@ export class Room extends DurableObject<Env> {
 
     d.lastActive = Date.now();
     this.sendTo(server, { t: 'welcome', seat, room: this.view() });
-    this.maybeStartMatchmade();
+    if (d.matchmade && d.phase === 'lobby') this.maybeStartMatchmade();
+    else this.broadcastRoom();
     await this.commit();
     return new Response(null, { status: 101, webSocket: client });
   }
