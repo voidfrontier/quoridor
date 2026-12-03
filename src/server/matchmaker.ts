@@ -69,7 +69,6 @@ export class Matchmaker extends DurableObject<Env> {
     if (size === 4 && queue.length > 0 && Date.now() - queue[0].t.since >= MATCH_FILL_MS) {
       // Waited long enough: start with whoever is here, bots fill the rest.
       await this.makeRoom(4, queue);
-      queue = [];
     }
     this.announce(size);
     if (size === 4) {
