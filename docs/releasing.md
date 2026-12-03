@@ -48,16 +48,15 @@ The workflow:
 
 1. Runs the full CI.
 2. `scripts/release/release.mjs <bump>` computes the next version from the latest `vX.Y.Z` tag, updates `package.json`, prepends `CHANGELOG.md`, and updates `public/whatsnew.json`.
-3. Builds, applies D1 migrations (`npm run db:migrate:remote`) and runs `wrangler deploy` (the Worker version is tagged with the release).
+3. Builds, finds the `quoridor` D1 database or creates it on the first run (`scripts/release/ensure-d1.mjs`, which fills its id into `wrangler.jsonc` for the deploy only), applies D1 migrations (`npm run db:migrate:remote`) and runs `wrangler deploy` (the Worker version is tagged with the release).
 4. Only after a successful deploy: pushes the `chore(release): vX.Y.Z` commit and tag to `main` and creates the GitHub Release with the same notes.
 
 ### One-time setup
 
-1. **Cloudflare API token**: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**. Also add the permission **Account → D1 → Edit** (needed for migrations). Restrict it to your account.
+1. **Cloudflare API token**: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**. Also add the permission **Account → D1 → Edit** (needed to create the database and run migrations). Restrict it to your account.
 2. **Account ID**: Cloudflare dashboard → Workers & Pages → right sidebar, "Account ID".
 3. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
-4. **D1 database**: run `npx wrangler d1 create quoridor` once and put the printed `database_id` in `wrangler.jsonc` (the workflow refuses to deploy with the placeholder id).
-5. If `main` gets branch protection that blocks direct pushes, allow GitHub Actions to bypass it, since the release commit is pushed by the workflow.
+4. If `main` gets branch protection that blocks direct pushes, allow GitHub Actions to bypass it, since the release commit is pushed by the workflow.
 
 ## What's New in the game
 

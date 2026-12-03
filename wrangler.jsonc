@@ -23,7 +23,8 @@
     {
       "binding": "DB",
       "database_name": "quoridor",
-      // Replace with the id printed by `npx wrangler d1 create quoridor`.
+      // Placeholder: the Release & Deploy workflow finds or creates the "quoridor" database
+      // and fills in its id at deploy time (scripts/release/ensure-d1.mjs).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
