@@ -55,7 +55,7 @@ The workflow:
 
 1. **Cloudflare API token**: Cloudflare dashboard → My Profile → API Tokens → Create Token → template **Edit Cloudflare Workers**. Also add the permission **Account → D1 → Edit** (needed to create the database and run migrations). Restrict it to your account.
 2. **Account ID**: Cloudflare dashboard → Workers & Pages → right sidebar, "Account ID".
-3. GitHub repo → Settings → Secrets and variables → Actions → **New repository secret**: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+3. GitHub repo → Settings → Environments → `prod` → add the environment secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (repository secrets work too). The release job runs in the `prod` environment.
 4. If `main` gets branch protection that blocks direct pushes, allow GitHub Actions to bypass it, since the release commit is pushed by the workflow.
 
 ## What's New in the game
