@@ -9,6 +9,7 @@ import {
   RECONNECT_MS, type RoomPhase, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
   SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
+import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { EmoteGate, admit } from '../shared/spectate';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
@@ -68,6 +69,10 @@ interface RoomData {
   /** Recent actions, oldest first (see historyLimit). */
   history?: HistoryEntry[];
   undo?: PendingUndo | null;
+  /** Room-code game the host chose to show in the public Live Games list. */
+  listed?: boolean;
+  /** When the game was last sent to the Live Games list (0 or missing: not in it). */
+  liveAt?: number;
 }
 
 interface Attachment { pid: string; name: string; spectator?: boolean }
@@ -191,6 +196,7 @@ export class Room extends DurableObject<Env> {
       // Watchers change nothing the room stores: no seat, no timers, no idle clock.
       this.sendTo(server, { t: 'welcome', seat: -1, spectator: true, room: this.view() });
       this.broadcastRoom();
+      this.syncLiveWatchers();
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -263,6 +269,7 @@ export class Room extends DurableObject<Env> {
       case 'resign': return this.onResign(seat);
       case 'undo': return this.onUndo(ws, seat);
       case 'undoReply': return this.onUndoReply(seat, msg.yes === true);
+      case 'listed': return this.onListed(ws, seat, msg.on === true);
     }
   }
 
@@ -279,7 +286,7 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!d || !att) return;
     try { ws.close(1000, 'bye'); } catch { /* already closed */ }
-    if (att.spectator) { this.broadcastRoom(); return; }
+    if (att.spectator) { this.broadcastRoom(); this.syncLiveWatchers(); return; }
     const stillOpen = this.ctx.getWebSockets(att.pid).some(
       (o) => o !== ws && o.readyState === WebSocket.OPEN,
     );
@@ -402,6 +409,17 @@ export class Room extends DurableObject<Env> {
       d.rematch = d.rematch.filter((r) => r !== seat);
     }
     try { ws.close(1000, 'left'); } catch { /* ignore */ }
+    this.broadcastRoom();
+    await this.commit();
+  }
+
+  /** Host of a room-code game shows it in (or hides it from) the public Live Games list. */
+  private async onListed(ws: WebSocket, seat: number, on: boolean) {
+    const d = this.data!;
+    if (d.matchmade || seat !== d.hostSeat || d.phase !== 'lobby') {
+      return this.err(ws, 'forbidden', 'Only the host can change that before the game starts.');
+    }
+    d.listed = on;
     this.broadcastRoom();
     await this.commit();
   }
@@ -556,6 +574,8 @@ export class Room extends DurableObject<Env> {
       }
     }
 
+    this.syncLive();
+
     // Watchers alone don't keep a finished room alive.
     const playerSockets = this.ctx.getWebSockets().length - this.ctx.getWebSockets(SPEC_TAG).length;
     if (d.phase !== 'playing' && playerSockets === 0
@@ -616,6 +636,7 @@ export class Room extends DurableObject<Env> {
     d.round++;
     d.history = [];
     d.undo = null;
+    this.syncLive(true);
     const now = Date.now();
     d.seats.forEach((s) => {
       if (!s) return;
@@ -658,6 +679,7 @@ export class Room extends DurableObject<Env> {
     d.turnDeadline = null;
     d.botAt = null;
     d.lastActive = Date.now();
+    this.syncLive();
     if (!d.recorded && d.game) {
       d.recorded = true;
       const game = d.game;
@@ -716,12 +738,74 @@ export class Room extends DurableObject<Env> {
   }
 
   private async destroy() {
+    if (this.data?.liveAt) this.sendLive({ op: 'del', code: this.data.code });
     for (const ws of this.ctx.getWebSockets()) {
       try { ws.close(1000, 'closed'); } catch { /* ignore */ }
     }
     this.data = null;
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
+  }
+
+  // ----------------------------------------------------------- Live list
+
+  /** Quick Match games are always public; room-code games only if the host said so. */
+  private isPublic(): boolean {
+    const d = this.data!;
+    return d.matchmade || !!d.listed;
+  }
+
+  /**
+   * Keeps this game's entry in the public Live Games list up to date: added when play starts,
+   * refreshed every LIVE_REFRESH_MS (from the alarm the turn timer already sets), removed when
+   * the game ends. `force` sends now even if the entry is still fresh.
+   */
+  private syncLive(force = false) {
+    const d = this.data;
+    if (!d) return;
+    const g = d.game;
+    const want = this.isPublic() && d.phase === 'playing' && !!g && g.winner === null;
+    const now = Date.now();
+    if (!want) {
+      if (d.liveAt) {
+        d.liveAt = 0;
+        this.sendLive({ op: 'del', code: d.code });
+      }
+      return;
+    }
+    if (!force && d.liveAt && now - d.liveAt < LIVE_REFRESH_MS) return;
+    d.liveAt = now;
+    this.sendLive({
+      op: 'put',
+      game: {
+        code: d.code,
+        size: d.size,
+        matchmade: d.matchmade,
+        players: d.seats.map((s, i) => ({
+          name: s?.name ?? '?',
+          bot: !s || (s.bot && !s.takeover),
+          ...(g!.out[i] || s?.left ? { out: true } : {}),
+        })),
+        startedAt: d.gameStartedAt,
+        ply: g!.ply,
+        watchers: this.watcherCount(),
+      },
+    });
+  }
+
+  /** A watcher came or went: update the list's watcher count soon, but not on every blip. */
+  private syncLiveWatchers() {
+    const d = this.data;
+    if (d?.liveAt && Date.now() - d.liveAt >= LIVE_WATCHER_SYNC_MS) this.syncLive(true);
+  }
+
+  private sendLive(u: LiveUpdate) {
+    const stub = this.env.PRESENCE.get(this.env.PRESENCE.idFromName('global'));
+    this.ctx.waitUntil(
+      stub.fetch('https://presence/live', { method: 'POST', body: JSON.stringify(u) })
+        .then((r) => { if (!r.ok) console.error('live list update failed', r.status); })
+        .catch((e) => console.error('live list update failed', e)),
+    );
   }
 
   private view(): RoomView {
@@ -747,6 +831,7 @@ export class Room extends DurableObject<Env> {
       spectators: this.watcherCount(),
       undo: d.undo ? { seat: d.undo.seat, voters: d.undo.voters, yes: d.undo.yes, deadline: d.undo.deadline } : null,
       undoable: this.undoable(),
+      listed: this.isPublic(),
     };
   }
 

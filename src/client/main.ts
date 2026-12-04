@@ -16,7 +16,8 @@ import {
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
-import { presencePill, setPresence, startPresence } from './presence';
+import { onPresence, presencePill, setPresence, startPresence } from './presence';
+import { liveScreen } from './live';
 import { mountVersionLabel } from './version';
 import { initBackground, openBackgroundPicker } from './bg';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
@@ -92,6 +93,7 @@ function menu() {
           <button class="btn blue" data-act="friends"><span class="emoji">🎉</span> Play with Friends</button>
           <button class="btn green" data-act="bot"><span class="emoji">🤖</span> Vs Bot</button>
           <button class="btn purple" data-act="hotseat"><span class="emoji">📱</span> Pass &amp; Play</button>
+          <button class="btn live-btn" data-act="live"><span class="live-dot" aria-hidden="true"></span> Watch Live Games <span class="live-n" hidden></span></button>
         </div>
       </div>
     </div>`);
@@ -105,6 +107,13 @@ function menu() {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   const online = presencePill();
   node.querySelector('.online-slot')!.replaceWith(online.node);
+  const liveN = node.querySelector<HTMLElement>('.live-n')!;
+  const offLive = onPresence((c) => {
+    const n = c?.games ?? 0;
+    liveN.hidden = n === 0;
+    liveN.textContent = String(n);
+    node.querySelector('[data-act=live]')!.setAttribute('aria-label', n ? `Watch Live Games, ${n} live` : 'Watch Live Games');
+  });
   node.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!b) return;
@@ -116,6 +125,7 @@ function menu() {
       case 'friends': return friends();
       case 'bot': return localSetup('bot');
       case 'hotseat': return localSetup('hotseat');
+      case 'live': return liveGames();
       case 'lb': track('leaderboard_opened'); return leaderboard();
       case 'help': track('how_to_play_opened'); return howTo();
       case 'news': return void showWhatsNew('menu');
@@ -133,7 +143,22 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, online.stop);
+  show(node, () => { online.stop(); offLive(); });
+}
+
+// ------------------------------------------------------------ live games
+
+function liveGames() {
+  const screen = liveScreen({
+    onBack: menu,
+    onQuickMatch: () => { track('mode_selected', { mode: 'quick', from: 'live_list' }); quickMatch(); },
+    onFirstLoad: (l) => track('live_list_opened', {
+      games: l.games.length,
+      quick: l.games.filter((g) => g.matchmade).length,
+    }),
+    onWatch: (g) => joinRoom(g.code, g.matchmade ? 'quick' : 'friends', { watch: true, via: 'list' }),
+  });
+  show(screen.node, screen.stop);
 }
 
 function backBar() {
@@ -315,7 +340,7 @@ interface JoinOpts {
   /** Ask to watch rather than play. */
   watch?: boolean;
   /** How the player got here, for analytics. */
-  via?: 'code' | 'link';
+  via?: 'code' | 'link' | 'list';
 }
 
 function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
@@ -425,6 +450,12 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
             ${'share' in navigator ? '<button class="btn small white" data-act="share">📤 Share</button>' : ''}
           </div>`}
           <div class="seats">${seats}</div>
+          ${room.matchmade || watching ? '' : `
+          <label class="listed-toggle ${isHost ? '' : 'readonly'}">
+            <span class="lt-txt">👀 <b>Show in Live Games</b><small>${isHost
+              ? 'Anyone can find and watch your game.' : 'The host decides if anyone can find and watch this game.'}</small></span>
+            <input type="checkbox" data-act="listed" ${room.listed ? 'checked' : ''} ${isHost ? '' : 'disabled'} aria-label="Show in Live Games" />
+          </label>`}
           ${room.spectators > 0 ? `<p class="muted center">👀 ${room.spectators} watching</p>` : ''}
           ${watching ? '<p class="muted center">👀 You are watching. The game shows up here when it starts.</p>' : room.matchmade ? '' : isHost
             ? '<button class="btn green" data-act="start">▶ Start game</button><p class="muted center">Empty seats become medium bots.</p>'
@@ -444,6 +475,11 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
         try { await navigator.share({ title: 'Quoridor Party', text: `Join my Quoridor room ${room.code}!`, url: link }); } catch { /* cancelled */ }
       }
       if (kick) conn.send({ t: 'kick', seat: Number(kick) });
+    });
+    node.querySelector<HTMLInputElement>('input[data-act=listed]')?.addEventListener('change', (e) => {
+      const on = (e.target as HTMLInputElement).checked;
+      track('room_listed_changed', { listed: on });
+      conn.send({ t: 'listed', on });
     });
     node.querySelectorAll<HTMLSelectElement>('[data-addbot]').forEach((s) => {
       s.addEventListener('change', () => {

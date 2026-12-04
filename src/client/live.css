@@ -1,0 +1,298 @@
+/* Live Games: the menu button and the list of public games to watch. */
+
+.btn.live-btn {
+  --btn: #fff;
+  --btn-shadow: #c9bdf2;
+  font-size: 18px;
+  min-height: 50px;
+}
+.live-btn .live-n {
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--red);
+  border-radius: 999px;
+  padding: 2px 9px;
+  animation: live-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+@keyframes live-pop {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+/* The pulsing red "on air" dot, used on the button and in each row. */
+.live-dot {
+  position: relative;
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--red);
+}
+.live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--red);
+  animation: live-ping 1.6s ease-out infinite;
+}
+@keyframes live-ping {
+  to {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.live-card .live-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: min(62vh, 560px);
+  overflow-y: auto;
+  margin: 0 -4px;
+  padding: 2px 4px 8px;
+}
+
+.live-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 70px;
+  padding: 10px 12px;
+  font-family: var(--font);
+  color: var(--ink);
+  text-align: left;
+  background: #f6f2ff;
+  border: 3px solid transparent;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #ddd3fb;
+  cursor: pointer;
+  transition:
+    transform 0.08s,
+    box-shadow 0.08s,
+    border-color 0.15s;
+  animation: live-row-in 0.35s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+.live-row:nth-child(2) {
+  animation-delay: 0.04s;
+}
+.live-row:nth-child(3) {
+  animation-delay: 0.08s;
+}
+.live-row:nth-child(n + 4) {
+  animation-delay: 0.12s;
+}
+@keyframes live-row-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+.live-row:hover {
+  border-color: #8f63ff;
+}
+.live-row:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #ddd3fb;
+}
+.live-row.full {
+  cursor: default;
+  opacity: 0.6;
+}
+.live-row.full:hover {
+  border-color: transparent;
+}
+
+/* Pawns: a pair side by side, or a 2x2 grid for four players. */
+.lr-pawns {
+  display: grid;
+  grid-template-columns: repeat(2, 24px);
+  gap: 4px;
+  flex: none;
+}
+.lr-pawns .avatar {
+  width: 24px;
+  height: 24px;
+  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.2);
+}
+.lr-pawns.n2 .avatar {
+  width: 30px;
+  height: 30px;
+}
+.lr-pawns.n2 {
+  grid-template-columns: repeat(2, 30px);
+}
+.lr-pawns .avatar.out {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.lr-main {
+  flex: 1;
+  min-width: 0;
+}
+.lr-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.lr-meta {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lr-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+.lr-live,
+.lr-full {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  font-size: 11px;
+  letter-spacing: 1px;
+  color: #fff;
+  background: var(--red);
+  border-radius: 999px;
+}
+.lr-live::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  animation: live-blink 1.2s steps(2, jump-none) infinite;
+}
+@keyframes live-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+.lr-full {
+  background: var(--ink-soft);
+}
+
+.live-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 0;
+}
+.live-empty p {
+  margin: 0;
+}
+.live-empty .btn {
+  margin-top: 10px;
+}
+.live-empty .searching {
+  margin: 8px 0 14px;
+}
+.live-big {
+  font-size: 52px;
+  animation: bob 2s ease-in-out infinite;
+}
+
+.iconbtn.spin {
+  animation: live-spin 0.7s linear infinite;
+}
+@keyframes live-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Lobby switch: "Show in Live Games" for room-code games. */
+.listed-toggle {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  background: #f6f2ff;
+  border-radius: 16px;
+  cursor: pointer;
+}
+.listed-toggle .lt-txt {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  line-height: 1.25;
+}
+.listed-toggle .lt-txt small {
+  display: block;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+.listed-toggle input {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  margin: 0;
+  background: #d6cbff;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.listed-toggle input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 2px 0 rgba(36, 20, 82, 0.2);
+  transition: transform 0.2s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+.listed-toggle input:checked {
+  background: var(--green);
+}
+.listed-toggle input:checked::after {
+  transform: translateX(22px);
+}
+.listed-toggle input:disabled {
+  cursor: default;
+}
+.listed-toggle.readonly {
+  cursor: default;
+}
+
+.live-card h2,
+.live-card > p {
+  margin: 0;
+}
+
+/* Small phones: the screen title already says "live", so rows give the badge's room to names. */
+@media (max-width: 360px) {
+  .live-row {
+    gap: 10px;
+    padding: 10px;
+  }
+  .lr-live {
+    display: none;
+  }
+}

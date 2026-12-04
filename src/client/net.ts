@@ -2,6 +2,7 @@
 
 import { type ClientMsg, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
+import type { LiveList } from '../shared/live';
 import { guest } from './guest';
 
 function wsUrl(path: string): string {
@@ -122,5 +123,11 @@ export async function fetchLeaderboard(): Promise<LeaderRow[]> {
 export async function fetchProfile(id: string): Promise<{ rating: number; games: number; wins: number } | null> {
   const r = await fetch(`/api/profile/${id}`);
   if (!r.ok) return null;
+  return r.json();
+}
+
+export async function fetchLive(): Promise<LiveList> {
+  const r = await fetch('/api/live');
+  if (!r.ok) throw new Error('offline');
   return r.json();
 }

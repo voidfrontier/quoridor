@@ -33,6 +33,8 @@ export interface PresenceCounts {
   queue: number;
   /** Watching someone else's online game. */
   watching: number;
+  /** Games in the public "Live games" list (set by the server, not by tally). */
+  games?: number;
 }
 
 export function isPresenceState(s: unknown): s is PresenceState {

@@ -53,6 +53,13 @@ export default {
         return stub.fetch(new Request('https://presence/', req));
       }
 
+      if (p === '/api/live') {
+        // Read-only from the outside: only Rooms may add or remove games (see Room.syncLive).
+        if (req.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+        const stub = env.PRESENCE.get(env.PRESENCE.idFromName('global'));
+        return stub.fetch('https://presence/live');
+      }
+
       if (p === '/api/leaderboard') return json(await leaderboard(env));
 
       const pm = p.match(/^\/api\/profile\/([a-zA-Z0-9-]+)$/);

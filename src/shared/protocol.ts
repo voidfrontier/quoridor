@@ -74,6 +74,8 @@ export interface RoomView {
   undo: UndoView | null;
   /** The seat that may ask to undo its last move right now, or null. */
   undoable: number | null;
+  /** Shown in the public Live Games list while playing (Quick Match, or a host's choice). */
+  listed: boolean;
 }
 
 export type ClientMsg =
@@ -90,6 +92,8 @@ export type ClientMsg =
   | { t: 'undo' }
   /** Answer someone's undo request. */
   | { t: 'undoReply'; yes: boolean }
+  /** Host, in the lobby of a room-code game: show it in the public Live Games list or not. */
+  | { t: 'listed'; on: boolean }
   | { t: 'ping' };
 
 export type ServerMsg =

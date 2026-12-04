@@ -76,6 +76,13 @@ export function setPresence(next: PresenceState, n = 1) {
   if (started) schedule(soonest(SETTLE_MS));
 }
 
+/** Latest counts now and on every heartbeat. Returns a function that stops listening. */
+export function onPresence(fn: (c: PresenceCounts | null) => void): () => void {
+  fn(latest);
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}
+
 /** The "🟢 12 online · 3 in queue" pill. Returns it and a function that stops its updates. */
 export function presencePill(): { node: HTMLElement; stop: () => void } {
   const node = el(`<div class="online-pill" role="status" hidden>

@@ -32,7 +32,7 @@ person property `name`.
 
 | Event | When | Key properties |
 | --- | --- | --- |
-| `mode_selected` | A menu mode button is pressed | `mode`: quick, friends, bot, hotseat |
+| `mode_selected` | A menu mode button is pressed | `mode`: quick, friends, bot, hotseat; `from`: live_list when Quick Match is started from the empty Live Games list |
 | `matchmaking_started` | Quick Match search begins | `players` |
 | `matchmaking_matched` | A match is found | `players`, `wait_s`, `humans_waiting` |
 | `matchmaking_cancelled` | The player leaves the queue | `players`, `wait_s` |
@@ -45,8 +45,10 @@ person property `name`.
 | `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `undos` (accepted undos), `my_timeouts`, `bot_took_over` |
 | `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned` |
 | `emote_sent` | Player or watcher sends an emote | match properties + `emote`, `finished`, `spectator` (sent by a watcher without a seat), `knocked_out` (sent by a player who is out) |
-| `spectate_started` | The room makes this device a watcher | `via`: code, link (asked to watch), auto (asked to play but the game had started or the room was full); `phase`, `players`, `matchmade`, `watchers` |
+| `spectate_started` | The room makes this device a watcher | `via`: code, link, list (asked to watch, list = tapped in 👀 Live Games), auto (asked to play but the game had started or the room was full); `phase`, `players`, `matchmade`, `watchers` |
 | `spectate_ended` | A watcher leaves the room | `duration_s`, `saw_result` (a winner was shown), `emotes`, `watchers_max` |
+| `live_list_opened` | 👀 Watch Live Games menu button, once the list loads | `games` (public games shown), `quick` (of which Quick Match) |
+| `room_listed_changed` | Host flips "Show in Live Games" in a room-code lobby | `listed` |
 | `player_knocked_out` | A player is out of a 4-player game that goes on, and keeps watching | match properties + `reason` (timeouts, resigned), `players_left`, `rounds` |
 | `undo_requested` | Player taps ↶ Undo (or Ctrl+Z) | match properties + `undos_left`, `voters` (local games: humans who must agree, 0 = bots agree at once), `rounds` |
 | `undo_answered` | Player answers someone's undo request | match properties + `accepted`, `response_ms` |
