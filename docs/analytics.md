@@ -47,7 +47,7 @@ person property `name`.
 | `emote_sent` | Player sends an emote | match properties + `emote`, `finished` |
 | `turn_timed_out` | Player's own turn ran out (auto move) | match properties + `count` |
 | `connection_lost` / `connection_restored` | Room socket drops / comes back | match properties, `offline_s`, `bot_took_over` (offline 30 s or more) |
-| `whats_new_viewed` / `whats_new_closed` | What's New popup | `source`, `latest`, `releases`, `items`, `seconds_open` |
+| `whats_new_viewed` / `whats_new_closed` | What's New popup (`source`: `auto` after an update, `menu` from the ✨ menu button, `version` from tapping the version label) | `source`, `latest`, `releases`, `items`, `seconds_open` |
 | `leaderboard_opened`, `how_to_play_opened` | Menu buttons | |
 
 Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.

@@ -18,3 +18,11 @@
 @media (max-width: 899.98px), (max-aspect-ratio: 5/4) {
   body:has(.game) #app-version { display: none; }
 }
+
+/* On the menu the label is a shortcut to What's New (main.ts), with a finger-sized hit area. */
+body:has(.screen.menu) #app-version {
+  pointer-events: auto;
+  cursor: pointer;
+  padding: 10px 8px;
+  margin: -10px -8px;
+}

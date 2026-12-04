@@ -87,3 +87,37 @@
     animation: none;
   }
 }
+
+/* Menu button: a pink dot pops in when a release came out that the player has not opened yet. */
+.wn-btn {
+  position: relative;
+}
+.wn-dot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--red);
+  border: 2.5px solid #fff;
+  box-shadow: 0 2px 0 rgba(36, 20, 82, .25);
+  animation: wn-dot-pulse 1.6s ease-in-out infinite;
+}
+.wn-dot[hidden] {
+  display: none;
+}
+@keyframes wn-dot-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.25);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wn-dot {
+    animation: none;
+  }
+}
