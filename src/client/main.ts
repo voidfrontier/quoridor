@@ -1,6 +1,7 @@
 import './style.css';
+import './spectate.css';
 import type { BotLevel } from '../shared/bot';
-import { COLOR_NAMES, type RoomView, isValidCode } from '../shared/protocol';
+import { COLOR_NAMES, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
 import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
@@ -39,9 +40,10 @@ document.addEventListener('click', (e) => {
   if (t.closest('.btn, .seg button, .iconbtn') && !t.closest('.game')) sfx.click();
 });
 
-function setUrlRoom(code: string | null) {
+function setUrlRoom(code: string | null, watch = false) {
   const url = new URL(location.href);
   if (code) url.searchParams.set('room', code); else url.searchParams.delete('room');
+  if (code && watch) url.searchParams.set('watch', '1'); else url.searchParams.delete('watch');
   history.replaceState(history.state, '', url); // keep pwa.ts's Back-button marker
 }
 
@@ -258,30 +260,35 @@ function friends() {
         <div class="row">
           <input class="text code" maxlength="5" placeholder="ABCDE" aria-label="Room code" autocomplete="off" autocapitalize="characters" />
         </div>
-        <button class="btn" data-act="join">Join room</button>
+        <div class="row join-row">
+          <button class="btn" data-act="join">Join room</button>
+          <button class="btn ghost" data-act="watch" aria-label="Watch the game in this room">👀 Watch</button>
+        </div>
+        <p class="muted center">Game already started? You can still watch it live.</p>
       </div>
     </div>`);
   bindSegs(node, (_, v) => { size = v === '4' ? 4 : 2; });
   const input = node.querySelector<HTMLInputElement>('input')!;
-  const join = async () => {
+  const join = async (watch: boolean) => {
     const code = input.value.trim().toUpperCase();
     if (!isValidCode(code)) { toast('Room codes have 5 letters or numbers.'); sfx.invalid(); return; }
     const info = await roomInfo(code).catch(() => null);
     if (!info) {
-      track('room_join_failed', { reason: 'not_found', via: 'code' });
+      track('room_join_failed', { reason: 'not_found', via: watch ? 'watch' : 'code' });
       toast('No room with that code.');
       sfx.invalid();
       return;
     }
-    track('room_joined', { via: 'code', players: info.size });
-    joinRoom(code, 'friends');
+    if (!watch) track('room_joined', { via: 'code', players: info.size });
+    joinRoom(code, 'friends', { watch, via: 'code' });
   };
-  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void join(); });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') void join(false); });
   node.addEventListener('click', async (e) => {
     const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-act]');
     const a = b?.dataset.act;
     if (a === 'back') menu();
-    if (a === 'join') void join();
+    if (a === 'join') void join(false);
+    if (a === 'watch') void join(true);
     if (a === 'create') {
       b!.disabled = true;
       try {
@@ -299,18 +306,42 @@ function friends() {
 
 // ------------------------------------------------------------ online room
 
-function joinRoom(code: string, kind: MatchKind) {
-  setUrlRoom(code);
-  setPresence('online');
-  const conn = new RoomConnection(code);
+interface JoinOpts {
+  /** Ask to watch rather than play. */
+  watch?: boolean;
+  /** How the player got here, for analytics. */
+  via?: 'code' | 'link';
+}
+
+function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
+  setUrlRoom(code, opts.watch);
+  setPresence(opts.watch ? 'watch' : 'online');
+  const conn = new RoomConnection(code, { watch: opts.watch });
   let seat = -1;
   let game: GameScreen | null = null;
   let session: OnlineSession | null = null;
   let lobbyNode: HTMLElement | null = null;
+  // Spectating analytics: set when the room makes us a watcher.
+  let watchStart = 0;
+  let watchMax = 0;
+  let watchEmotes = 0;
+  let watchSawResult = false;
+  const endWatch = () => {
+    if (!watchStart) return;
+    watchEmotes += game?.emotesSent ?? 0;
+    watchSawResult ||= game?.sawResult ?? false;
+    track('spectate_ended', {
+      duration_s: Math.round((Date.now() - watchStart) / 1000),
+      saw_result: watchSawResult,
+      emotes: watchEmotes,
+      watchers_max: watchMax,
+    });
+    watchStart = 0;
+  };
 
-  const loading = el(`<div class="screen"><div class="card center"><h2>Joining ${esc(code)}…</h2>
+  const loading = el(`<div class="screen"><div class="card center"><h2>${opts.watch ? 'Watching' : 'Joining'} ${esc(code)}…</h2>
     <div class="searching"><div class="avatar c0"></div><div class="avatar c1"></div></div></div></div>`);
-  show(loading, () => { off(); offStatus(); game?.destroy(); session?.detach(); conn.close(); });
+  show(loading, () => { endWatch(); off(); offStatus(); game?.destroy(); session?.detach(); conn.close(); });
 
   const enterGame = (room: RoomView) => {
     if (game) return;
@@ -326,15 +357,32 @@ function joinRoom(code: string, kind: MatchKind) {
   };
 
   const off = conn.on((m) => {
+    if ('room' in m && m.room && watchStart) watchMax = Math.max(watchMax, m.room.spectators ?? 0);
     if (m.t === 'welcome') {
       seat = m.seat;
+      if (m.spectator && !watchStart) {
+        watchStart = Date.now();
+        watchMax = m.room.spectators ?? 1;
+        setPresence('watch');
+        setUrlRoom(code, true);
+        track('spectate_started', {
+          // auto: asked to play, but the game had started or the room was full.
+          via: opts.watch ? (opts.via ?? 'code') : 'auto',
+          phase: m.room.phase,
+          players: m.room.size,
+          matchmade: m.room.matchmade,
+          watchers: m.room.spectators ?? 1,
+        });
+        if (!opts.watch && m.room.phase !== 'lobby') toast('This game already started. You are watching 👀');
+        else if (!opts.watch) toast('This room is full. You are watching 👀');
+      }
       if (m.room.phase === 'lobby') lobby(m.room); else enterGame(m.room);
     } else if (m.t === 'room' && !game) {
       if (m.room.phase === 'lobby') lobby(m.room);
       else { sfx.start(); enterGame(m.room); }
     } else if (m.t === 'error' && !game) {
-      if (['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(m.code)) {
-        if (m.code !== 'kicked' && m.code !== 'replaced') track('room_join_failed', { reason: m.code, via: kind === 'quick' ? 'matchmaking' : 'room' });
+      if (FATAL_ROOM_ERRORS.includes(m.code)) {
+        if (m.code !== 'kicked' && m.code !== 'replaced') track('room_join_failed', { reason: m.code, via: opts.watch ? 'watch' : kind === 'quick' ? 'matchmaking' : 'room' });
         toast(m.message);
         menu();
       } else toast(m.message);
@@ -343,7 +391,8 @@ function joinRoom(code: string, kind: MatchKind) {
   const offStatus = conn.onStatus((online) => game?.setOnline(online));
 
   function lobby(room: RoomView) {
-    const isHost = room.hostSeat === seat;
+    const isHost = seat >= 0 && room.hostSeat === seat;
+    const watching = seat < 0;
     const link = `${location.origin}/?room=${room.code}`;
     const seats = room.seats.map((s, i) => {
       const tags: string[] = [];
@@ -371,7 +420,8 @@ function joinRoom(code: string, kind: MatchKind) {
             ${'share' in navigator ? '<button class="btn small white" data-act="share">📤 Share</button>' : ''}
           </div>`}
           <div class="seats">${seats}</div>
-          ${room.matchmade ? '' : isHost
+          ${room.spectators > 0 ? `<p class="muted center">👀 ${room.spectators} watching</p>` : ''}
+          ${watching ? '<p class="muted center">👀 You are watching. The game shows up here when it starts.</p>' : room.matchmade ? '' : isHost
             ? '<button class="btn green" data-act="start">▶ Start game</button><p class="muted center">Empty seats become medium bots.</p>'
             : '<p class="muted center">Waiting for the host to start…</p>'}
         </div>
@@ -517,8 +567,9 @@ initAnalytics();
 initPwa();
 startPresence();
 if (isValidCode(deepRoom)) {
-  track('room_joined', { via: 'link' });
-  joinRoom(deepRoom, 'friends');
+  const watch = params.get('watch') === '1';
+  if (!watch) track('room_joined', { via: 'link' });
+  joinRoom(deepRoom, 'friends', { watch, via: 'link' });
 }
 else {
   menu();

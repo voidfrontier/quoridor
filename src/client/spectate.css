@@ -1,0 +1,102 @@
+/* Spectate mode: the "👀 3 watching" pill, watcher emotes and the Watch button. */
+
+.game .roomcode {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.game .rc-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.game .watchers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px 2px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fff;
+  white-space: nowrap;
+  background: rgba(36, 20, 82, 0.3);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  animation: watchers-in 0.4s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+}
+.game .watchers[hidden] {
+  display: none;
+}
+.game .watchers b {
+  font-weight: 700;
+}
+@keyframes watchers-in {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+}
+
+/* A watcher's emote rises from the bottom of the board, tagged with their name. */
+.bubble.watcher {
+  top: auto;
+  bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 28px;
+  line-height: 1;
+  padding: 6px 10px 4px;
+  border-radius: 16px;
+  max-width: 45%;
+  animation: watcher-bubble 2.5s cubic-bezier(0.2, 1.4, 0.4, 1) forwards;
+}
+.bubble.watcher::after {
+  display: none;
+}
+.bubble.watcher small {
+  margin-top: 3px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+@keyframes watcher-bubble {
+  0% {
+    transform: translate(-50%, 40%) scale(0.3);
+    opacity: 0;
+  }
+  15% {
+    transform: translate(-50%, -10%) scale(1.1);
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -160%) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.join-row .btn {
+  white-space: nowrap;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+@media (max-width: 360px) {
+  .join-row .btn {
+    font-size: 18px;
+  }
+  .game .watchers .wl {
+    display: none;
+  }
+}

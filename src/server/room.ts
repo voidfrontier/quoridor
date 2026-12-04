@@ -5,10 +5,11 @@
 import { DurableObject } from 'cloudflare:workers';
 import { type BotLevel, bestPawnMove, chooseAction } from '../shared/bot';
 import {
-  BOT_NAMES, BOT_THINK_MS, type ClientMsg, EMOTES, MATCH_JOIN_MS, MAX_TIMEOUTS,
-  RECONNECT_MS, type RoomPhase, type RoomView, type ServerMsg, TURN_MS,
-  cleanName, isValidPid,
+  BOT_NAMES, BOT_THINK_MS, type ClientMsg, EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
+  RECONNECT_MS, type RoomPhase, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
+  SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
+import { EmoteGate, admit } from '../shared/spectate';
 import {
   type Action, type GameState, type PlayerCount, applyAction, forfeit, newGame, validate,
 } from '../shared/rules';
@@ -46,7 +47,10 @@ interface RoomData {
   round: number;
 }
 
-interface Attachment { pid: string; name: string }
+interface Attachment { pid: string; name: string; spectator?: boolean }
+
+/** WebSocket tag for watchers (guest ids are 8+ characters, so it can't clash with one). */
+const SPEC_TAG = '~spec';
 
 export interface InitBody {
   code: string;
@@ -61,6 +65,7 @@ const IDLE_MS = 10 * 60_000;
 export class Room extends DurableObject<Env> {
   private data: RoomData | null = null;
   private lastEmote = new Map<string, number>();
+  private spectatorEmotes = new EmoteGate(SPECTATOR_EMOTE_MS, SPECTATOR_EMOTE_ROOM_MS);
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -82,6 +87,7 @@ export class Room extends DurableObject<Env> {
       return json({
         code: d.code, size: d.size, phase: d.phase,
         players: d.seats.filter(Boolean).length,
+        spectators: this.watcherCount(),
       });
     }
     if (url.pathname === '/ws') return this.handleSocket(req, url);
@@ -120,35 +126,48 @@ export class Room extends DurableObject<Env> {
     const d = this.data;
     const pid = url.searchParams.get('pid');
     const name = cleanName(url.searchParams.get('name'));
+    const watch = url.searchParams.get('watch') === '1';
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    this.ctx.acceptWebSocket(server, [pid]);
-    server.serializeAttachment({ pid, name } satisfies Attachment);
 
     if (!d) {
+      this.ctx.acceptWebSocket(server, [pid]);
+      server.serializeAttachment({ pid, name } satisfies Attachment);
       this.sendTo(server, { t: 'error', code: 'not_found', message: 'Room not found.' });
       server.close(4004, 'not_found');
       return new Response(null, { status: 101, webSocket: client });
     }
 
-    // One socket per player: close older tabs.
+    // One socket per guest: close older tabs.
     for (const ws of this.ctx.getWebSockets(pid)) {
-      if (ws !== server) {
-        this.sendTo(ws, { t: 'error', code: 'replaced', message: 'Opened in another tab.' });
-        try { ws.close(4000, 'replaced'); } catch { /* already closed */ }
-      }
+      this.sendTo(ws, { t: 'error', code: 'replaced', message: 'Opened in another tab.' });
+      try { ws.close(4000, 'replaced'); } catch { /* already closed */ }
     }
 
-    const seat = this.seatFor(pid, name);
-    if (seat < 0) {
-      const code = d.phase === 'lobby' ? 'room_full' : 'in_progress';
+    const seated = d.seats.some((s) => s?.pid === pid && !s.left);
+    const canSeat = d.phase === 'lobby' && d.seats.includes(null)
+      && (!d.matchmade || d.reserved.some((r) => r.pid === pid));
+    const admission = admit({ seated, canSeat, watch, watchers: this.watcherCount() });
+    const seat = admission === 'seat' ? this.seatFor(pid, name) : -1;
+    const spectator = seat < 0;
+
+    this.ctx.acceptWebSocket(server, spectator ? [pid, SPEC_TAG] : [pid]);
+    server.serializeAttachment({ pid, name, spectator } satisfies Attachment);
+
+    if (admission === 'watch_full') {
       this.sendTo(server, {
-        t: 'error', code,
-        message: code === 'room_full' ? 'This room is full.' : 'This game already started.',
+        t: 'error', code: 'watch_full', message: 'This game already has the most watchers it can take.',
       });
-      server.close(4003, code);
+      server.close(4003, 'watch_full');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    if (spectator) {
+      // Watchers change nothing the room stores: no seat, no timers, no idle clock.
+      this.sendTo(server, { t: 'welcome', seat: -1, spectator: true, room: this.view() });
+      this.broadcastRoom();
       return new Response(null, { status: 101, webSocket: client });
     }
 
@@ -158,6 +177,11 @@ export class Room extends DurableObject<Env> {
     else this.broadcastRoom();
     await this.commit();
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  /** Guests watching right now (one socket each). */
+  private watcherCount(): number {
+    return this.ctx.getWebSockets(SPEC_TAG).filter((ws) => ws.readyState === WebSocket.OPEN).length;
   }
 
   /** Finds or assigns a seat for this player. Returns -1 if none. */
@@ -194,8 +218,14 @@ export class Room extends DurableObject<Env> {
     try { msg = JSON.parse(raw); } catch { return; }
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!att) return;
-    const seat = d.seats.findIndex((s) => s?.pid === att.pid);
     if (msg.t === 'ping') { this.sendTo(ws, { t: 'pong', now: Date.now() }); return; }
+    if (att.spectator) {
+      // Watchers can only cheer.
+      if (msg.t === 'emote') this.onSpectatorEmote(att, msg.e);
+      if (msg.t === 'leave') { try { ws.close(1000, 'left'); } catch { /* ignore */ } }
+      return;
+    }
+    const seat = d.seats.findIndex((s) => s?.pid === att.pid);
     if (seat < 0) return;
     d.lastActive = Date.now();
 
@@ -207,6 +237,7 @@ export class Room extends DurableObject<Env> {
       case 'start': return this.onStart(ws, seat);
       case 'rematch': return this.onRematch(seat);
       case 'leave': return this.onLeave(ws, seat);
+      case 'resign': return this.onResign(seat);
     }
   }
 
@@ -223,6 +254,7 @@ export class Room extends DurableObject<Env> {
     const att = ws.deserializeAttachment() as Attachment | null;
     if (!d || !att) return;
     try { ws.close(1000, 'bye'); } catch { /* already closed */ }
+    if (att.spectator) { this.broadcastRoom(); return; }
     const stillOpen = this.ctx.getWebSockets(att.pid).some(
       (o) => o !== ws && o.readyState === WebSocket.OPEN,
     );
@@ -262,6 +294,12 @@ export class Room extends DurableObject<Env> {
     if (now - (this.lastEmote.get(pid) ?? 0) < 1200) return;
     this.lastEmote.set(pid, now);
     this.broadcast({ t: 'emote', seat, e: e as (typeof EMOTES)[number] });
+  }
+
+  private onSpectatorEmote(att: Attachment, e: string) {
+    if (!(EMOTES as readonly string[]).includes(e)) return;
+    if (!this.spectatorEmotes.allow(att.pid, Date.now())) return;
+    this.broadcast({ t: 'emote', seat: -1, e: e as Emote, name: att.name });
   }
 
   private async onAddBot(ws: WebSocket, seat: number, target: number, level: BotLevel) {
@@ -342,6 +380,14 @@ export class Room extends DurableObject<Env> {
     await this.commit();
   }
 
+  /** Give up but keep the socket open to watch the rest of the game. */
+  private async onResign(seat: number) {
+    const d = this.data!;
+    if (d.phase !== 'playing' || !d.game || d.game.winner !== null || d.game.out[seat]) return;
+    this.forfeitSeat(seat);
+    await this.commit();
+  }
+
   // ---------------------------------------------------------------- Alarm
 
   async alarm(): Promise<void> {
@@ -395,7 +441,9 @@ export class Room extends DurableObject<Env> {
       }
     }
 
-    if (d.phase !== 'playing' && this.ctx.getWebSockets().length === 0
+    // Watchers alone don't keep a finished room alive.
+    const playerSockets = this.ctx.getWebSockets().length - this.ctx.getWebSockets(SPEC_TAG).length;
+    if (d.phase !== 'playing' && playerSockets === 0
         && now - d.lastActive >= IDLE_MS) {
       await this.destroy();
       return;
@@ -567,6 +615,7 @@ export class Room extends DurableObject<Env> {
       turnDeadline: d.turnDeadline,
       now: Date.now(),
       rematch: d.rematch,
+      spectators: this.watcherCount(),
     };
   }
 

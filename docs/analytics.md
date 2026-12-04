@@ -40,17 +40,22 @@ person property `name`.
 | `matchmaking_bot_fallback` | "Play a bot instead" | `players`, `wait_s` |
 | `room_created` | A private room is created | `players` |
 | `room_joined` | Joining by code or by link | `via`: code, link |
-| `room_join_failed` | Join refused | `reason`, `via` |
+| `room_join_failed` | Join refused | `reason` (not_found, watch_full, …), `via` (code, link, room, matchmaking, watch) |
 | `match_started` | A game (or rematch) begins | see match properties |
 | `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `my_timeouts`, `bot_took_over` |
 | `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned` |
-| `emote_sent` | Player sends an emote | match properties + `emote`, `finished` |
+| `emote_sent` | Player or watcher sends an emote | match properties + `emote`, `finished`, `spectator` (sent by a watcher without a seat), `knocked_out` (sent by a player who is out) |
+| `spectate_started` | The room makes this device a watcher | `via`: code, link (asked to watch), auto (asked to play but the game had started or the room was full); `phase`, `players`, `matchmade`, `watchers` |
+| `spectate_ended` | A watcher leaves the room | `duration_s`, `saw_result` (a winner was shown), `emotes`, `watchers_max` |
+| `player_knocked_out` | A player is out of a 4-player game that goes on, and keeps watching | match properties + `reason` (timeouts, resigned), `players_left`, `rounds` |
 | `turn_timed_out` | Player's own turn ran out (auto move) | match properties + `count` |
 | `connection_lost` / `connection_restored` | Room socket drops / comes back | match properties, `offline_s`, `bot_took_over` (offline 30 s or more) |
 | `whats_new_viewed` / `whats_new_closed` | What's New popup (`source`: `auto` after an update, `menu` from the ✨ menu button, `version` from tapping the version label) | `source`, `latest`, `releases`, `items`, `seconds_open` |
 | `leaderboard_opened`, `how_to_play_opened` | Menu buttons | |
 
 Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.
+Watchers send no `match_started` / `match_ended`; their time in a room is `spectate_started` and
+`spectate_ended`.
 PostHog also captures `$pageview`, autocapture clicks and web vitals.
 
 ## Session replay

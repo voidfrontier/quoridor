@@ -71,9 +71,11 @@ async function privateRoom2p() {
   const a2 = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice`);
   const wa2 = await a2.wait((m) => m.t === 'welcome');
   ok(wa2.seat === 0 && wa2.room.seats[0].connected && wa2.room.game.ply === 2, 'reconnected to same seat');
-  // Third player can't join a running game
+  // A third player can't take a seat in a running game: they watch instead
   const c = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Eve`);
-  ok((await c.wait((m) => m.t === 'error')).code === 'in_progress', 'late joiner rejected');
+  const wc = await c.wait((m) => m.t === 'welcome');
+  ok(wc.seat === -1 && wc.spectator && wc.room.game.ply === 2, 'late joiner watches instead');
+  c.ws.close();
   // Bob leaves -> Alice wins by forfeit
   b.send({ t: 'leave' });
   const end = await a2.wait((m) => m.t === 'room' && m.room.phase === 'ended');
@@ -113,7 +115,8 @@ async function matchmaking2p() {
   const ra = client(`/api/rooms/${ma.code}/ws?pid=${p1}&name=Mia`);
   await ra.wait((m) => m.t === 'welcome');
   const intruder = client(`/api/rooms/${ma.code}/ws?pid=${pid()}&name=X`);
-  ok((await intruder.wait((m) => m.t === 'error')).code === 'room_full', 'non-matched player rejected');
+  ok((await intruder.wait((m) => m.t === 'welcome')).seat === -1, 'non-matched player only watches');
+  intruder.ws.close();
   const rb = client(`/api/rooms/${ma.code}/ws?pid=${p2}&name=Max`);
   await rb.wait((m) => m.t === 'welcome');
   const st = await ra.wait((m) => m.room?.phase === 'playing');
@@ -122,6 +125,73 @@ async function matchmaking2p() {
   rb.send({ t: 'leave' });
   await ra.wait((m) => m.room?.phase === 'ended');
   ra.ws.close();
+}
+
+async function spectate() {
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 4 }) }).then((r) => r.json());
+  const p1 = pid(), p2 = pid();
+  const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Host`);
+  await a.wait((m) => m.t === 'welcome');
+  // A watcher in the lobby doesn't take a seat
+  const w = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Fan&watch=1`);
+  const ww = await w.wait((m) => m.t === 'welcome');
+  ok(ww.seat === -1 && ww.spectator && ww.room.seats.filter((s) => !s.empty).length === 1, 'watch=1 joins as watcher');
+  ok((await a.wait((m) => m.t === 'room' && m.room.spectators === 1)).room.spectators === 1, 'players see 1 watching');
+  const info = await fetch(`${BASE}/api/rooms/${r.code}`).then((r) => r.json());
+  ok(info.spectators === 1, 'room info counts watchers');
+  // A seated player opening a watch link still gets their seat
+  const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Second`);
+  await b.wait((m) => m.t === 'welcome');
+  b.ws.close();
+  await sleep(200);
+  const b2 = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Second&watch=1`);
+  const wb2 = await b2.wait((m) => m.t === 'welcome');
+  ok(wb2.seat === -1, 'left lobby player with watch link watches');
+  b2.ws.close();
+  const b3 = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Second`);
+  ok((await b3.wait((m) => m.t === 'welcome')).seat === 1, 'player takes seat 1');
+  a.send({ t: 'start' });
+  await w.wait((m) => m.t === 'room' && m.room.phase === 'playing');
+  ok(true, 'watcher sees the game start');
+  // Watchers can't play
+  w.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
+  w.send({ t: 'start' });
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
+  const pl = await w.wait((m) => m.t === 'played');
+  ok(pl.seat === 0, 'watcher receives moves, its own move is ignored');
+  // Watcher emotes: relayed with their name, rate-limited
+  w.send({ t: 'emote', e: '🔥' });
+  w.send({ t: 'emote', e: '😂' });
+  const em = await a.wait((m) => m.t === 'emote');
+  ok(em.seat === -1 && em.name === 'Fan' && em.e === '🔥', 'watcher emote relayed with name');
+  await sleep(400);
+  ok(!a.msgs.some((m) => m.t === 'emote' && m.e === '😂'), 'second watcher emote dropped');
+  // A seated player who rejoins with a watch link still gets their seat back
+  b3.ws.close();
+  await sleep(200);
+  const b4 = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Second&watch=1`);
+  ok((await b4.wait((m) => m.t === 'welcome')).seat === 1, 'player rejoining with watch link keeps seat');
+  // Resign: player 2 is out, the game goes on, they keep receiving moves
+  b4.send({ t: 'resign' });
+  const out = await a.wait((m) => m.t === 'room' && m.room.game?.out[1]);
+  ok(out.room.phase === 'playing' && out.room.game.winner === null, 'resign knocks out, game goes on');
+  ok(!!(await b4.wait((m) => m.t === 'played', 6000)), 'knocked-out player keeps watching');
+  // Cap: 10 watchers
+  const crowd = [];
+  for (let i = 0; i < 9; i++) {
+    const c = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=C${i}&watch=1`);
+    await c.wait((m) => m.t === 'welcome');
+    crowd.push(c);
+  }
+  const extra = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Late&watch=1`);
+  ok((await extra.wait((m) => m.t === 'error')).code === 'watch_full', '11th watcher turned away');
+  a.msgs.length = 0; // only look at what happens from here on
+  for (const c of crowd) c.ws.close();
+  w.ws.close();
+  const after = await a.wait((m) => m.t === 'room' && m.room.spectators === 0, 6000);
+  ok(after.room.phase === 'playing', 'watchers leaving changes nothing but the count');
+  a.ws.close();
+  b4.ws.close();
 }
 
 async function timeoutAndTakeover() {
@@ -178,6 +248,7 @@ try {
   const winner = await privateRoom2p();
   await botGame4p();
   await matchmaking2p();
+  await spectate();
   await leaderboardCheck(winner);
   if (process.argv.includes('--slow')) await timeoutAndTakeover();
 } catch (e) {

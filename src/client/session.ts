@@ -21,7 +21,8 @@ export interface SeatInfo {
 export type SessionEvent =
   | { k: 'sync' }
   | { k: 'played'; seat: number; a: Action; auto: boolean; before: GameState }
-  | { k: 'emote'; seat: number; e: Emote }
+  /** seat -1: a watcher sent it, name says who. */
+  | { k: 'emote'; seat: number; e: Emote; name?: string }
   | { k: 'error'; code: string; message: string }
   | { k: 'room' };
 
@@ -29,8 +30,12 @@ export interface Session {
   readonly mode: 'local' | 'online';
   state: GameState;
   seats: SeatInfo[];
-  /** Seat whose view is "mine" (board rotation, win/lose sounds). null for hotseat. */
+  /** Seat whose view is "mine" (board rotation, win/lose sounds). null for hotseat and watchers. */
   viewSeat: number | null;
+  /** This device watches an online room without a seat. */
+  watching: boolean;
+  /** How many people are watching without a seat (online only). */
+  spectators: number;
   /** Local-clock ms when the current turn times out, or null. */
   turnDeadline: number | null;
   ended: boolean;
@@ -39,6 +44,8 @@ export interface Session {
   emote(e: Emote): void;
   rematch(): void;
   rematchVotes(): number[];
+  /** Give up but stay to watch (online only). */
+  resign(): void;
   leave(): void;
   on(cb: (e: SessionEvent) => void): () => void;
 }
@@ -58,6 +65,8 @@ export class LocalSession extends Base implements Session {
   viewSeat: number | null;
   turnDeadline = null;
   ended = false;
+  readonly watching = false;
+  readonly spectators = 0;
   private botTimer: number | null = null;
   private round = 0;
   private alive = true;
@@ -124,6 +133,7 @@ export class LocalSession extends Base implements Session {
   }
 
   rematchVotes() { return []; }
+  resign() { /* only online */ }
 
   leave() {
     this.alive = false;
@@ -135,15 +145,19 @@ export class OnlineSession extends Base implements Session {
   readonly mode = 'online' as const;
   state: GameState;
   seats: SeatInfo[] = [];
-  viewSeat: number;
+  viewSeat: number | null;
+  watching: boolean;
+  spectators = 0;
   turnDeadline: number | null = null;
   ended = false;
   room: RoomView;
   private off: Array<() => void> = [];
 
+  /** seat is -1 for a watcher. */
   constructor(readonly conn: RoomConnection, seat: number, room: RoomView) {
     super();
-    this.viewSeat = seat;
+    this.viewSeat = seat >= 0 ? seat : null;
+    this.watching = seat < 0;
     this.room = room;
     this.state = room.game!;
     this.applyRoom(room);
@@ -162,12 +176,14 @@ export class OnlineSession extends Base implements Session {
     }));
     this.turnDeadline = room.turnDeadline ? room.turnDeadline - this.conn.clockOffset : null;
     this.ended = room.phase === 'ended';
+    this.spectators = room.spectators ?? 0;
   }
 
   private onMsg(m: ServerMsg) {
     switch (m.t) {
       case 'welcome':
-        this.viewSeat = m.seat;
+        this.viewSeat = m.seat >= 0 ? m.seat : null;
+        this.watching = m.seat < 0;
         this.applyRoom(m.room);
         if (m.room.game) { this.state = m.room.game; this.emit({ k: 'sync' }); }
         break;
@@ -195,18 +211,18 @@ export class OnlineSession extends Base implements Session {
         this.emit({ k: 'room' });
         break;
       }
-      case 'emote': this.emit({ k: 'emote', seat: m.seat, e: m.e }); break;
+      case 'emote': this.emit({ k: 'emote', seat: m.seat, e: m.e, name: m.name }); break;
       case 'error': this.emit({ k: 'error', code: m.code, message: m.message }); break;
     }
   }
 
   canAct(seat: number) {
-    return !this.ended && seat === this.viewSeat && this.state.turn === seat
+    return !this.ended && this.viewSeat !== null && seat === this.viewSeat && this.state.turn === seat
       && this.seats[seat]?.kind === 'local' && this.conn.online;
   }
 
   act(a: Action) {
-    if (!this.canAct(this.state.turn)) return;
+    if (this.viewSeat === null || !this.canAct(this.state.turn)) return;
     const err = validate(this.state, this.viewSeat, a);
     if (err) { this.emit({ k: 'error', code: err, message: err }); return; }
     this.conn.send({ t: 'action', a, ply: this.state.ply });
@@ -215,6 +231,7 @@ export class OnlineSession extends Base implements Session {
   emote(e: Emote) { this.conn.send({ t: 'emote', e }); }
   rematch() { this.conn.send({ t: 'rematch' }); }
   rematchVotes() { return this.room.rematch; }
+  resign() { this.conn.send({ t: 'resign' }); }
 
   leave() {
     this.conn.send({ t: 'leave' });

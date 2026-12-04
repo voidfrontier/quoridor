@@ -1,7 +1,7 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
-import { COLOR_NAMES, COLORS, EMOTES, RECONNECT_MS } from '../../shared/protocol';
+import { COLOR_NAMES, COLORS, EMOTES, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
 import { type Action, distances, wallsPerPlayer } from '../../shared/rules';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
@@ -40,6 +40,14 @@ export class GameScreen {
   private emotes = 0;
   private myTimeouts = 0;
   private tookOver = false;
+  // Watching: knocked out of a 4-player game, or a spectator without a seat.
+  private resigned = false;
+  private announcedOut = false;
+  private shownWatchers = -1;
+  /** Emotes sent from this screen, for the caller's analytics. */
+  emotesSent = 0;
+  /** A winner was shown while this screen was open. */
+  sawResult = false;
 
   constructor(private opts: GameScreenOpts) {
     this.s = opts.session;
@@ -48,7 +56,7 @@ export class GameScreen {
       <div class="game">
         <div class="topbar">
           <button class="iconbtn" data-act="menu" aria-label="Leave game">✕</button>
-          <div class="roomcode">${esc(opts.title)}</div>
+          <div class="roomcode"><span class="rc-title">${esc(opts.title)}</span><span class="watchers" role="status" hidden>👀 <b>0</b><span class="wl"> watching</span></span></div>
           <button class="iconbtn" data-act="emote" aria-label="Emotes">😀</button>
         </div>
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
@@ -88,6 +96,7 @@ export class GameScreen {
     this.board.setViewSeat(this.s.viewSeat, n);
     void this.board.sync(this.s.state).then(() => this.afterChange(true));
     this.renderPlayers();
+    this.updateWatchers();
     this.loop();
     this.beginMatch();
     startMusic('game');
@@ -144,6 +153,10 @@ export class GameScreen {
   }
 
   private beginMatch() {
+    this.announcedOut = false;
+    this.resigned = false;
+    // Watchers didn't play: main.ts tracks spectate_started / spectate_ended for them.
+    if (this.s.watching) return;
     this.matchStart = Date.now();
     this.matchActive = this.s.state.winner === null;
     this.emotes = 0;
@@ -207,19 +220,21 @@ export class GameScreen {
         this.afterChange(true);
         break;
       case 'emote':
-        this.showEmote(e.seat, e.e);
+        if (e.seat < 0) this.showWatcherEmote(e.e, e.name ?? 'Someone');
+        else this.showEmote(e.seat, e.e);
         break;
       case 'error':
         if (['illegal_move', 'illegal_wall', 'no_walls_left', 'stale', 'not_your_turn'].includes(e.code)) {
           sfx.invalid();
           toast(e.message.includes('_') ? 'Not allowed!' : e.message);
           this.afterChange(false);
-        } else if (['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(e.code)) {
+        } else if (FATAL_ROOM_ERRORS.includes(e.code)) {
           toast(e.message);
           this.opts.onExit();
         }
         break;
       case 'room':
+        this.updateWatchers();
         this.renderPlayers();
         this.updateResults();
         this.updateControls();
@@ -233,9 +248,11 @@ export class GameScreen {
     if (st.winner !== null) {
       this.board.setActiveSeat(null);
       this.updateControls();
+      this.sawResult = true;
       if (!this.overlay) this.showResults();
       return;
     }
+    this.checkKnockedOut();
     const canAct = this.s.canAct(st.turn);
     this.board.setActiveSeat(canAct ? st.turn : null);
     if (st.wallsLeft[st.turn] <= 0 && this.board.wallMode) this.setWallMode(false);
@@ -253,6 +270,42 @@ export class GameScreen {
       }
     }
     this.updateTension();
+  }
+
+  /** Knocked out of a game that goes on (4 players): say so once, then keep watching. */
+  private checkKnockedOut() {
+    const st = this.s.state;
+    const me = this.s.viewSeat;
+    if (me === null || !st.out[me] || st.winner !== null || this.announcedOut) return;
+    this.announcedOut = true;
+    this.closeOverlay();
+    this.setWallMode(false);
+    this.banner(this.resigned ? 'You gave up' : "You're out!", 'Keep watching 👀', me);
+    sfx.timeout();
+    track('player_knocked_out', {
+      ...this.matchProps(),
+      reason: this.resigned ? 'resigned' : 'timeouts',
+      players_left: st.out.filter((o) => !o).length,
+      rounds: Math.ceil(st.ply / st.n),
+    });
+  }
+
+  /** The topbar "👀 3 watching" pill. */
+  private updateWatchers() {
+    const n = this.s.spectators;
+    if (n === this.shownWatchers) return;
+    const pill = this.q('.watchers');
+    pill.hidden = n <= 0;
+    pill.querySelector('b')!.textContent = String(n);
+    if (n > this.shownWatchers && this.shownWatchers >= 0) this.bumpWatchers();
+    this.shownWatchers = n;
+  }
+
+  private bumpWatchers() {
+    this.q('.watchers').animate(
+      [{ transform: 'scale(1)' }, { transform: 'scale(1.25) rotate(-4deg)' }, { transform: 'scale(1)' }],
+      { duration: 420, easing: 'cubic-bezier(.2, 1.6, .4, 1)' },
+    );
   }
 
   private updateTension() {
@@ -350,7 +403,11 @@ export class GameScreen {
     if (st.winner !== null) { hint.textContent = ''; return; }
     if (!this.s.canAct(st.turn)) {
       const who = this.s.seats[st.turn];
-      hint.textContent = who?.kind === 'bot' || who?.takeover ? `${who.name} is thinking…` : `Waiting for ${who?.name ?? '…'}…`;
+      const wait = who?.kind === 'bot' || who?.takeover ? `${who.name} is thinking…` : `Waiting for ${who?.name ?? '…'}…`;
+      const me = this.s.viewSeat;
+      if (this.s.watching) hint.textContent = `👀 Watching · ${wait}`;
+      else if (me !== null && st.out[me]) hint.textContent = `👀 You're out · ${wait}`;
+      else hint.textContent = wait;
       return;
     }
     const touch = matchMedia('(pointer: coarse)').matches;
@@ -383,6 +440,12 @@ export class GameScreen {
         else this.updateResults();
         break;
       case 'exit': sfx.click(); this.opts.onExit(); break;
+      case 'resign':
+        sfx.click();
+        this.closeOverlay();
+        this.resigned = true;
+        this.s.resign();
+        break;
       case 'stay': sfx.click(); this.closeOverlay(); break;
       case 'leave': sfx.click(); this.opts.onExit(); break;
     }
@@ -407,7 +470,12 @@ export class GameScreen {
       if (!b) return;
       this.s.emote(b.dataset.e as (typeof EMOTES)[number]);
       this.emotes++;
-      track('emote_sent', { ...this.matchProps(), emote: b.dataset.e, finished: this.s.state.winner !== null });
+      this.emotesSent++;
+      const me = this.s.viewSeat;
+      track('emote_sent', {
+        ...this.matchProps(), emote: b.dataset.e, finished: this.s.state.winner !== null,
+        spectator: this.s.watching, knocked_out: me !== null && this.s.state.out[me],
+      });
       this.tray?.remove();
       this.tray = null;
     });
@@ -427,6 +495,17 @@ export class GameScreen {
     }
     const card = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${seat}"]`);
     card?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(-3deg)' }, { transform: 'scale(1)' }], { duration: 400 });
+  }
+
+  /** A watcher's emote floats up from the bottom of the board with their name on it. */
+  private showWatcherEmote(e: string, name: string) {
+    sfx.emote();
+    const wrap = this.q('.boardwrap');
+    const b = el(`<div class="bubble watcher"><span class="we">${esc(e)}</span><small>${esc(name)}</small></div>`);
+    b.style.left = `${18 + Math.random() * 64}%`;
+    wrap.appendChild(b);
+    window.setTimeout(() => b.remove(), 2600);
+    if (!this.q('.watchers').hidden) this.bumpWatchers();
   }
 
   private banner(text: string, sub: string, seat: number) {
@@ -466,6 +545,7 @@ export class GameScreen {
     const me = this.s.viewSeat;
     const iWon = me !== null && w === me;
     const hotseat = me === null;
+    const watching = this.s.watching;
     window.setTimeout(() => {
       this.board.celebrate(w);
       if (iWon || hotseat || this.s.seats[w]?.kind === 'local') sfx.win(); else sfx.lose();
@@ -473,6 +553,11 @@ export class GameScreen {
     }, 200);
     const title = iWon ? 'YOU WIN!' : hotseat ? `${this.s.seats[w].name} wins!` : `${this.s.seats[w].name} wins!`;
     const sub = iWon ? 'What a legend! 🏆' : hotseat ? '🏆 Champion of the board' : me !== null && st.out[me] ? 'You were knocked out' : 'So close! Try again?';
+    const actions = watching
+      ? `<p class="muted">Stay to watch if the players start a rematch.</p>
+            <button class="btn ghost" data-act="exit">Back to menu</button>`
+      : `<button class="btn green" data-act="rematch"><span class="emoji">🔁</span> <span class="rm">Rematch</span></button>
+            <button class="btn ghost" data-act="exit">Back to menu</button>`;
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
@@ -480,8 +565,7 @@ export class GameScreen {
           <p class="result-title" style="color:${COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="stack">
-            <button class="btn green" data-act="rematch"><span class="emoji">🔁</span> <span class="rm">Rematch</span></button>
-            <button class="btn ghost" data-act="exit">Back to menu</button>
+            ${actions}
           </div>
         </div>
       </div>`);
@@ -492,7 +576,7 @@ export class GameScreen {
   }
 
   private updateResults() {
-    if (!this.overlay || this.s.mode !== 'online') return;
+    if (!this.overlay || this.s.mode !== 'online' || this.s.watching) return;
     const votes = this.s.rematchVotes();
     const humans = this.s.seats.filter((s) => s.kind !== 'bot' && s.connected).length;
     const btn = this.overlay.querySelector<HTMLButtonElement>('[data-act=rematch]')!;
@@ -508,7 +592,13 @@ export class GameScreen {
 
   private confirmLeave() {
     sfx.click();
-    if (this.s.state.winner !== null) { this.opts.onExit(); return; }
+    const st = this.s.state;
+    const me = this.s.viewSeat;
+    const out = me !== null && st.out[me];
+    // Nothing to lose for watchers and players already out.
+    if (st.winner !== null || this.s.watching || out) { this.opts.onExit(); return; }
+    // In a 4-player online game you can give up and still watch how it ends.
+    const canWatch = this.s.mode === 'online' && st.out.filter((o) => !o).length >= 3;
     this.closeOverlay();
     this.overlay = el(`
       <div class="overlay">
@@ -519,6 +609,7 @@ export class GameScreen {
             <button class="btn ghost" data-act="stay">Stay</button>
             <button class="btn red" data-act="leave">Leave</button>
           </div>
+          ${canWatch ? '<button class="btn blue" data-act="resign" style="margin-top:10px">🏳️ Give up &amp; watch</button>' : ''}
         </div>
       </div>`);
     this.root.appendChild(this.overlay);
