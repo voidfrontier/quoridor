@@ -15,10 +15,13 @@ import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
 import { mountVersionLabel } from './version';
-import { maybeShowWhatsNew } from './whatsnew';
+import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
 const app = document.getElementById('app')!;
-mountVersionLabel();
+// On the menu the version label doubles as a What's New shortcut (version.css enables taps there).
+mountVersionLabel().addEventListener('click', () => {
+  if (app.querySelector('.screen.menu')) void showWhatsNew('version');
+});
 let cleanup: (() => void) | null = null;
 
 function show(node: HTMLElement, onLeave?: () => void) {
@@ -43,18 +46,26 @@ function setUrlRoom(code: string | null) {
 
 // ------------------------------------------------------------------ menu
 
+async function showWhatsNew(source: Exclude<WhatsNewSource, 'auto'>) {
+  const res = await openWhatsNew(source);
+  if (res === 'empty') toast('✨ No updates yet. Stay tuned!');
+  else if (res === 'offline') toast("Couldn't load updates. Check your connection.");
+  else app.querySelector('.wn-dot')?.setAttribute('hidden', '');
+}
+
 function menu() {
   setUrlRoom(null);
   startMusic('menu');
   const g = guest();
   const node = el(`
-    <div class="screen">
+    <div class="screen menu">
       <div class="toprow">
         <div class="row" style="width:auto;gap:8px">
           <button class="iconbtn ${sfxEnabled() ? '' : 'off'}" data-act="sfx" aria-label="Sound effects">🔊</button>
           <button class="iconbtn ${musicEnabled() ? '' : 'off'}" data-act="music" aria-label="Music">🎵</button>
         </div>
         <div class="row" style="width:auto;gap:8px">
+          <button class="iconbtn wn-btn" data-act="news" aria-label="What's New">✨<span class="wn-dot" hidden></span></button>
           <button class="iconbtn" data-act="lb" aria-label="Leaderboard">🏆</button>
           <button class="iconbtn" data-act="help" aria-label="How to play">❓</button>
         </div>
@@ -96,11 +107,15 @@ function menu() {
       case 'hotseat': return localSetup('hotseat');
       case 'lb': track('leaderboard_opened'); return leaderboard();
       case 'help': track('how_to_play_opened'); return howTo();
+      case 'news': return void showWhatsNew('menu');
       case 'sfx': setSfx(!sfxEnabled()); b.classList.toggle('off', !sfxEnabled()); return;
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
   });
   mountInstallChip(node);
+  void whatsNewHasUnseen().then((unseen) => {
+    if (unseen) node.querySelector('.wn-dot')?.removeAttribute('hidden');
+  });
   fetchProfile(g.id).then((p) => {
     if (p && p.games > 0) {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
@@ -498,6 +513,6 @@ if (isValidCode(deepRoom)) {
 }
 else {
   menu();
-  void maybeShowWhatsNew();
+  void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
 }
 

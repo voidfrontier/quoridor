@@ -73,7 +73,14 @@ function formatDate(iso: string): string {
     : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 }
 
-function render(releases: Release[], source: 'auto' | 'menu', onClose: () => void) {
+export type WhatsNewSource = 'auto' | 'menu' | 'version';
+
+/** True when a release came out since the player last opened What's New (drives the menu dot). */
+export function hasUnseen(data: WhatsNew | null, seen: string | null): boolean {
+  return !!data?.latest && !!seen && unseenReleases(data, seen).length > 0;
+}
+
+function render(releases: Release[], source: WhatsNewSource, onClose: () => void) {
   const shownAt = Date.now();
   const props = { source, latest: releases[0]?.version, releases: releases.length, items: releases.reduce((n, r) => n + r.items.length, 0) };
   track('whats_new_viewed', props);
@@ -126,21 +133,44 @@ function render(releases: Release[], source: 'auto' | 'menu', onClose: () => voi
  * Shows the popup when the game was updated since the player's last visit.
  * First-time players see nothing; their current version is just remembered.
  */
-export async function maybeShowWhatsNew(): Promise<void> {
-  const data = await load();
+export async function maybeShowWhatsNew(onSeen?: () => void): Promise<void> {
+  const data = await loadOnce();
   if (!data?.latest) return;
   const seen = readSeen();
   if (!seen) return writeSeen(data.latest);
   if (seen === data.latest) return;
   const releases = unseenReleases(data, seen);
   if (!releases.length) return writeSeen(data.latest);
-  render(releases, 'auto', () => writeSeen(data.latest!));
+  render(releases, 'auto', () => {
+    writeSeen(data.latest!);
+    onSeen?.();
+  });
 }
 
-/** Opens the popup on demand (e.g. from a menu button) with the most recent releases. */
-export async function openWhatsNew(count = 3): Promise<void> {
-  const data = await load();
-  const releases = data?.releases.filter((r) => r.items.length).slice(0, count) ?? [];
-  if (!data?.latest || !releases.length) return;
-  render(releases, 'menu', () => writeSeen(data.latest!));
+let cached: Promise<WhatsNew | null> | null = null;
+/** whatsnew.json, fetched once per page load (menu renders reuse it). */
+function loadOnce(): Promise<WhatsNew | null> {
+  cached ??= load().then((d) => {
+    if (!d) cached = null; // offline: try again next time
+    return d;
+  });
+  return cached;
+}
+
+/** Whether the menu should show the "new" dot on its What's New button. */
+export async function whatsNewHasUnseen(): Promise<boolean> {
+  return hasUnseen(await loadOnce(), readSeen());
+}
+
+/**
+ * Opens the popup on demand (menu button or version label) with the most recent releases.
+ * Resolves to 'shown', 'empty' (no release notes yet) or 'offline' (could not load them).
+ */
+export async function openWhatsNew(source: Exclude<WhatsNewSource, 'auto'> = 'menu', count = 3): Promise<'shown' | 'empty' | 'offline'> {
+  const data = await loadOnce();
+  if (!data) return 'offline';
+  const releases = data.releases.filter((r) => r.items.length).slice(0, count);
+  if (!data.latest || !releases.length) return 'empty';
+  render(releases, source, () => writeSeen(data.latest!));
+  return 'shown';
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareVersions, unseenReleases } from '../src/client/whatsnew';
+import { compareVersions, hasUnseen, unseenReleases } from '../src/client/whatsnew';
 
 const data = {
   latest: '0.3.0',
@@ -25,5 +25,13 @@ describe('whatsnew', () => {
 
   it('shows nothing to first-time players', () => {
     expect(unseenReleases(data, null)).toEqual([]);
+  });
+
+  it('flags the menu button only when a newer release is unseen', () => {
+    expect(hasUnseen(data, '0.2.0')).toBe(true);
+    expect(hasUnseen(data, '0.3.0')).toBe(false);
+    expect(hasUnseen(data, null)).toBe(false);
+    expect(hasUnseen({ latest: null, releases: [] }, '0.1.0')).toBe(false);
+    expect(hasUnseen(null, '0.1.0')).toBe(false);
   });
 });
