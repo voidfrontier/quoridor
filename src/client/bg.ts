@@ -3,14 +3,16 @@
 // Each pattern is two light layers drawn from tiny inline SVGs, so there are no image
 // files to download or cache: they ship inside the JS bundle and work offline. The
 // layers drift slowly (a compositor-only transform, cheap on low-end phones), sit
-// dimmer while a game is on, and stand still for players who prefer reduced motion
+// faint and still while a game is on, and stand still for players who prefer reduced motion
 // (see the #bg rules in style.css).
 
 import './bg.css';
 import { registerProps, track } from './analytics';
 import { el } from './ui';
 
-export const PATTERNS = ['polka', 'confetti', 'board', 'halftone'] as const;
+export const PATTERNS = ['solid', 'polka', 'confetti', 'board', 'halftone'] as const;
+/** Shuffle only rolls between the patterned looks. */
+export const SHUFFLE_POOL = PATTERNS.filter((p) => p !== 'solid');
 export type BgPattern = (typeof PATTERNS)[number];
 export type BgChoice = BgPattern | 'shuffle';
 export const DEFAULT_BG: BgChoice = 'polka';
@@ -34,7 +36,8 @@ interface Layer {
 
 interface PatternDef {
   label: string;
-  a: Layer;
+  /** No layer at all means the plain colour. */
+  a?: Layer;
   b?: Layer;
 }
 
@@ -48,7 +51,6 @@ const SUN = '#ffd23f';
 const PINK = '#ffb3d9';
 const BLUE = '#8fdcff';
 const GREEN = '#8cf09a';
-const RED = '#ff8a8e';
 
 function star(cx: number, cy: number, r: number, fill: string, rot = 0) {
   const pts: string[] = [];
@@ -65,9 +67,6 @@ const strip = (cx: number, cy: number, w: number, fill: string, rot: number) =>
   `<rect x='${cx - w / 2}' y='${cy - 3}' width='${w}' height='6' rx='3' fill='${fill}' transform='rotate(${rot} ${cx} ${cy})'/>`;
 const dot = (cx: number, cy: number, r: number, fill: string, op = 1) =>
   `<circle cx='${cx}' cy='${cy}' r='${r}' fill='${fill}'${op < 1 ? ` opacity='${op}'` : ''}/>`;
-const squiggle = (x: number, y: number, stroke: string, rot: number) =>
-  `<path d='M${x} ${y}q5 -8 10 0t10 0t10 0' fill='none' stroke='${stroke}' stroke-width='4' stroke-linecap='round' transform='rotate(${rot} ${x + 15} ${y})'/>`;
-
 /** Comic halftone: dots that shrink with distance from one corner of a square tile. */
 export function halftoneSvg(size: number, step: number, maxR: number, fill: string, fromCorner: 'tl' | 'br') {
   const reach = size * 0.95;
@@ -83,68 +82,38 @@ export function halftoneSvg(size: number, step: number, maxR: number, fill: stri
   return svg(size, size, `<g fill='${fill}'>${body}</g>`);
 }
 
+// Kept deliberately quiet: small, sparse shapes at low opacity that drift very slowly,
+// so the menus feel less flat without pulling the eye away from the game.
 const DEFS: Record<BgPattern, PatternDef> = {
+  solid: { label: 'Solid' },
   polka: {
     label: 'Polka',
     a: {
-      img: svg(
-        56,
-        56,
-        dot(14, 14, 6, '#fff') + dot(42, 42, 6, '#fff') + dot(42, 14, 3.5, INK) + dot(14, 42, 3.5, INK),
-      ),
-      size: 56,
-      dx: 56,
-      dy: 56,
-      dur: 45,
-      op: 0.3,
-    },
-    b: {
-      img: svg(140, 140, dot(35, 35, 13, '#fff') + dot(105, 105, 13, SUN)),
-      size: 140,
-      dx: -140,
-      dy: 140,
-      dur: 95,
-      op: 0.14,
+      img: svg(72, 72, dot(18, 18, 3.5, '#fff') + dot(54, 54, 3.5, '#fff')),
+      size: 72,
+      dx: 72,
+      dy: 72,
+      dur: 120,
+      op: 0.16,
     },
   },
   confetti: {
     label: 'Confetti',
-    // Falls straight down, like confetti.
+    // Drifts gently down, like confetti.
     a: {
       img: svg(
-        180,
-        180,
-        dot(22, 28, 5, SUN) +
-          star(122, 38, 9, '#fff', 12) +
-          tri(70, 108, 8, BLUE, 20) +
-          strip(150, 132, 16, GREEN, 35) +
-          dot(160, 88, 3, '#fff') +
-          tri(32, 152, 7, SUN, -15) +
-          strip(96, 20, 14, RED, -30) +
-          squiggle(82, 160, PINK, -10) +
-          dot(118, 160, 4, PINK) +
-          star(40, 78, 6, GREEN, -20),
+        260,
+        260,
+        dot(30, 40, 3.5, SUN) +
+          star(170, 60, 6, '#fff', 12) +
+          tri(90, 150, 5.5, BLUE, 20) +
+          strip(220, 190, 11, GREEN, 35) +
+          dot(40, 220, 3, PINK),
       ),
-      size: 180,
-      dy: 180,
-      dur: 30,
-      op: 0.55,
-    },
-    b: {
-      img: svg(
-        300,
-        300,
-        star(60, 70, 14, SUN, -8) +
-          strip(220, 60, 24, BLUE, 60) +
-          tri(170, 210, 13, PINK, 40) +
-          dot(260, 250, 8, '#fff') +
-          squiggle(40, 240, '#fff', 20),
-      ),
-      size: 300,
-      dx: 60,
-      dy: 300,
-      dur: 55,
-      op: 0.28,
+      size: 260,
+      dy: 260,
+      dur: 110,
+      op: 0.32,
     },
   },
   board: {
@@ -155,34 +124,31 @@ const DEFS: Record<BgPattern, PatternDef> = {
         192,
         192,
         `<g fill='#fff'>${Array.from({ length: 16 }, (_, i) => `<rect x='${4 + (i % 4) * 48}' y='${4 + Math.floor(i / 4) * 48}' width='40' height='40' rx='9'/>`).join('')}</g>` +
-          `<g fill='${SUN}' opacity='.9'>` +
+          `<g fill='${SUN}' opacity='.7'>` +
           `<rect x='4' y='45' width='88' height='6' rx='3'/>` +
-          `<rect x='141' y='100' width='6' height='88' rx='3'/>` +
-          `<rect x='100' y='141' width='88' height='6' rx='3'/></g>` +
-          dot(168, 24, 11, RED) +
-          dot(72, 120, 11, BLUE),
+          `<rect x='141' y='100' width='6' height='88' rx='3'/></g>`,
       ),
       size: 192,
       dx: 192,
       dy: 192,
-      dur: 140,
-      op: 0.14,
+      dur: 240,
+      op: 0.07,
     },
   },
   halftone: {
     label: 'Halftone',
-    // Comic-book halftone pouring in from two corners; position-dependent, so it stays put.
+    // Comic-book halftone fading in from two corners; position-dependent, so it stays put.
     a: {
-      img: halftoneSvg(560, 20, 9, '#fff', 'tl'),
-      size: 'min(560px, 120vmin)',
+      img: halftoneSvg(480, 20, 6, '#fff', 'tl'),
+      size: 'min(480px, 100vmin)',
       corner: 'top left',
-      op: 0.26,
+      op: 0.16,
     },
     b: {
-      img: halftoneSvg(560, 20, 9, INK, 'br'),
-      size: 'min(560px, 120vmin)',
+      img: halftoneSvg(480, 20, 6, INK, 'br'),
+      size: 'min(480px, 100vmin)',
       corner: 'bottom right',
-      op: 0.2,
+      op: 0.1,
     },
   },
 };
@@ -244,8 +210,8 @@ export function isChoice(v: unknown): v is BgChoice {
 
 /** Picks a pattern for Shuffle, never the one shown last time when there is a choice. */
 export function shufflePick(last: string | null, rand = Math.random): BgPattern {
-  const pool = PATTERNS.filter((p) => p !== last);
-  return pool[Math.floor(rand() * pool.length)] ?? PATTERNS[0];
+  const pool = SHUFFLE_POOL.filter((p) => p !== last);
+  return pool[Math.floor(rand() * pool.length)] ?? SHUFFLE_POOL[0];
 }
 
 let choice: BgChoice = DEFAULT_BG;
@@ -303,7 +269,7 @@ export function openBackgroundPicker() {
   node.querySelectorAll<HTMLElement>('.bg-tile').forEach((t) => {
     const p = t.dataset.bg as BgChoice;
     const prev = t.querySelector<HTMLElement>('.bgprev')!;
-    if (p !== 'shuffle') paintPattern(prev, p, 0.6);
+    if (p !== 'shuffle') paintPattern(prev, p, p === 'confetti' ? 0.4 : 0.6);
   });
   const paintShuffle = () => {
     const prev = node.querySelector<HTMLElement>('.shuffle .bgprev')!;
