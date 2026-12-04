@@ -398,7 +398,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
     if (!s) return;
     s.innerHTML = Array.from({ length: size }, (_, i) => `
       <div class="seat"><div class="avatar c${i}"></div>
-        <input class="text" style="min-height:44px;font-size:17px" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
+        <input class="text" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
         <select data-type="${i}">
           ${[['local', '🙂 Human'], ['easy', '🤖 Easy'], ['medium', '🤖 Medium'], ['hard', '🤖 Hard']]
             .map(([v, l]) => `<option value="${v}" ${types[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
