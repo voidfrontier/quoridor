@@ -86,6 +86,8 @@ function menu() {
     if (guest().name !== before) setPlayerName(guest().name);
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
+  const online = presencePill();
+  node.querySelector('.online-slot')!.replaceWith(online.node);
   node.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!b) return;
@@ -104,8 +106,6 @@ function menu() {
     }
   });
   mountInstallChip(node);
-  const online = presencePill();
-  node.querySelector('.online-slot')!.replaceWith(online.node);
   fetchProfile(g.id).then((p) => {
     if (p && p.games > 0) {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
