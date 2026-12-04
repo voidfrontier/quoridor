@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.2.0](https://github.com/voidfrontier/quoridor/compare/v1.1.0...v1.2.0) (2026-12-04)
+
+### Features
+
+- undo a move when the opponents agree ([cb28f79](https://github.com/voidfrontier/quoridor/commit/cb28f791cb3ea4d6291403ab37c319866ae295cc))
+
 ## [1.1.0](https://github.com/voidfrontier/quoridor/compare/v1.0.0...v1.1.0) (2026-12-04)
 
 ### Features

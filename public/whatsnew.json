@@ -1,6 +1,16 @@
 {
-  "latest": "1.1.0",
+  "latest": "1.2.0",
   "releases": [
+    {
+      "version": "1.2.0",
+      "date": "2026-12-04",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Undo a move when the opponents agree"
+        }
+      ]
+    },
     {
       "version": "1.1.0",
       "date": "2026-12-04",
