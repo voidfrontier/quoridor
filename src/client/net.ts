@@ -1,6 +1,6 @@
 // WebSocket clients for rooms and matchmaking, with automatic reconnect.
 
-import type { ClientMsg, MatchServerMsg, ServerMsg } from '../shared/protocol';
+import { type ClientMsg, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
 import { guest } from './guest';
 
@@ -20,13 +20,18 @@ export class RoomConnection {
   clockOffset = 0;
   online = false;
 
-  constructor(readonly code: string) {
+  /** Ask to watch instead of taking a seat. Stays on once the room makes us a watcher. */
+  watch: boolean;
+
+  constructor(readonly code: string, opts: { watch?: boolean } = {}) {
+    this.watch = !!opts.watch;
     this.open();
   }
 
   private open() {
     const g = guest();
     const q = new URLSearchParams({ pid: g.id, name: g.name });
+    if (this.watch) q.set('watch', '1');
     const ws = new WebSocket(wsUrl(`/api/rooms/${this.code}/ws?${q}`));
     this.ws = ws;
     ws.onopen = () => {
@@ -38,7 +43,9 @@ export class RoomConnection {
       let m: ServerMsg;
       try { m = JSON.parse(ev.data); } catch { return; }
       if ('room' in m && m.room) this.clockOffset = m.room.now - Date.now();
-      if (m.t === 'error' && ['not_found', 'room_full', 'in_progress', 'kicked', 'replaced'].includes(m.code)) {
+      // A watcher reconnects as a watcher, even if a lobby seat opened up meanwhile.
+      if (m.t === 'welcome' && m.spectator) this.watch = true;
+      if (m.t === 'error' && FATAL_ROOM_ERRORS.includes(m.code)) {
         this.closedByUser = true; // fatal: don't reconnect
       }
       for (const l of this.listeners) l(m);
@@ -99,7 +106,7 @@ export async function createRoom(size: PlayerCount): Promise<string> {
   return ((await r.json()) as { code: string }).code;
 }
 
-export async function roomInfo(code: string): Promise<{ size: number; phase: string; players: number } | null> {
+export async function roomInfo(code: string): Promise<{ size: number; phase: string; players: number; spectators?: number } | null> {
   const r = await fetch(`/api/rooms/${encodeURIComponent(code)}`);
   if (!r.ok) return null;
   return r.json();

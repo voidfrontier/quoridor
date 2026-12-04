@@ -11,6 +11,12 @@ export const BOT_THINK_MS = 900;
 export const MATCH_FILL_MS = 45_000;
 /** A matched room waits this long for matched players to connect before using bots. */
 export const MATCH_JOIN_MS = 15_000;
+/** Watchers per room. Every watcher adds one socket message per move, so keep it small. */
+export const MAX_SPECTATORS = 10;
+/** A watcher may send one emote this often (players: 1.2 s). */
+export const SPECTATOR_EMOTE_MS = 3_000;
+/** All watchers together may send one emote this often, so a crowd can't flood the board. */
+export const SPECTATOR_EMOTE_ROOM_MS = 800;
 
 export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG'] as const;
 export type Emote = (typeof EMOTES)[number];
@@ -48,6 +54,8 @@ export interface RoomView {
   now: number;
   /** Players who asked for a rematch after the game ended. */
   rematch: number[];
+  /** People watching without a seat. */
+  spectators: number;
 }
 
 export type ClientMsg =
@@ -58,13 +66,17 @@ export type ClientMsg =
   | { t: 'start' }
   | { t: 'rematch' }
   | { t: 'leave' }
+  /** Give up but stay in the room to watch (4-player games). */
+  | { t: 'resign' }
   | { t: 'ping' };
 
 export type ServerMsg =
-  | { t: 'welcome'; seat: number; room: RoomView }
+  /** seat is -1 for a spectator. */
+  | { t: 'welcome'; seat: number; room: RoomView; spectator?: boolean }
   | { t: 'room'; room: RoomView }
   | { t: 'played'; seat: number; a: Action; auto: boolean; room: RoomView }
-  | { t: 'emote'; seat: number; e: Emote }
+  /** seat is -1 when a spectator sent it; name is then the watcher's nickname. */
+  | { t: 'emote'; seat: number; e: Emote; name?: string }
   | { t: 'error'; code: string; message: string }
   | { t: 'pong'; now: number };
 
@@ -81,6 +93,9 @@ export function randomCode(len = 5): string {
   for (const b of buf) s += CODE_ALPHABET[b % CODE_ALPHABET.length];
   return s;
 }
+
+/** Errors that end a room connection for good (the client stops reconnecting). */
+export const FATAL_ROOM_ERRORS = ['not_found', 'room_full', 'in_progress', 'kicked', 'replaced', 'watch_full'];
 
 export function isValidCode(code: string): boolean {
   return /^[A-Z2-9]{5}$/.test(code);

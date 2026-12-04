@@ -6,21 +6,21 @@ import {
 describe('presenceLabel', () => {
   it('stays hidden while offline or with few players', () => {
     expect(presenceLabel(null)).toBeNull();
-    expect(presenceLabel({ online: 4, playing: 4, queue: 0 })).toBeNull();
+    expect(presenceLabel({ online: 4, playing: 4, queue: 0, watching: 0 })).toBeNull();
   });
   it('shows online, playing and queue, skipping zeros', () => {
-    expect(presenceLabel({ online: 5, playing: 0, queue: 0 })).toBe('5 online');
-    expect(presenceLabel({ online: 15, playing: 12, queue: 3 })).toBe('15 online · 12 playing · 3 in queue');
-    expect(presenceLabel({ online: 9, playing: 0, queue: 2 })).toBe('9 online · 2 in queue');
+    expect(presenceLabel({ online: 5, playing: 0, queue: 0, watching: 0 })).toBe('5 online');
+    expect(presenceLabel({ online: 15, playing: 12, queue: 3, watching: 0 })).toBe('15 online · 12 playing · 3 in queue');
+    expect(presenceLabel({ online: 9, playing: 0, queue: 2, watching: 2 })).toBe('9 online · 2 in queue');
   });
 });
 
 describe('tally', () => {
-  it('counts every mode as playing except the menu and the queue', () => {
+  it('counts every mode as playing except the menu, the queue and watching', () => {
     expect(tally([
       { state: 'menu', people: 1 }, { state: 'queue', people: 1 }, { state: 'online', people: 1 },
-      { state: 'bot', people: 1 }, { state: 'local', people: 3 },
-    ])).toEqual({ online: 7, playing: 5, queue: 1 });
+      { state: 'bot', people: 1 }, { state: 'local', people: 3 }, { state: 'watch', people: 1 },
+    ])).toEqual({ online: 8, playing: 5, queue: 1, watching: 1 });
   });
 });
 
@@ -30,8 +30,8 @@ describe('PresenceBook', () => {
     b.beat('aaaaaaaa', 'menu', 1, 0);
     b.beat('aaaaaaaa', 'bot', 1, 1000);
     b.beat('bbbbbbbb', 'queue', 1, 1000);
-    expect(b.counts(2000)).toEqual({ online: 2, playing: 1, queue: 1 });
-    expect(b.counts(1000 + PRESENCE_TTL_MS + 1)).toEqual({ online: 0, playing: 0, queue: 0 });
+    expect(b.counts(2000)).toEqual({ online: 2, playing: 1, queue: 1, watching: 0 });
+    expect(b.counts(1000 + PRESENCE_TTL_MS + 1)).toEqual({ online: 0, playing: 0, queue: 0, watching: 0 });
     expect(b.prune(1000 + PRESENCE_TTL_MS + 1).sort()).toEqual(['aaaaaaaa', 'bbbbbbbb']);
     expect(b.size).toBe(0);
   });

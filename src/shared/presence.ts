@@ -5,8 +5,9 @@
 // forgets anyone it has not heard from within PRESENCE_TTL_MS. Not real-time on purpose: one
 // request a minute per player keeps us far inside the Workers free plan (100k requests/day).
 
-export type PresenceState = 'menu' | 'queue' | 'online' | 'bot' | 'local';
-export const PRESENCE_STATES: readonly PresenceState[] = ['menu', 'queue', 'online', 'bot', 'local'];
+/** 'watch' = spectating an online room: online, but not playing. */
+export type PresenceState = 'menu' | 'queue' | 'online' | 'bot' | 'local' | 'watch';
+export const PRESENCE_STATES: readonly PresenceState[] = ['menu', 'queue', 'online', 'bot', 'local', 'watch'];
 
 export const PRESENCE_HEARTBEAT_MS = 60_000;
 /** Two missed heartbeats plus slack, then the player is gone. */
@@ -30,6 +31,8 @@ export interface PresenceCounts {
   playing: number;
   /** Waiting in random matchmaking. */
   queue: number;
+  /** Watching someone else's online game. */
+  watching: number;
 }
 
 export function isPresenceState(s: unknown): s is PresenceState {
@@ -41,10 +44,11 @@ export function clampPeople(n: unknown): number {
 }
 
 export function tally(entries: Iterable<{ state: PresenceState; people: number }>): PresenceCounts {
-  const c: PresenceCounts = { online: 0, playing: 0, queue: 0 };
+  const c: PresenceCounts = { online: 0, playing: 0, queue: 0, watching: 0 };
   for (const e of entries) {
     c.online += e.people;
     if (e.state === 'queue') c.queue += e.people;
+    else if (e.state === 'watch') c.watching += e.people;
     else if (e.state !== 'menu') c.playing += e.people;
   }
   return c;
