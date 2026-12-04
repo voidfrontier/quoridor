@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.3.0](https://github.com/voidfrontier/quoridor/compare/v1.2.0...v1.3.0) (2026-12-04)
+
+### Features
+
+- patterned backgrounds with a picker (polka, confetti, board, halftone, shuffle) ([88cfbe7](https://github.com/voidfrontier/quoridor/commit/88cfbe7835cec8590754da8b46c7906c8f1a9703))
+
 ## [1.2.0](https://github.com/voidfrontier/quoridor/compare/v1.1.0...v1.2.0) (2026-12-04)
 
 ### Features
