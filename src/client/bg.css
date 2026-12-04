@@ -37,14 +37,24 @@
   }
 }
 
-/* In a game the board is the star: patterns fade back and slow right down. */
+/* Plain colour option. */
+#bg[data-pattern='solid'],
+.bgprev[data-pattern='solid'] {
+  background: var(--sky1);
+}
+
+/* In a game the board is the star: no big soft circles, and the pattern is barely there
+   and holds still. */
+:root:has(#app .game) #bg:not([data-pattern='solid']) {
+  background: linear-gradient(160deg, var(--sky1), #9b4dff 45%, var(--sky2));
+}
 :root:has(#app .game) #bg::before {
-  opacity: calc(var(--a-op, 0) * 0.5);
-  animation-duration: calc(var(--a-dur, 60s) * 3);
+  opacity: calc(var(--a-op, 0) * 0.35);
+  animation: none;
 }
 :root:has(#app .game) #bg::after {
-  opacity: calc(var(--b-op, 0) * 0.5);
-  animation-duration: calc(var(--b-dur, 60s) * 3);
+  opacity: calc(var(--b-op, 0) * 0.35);
+  animation: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -112,12 +122,6 @@
   border-radius: 13px;
   background: linear-gradient(160deg, var(--sky1), #9b4dff 45%, var(--sky2));
 }
-.bg-tile.shuffle {
-  grid-column: 1 / -1;
-}
-.bg-tile.shuffle .bgprev {
-  aspect-ratio: 10 / 3;
-}
 .bgprev .dice {
   position: relative;
   z-index: 1;
@@ -139,4 +143,12 @@
 .bg-hint {
   font-size: 13px;
   margin: 4px 0 12px;
+}
+
+/* Previews are small, so their shapes are drawn a bit stronger to tell them apart. */
+.bgprev::before {
+  opacity: min(1, calc(var(--a-op, 0) * 1.8));
+}
+.bgprev::after {
+  opacity: min(1, calc(var(--b-op, 0) * 1.8));
 }
