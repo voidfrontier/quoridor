@@ -118,6 +118,7 @@ export class BoardView {
   private viewRotation = 0;
   private ready: Promise<void>;
   private destroyed = false;
+  private resizeObs: ResizeObserver | null = null;
 
   /** Seat that can act on this device right now (null = input locked). */
   private activeSeat: number | null = null;
@@ -173,12 +174,17 @@ export class BoardView {
     this.app.ticker.add((t) => this.tick(t.deltaMS));
     this.layout();
     this.app.renderer.on('resize', () => this.layout());
+    // Pixi's resizeTo only reacts to window resizes. The board's slot also changes size
+    // when the controls below it change height, so follow the element itself.
+    this.resizeObs = new ResizeObserver(() => { if (!this.destroyed) this.app.resize(); });
+    this.resizeObs.observe(this.host);
   }
 
   whenReady() { return this.ready; }
 
   destroy() {
     this.destroyed = true;
+    this.resizeObs?.disconnect();
     gsap.killTweensOf(this.root);
     try { this.app.destroy(true, { children: true }); } catch { /* not initialised yet */ }
   }

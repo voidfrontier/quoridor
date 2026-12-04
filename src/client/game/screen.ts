@@ -54,12 +54,14 @@ export class GameScreen {
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
-          <div class="seg" role="group" aria-label="Action">
-            <button data-act="move" class="on">🚶 Move</button>
-            <button data-act="wall" class="wall">🧱 Wall <span class="wallcount"></span></button>
+          <div class="actions">
+            <div class="seg" role="group" aria-label="Action">
+              <button data-act="move" class="on">🚶 Move</button>
+              <button data-act="wall" class="wall">🧱 Wall <span class="wallcount"></span></button>
+            </div>
+            <button class="btn small white" data-act="rotate" aria-label="Rotate wall" hidden>↻<span class="lbl"> Rotate</span></button>
+            <button class="btn small green" data-act="place" aria-label="Place wall" hidden>✓<span class="lbl"> Place</span></button>
           </div>
-          <button class="btn small white" data-act="rotate" hidden>↻ Rotate</button>
-          <button class="btn small green" data-act="place" hidden>✓ Place</button>
           <div class="hint"></div>
         </div>
         <div class="offline-pill">Reconnecting…</div>

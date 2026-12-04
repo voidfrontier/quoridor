@@ -14,9 +14,11 @@ import {
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
+import { mountVersionLabel } from './version';
 import { maybeShowWhatsNew } from './whatsnew';
 
 const app = document.getElementById('app')!;
+mountVersionLabel();
 let cleanup: (() => void) | null = null;
 
 function show(node: HTMLElement, onLeave?: () => void) {
@@ -400,7 +402,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
     if (!s) return;
     s.innerHTML = Array.from({ length: size }, (_, i) => `
       <div class="seat"><div class="avatar c${i}"></div>
-        <input class="text" style="min-height:44px;font-size:17px" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
+        <input class="text" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
         <select data-type="${i}">
           ${[['local', '🙂 Human'], ['easy', '🤖 Easy'], ['medium', '🤖 Medium'], ['hard', '🤖 Hard']]
             .map(([v, l]) => `<option value="${v}" ${types[i] === v ? 'selected' : ''}>${l}</option>`).join('')}

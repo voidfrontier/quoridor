@@ -176,6 +176,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 }
 .avatar::before { left: 22%; }
 .avatar::after { right: 22%; }
+.avatar { flex-shrink: 0; }
 .avatar.big { width: 96px; height: 96px; }
 .avatar.c0 { --c: var(--red); } .avatar.c1 { --c: var(--blue); }
 .avatar.c2 { --c: var(--green); } .avatar.c3 { --c: var(--yellow); }
@@ -188,10 +189,11 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 }
 .seat.me { border-color: #8f63ff; }
 .seat.empty { border: 3px dashed #d6cbff; background: transparent; }
+.seat input.text { flex: 1; min-width: 0; min-height: 44px; font-size: 17px; padding: 8px 12px; }
 .seat .name { font-weight: 700; font-size: 18px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat select {
   font-family: var(--font); font-size: 15px; font-weight: 600; border-radius: 10px; border: 2px solid #d6cbff;
-  padding: 6px; background: #fff; color: var(--ink); min-height: 40px;
+  padding: 6px; background: #fff; color: var(--ink); min-height: 44px; flex: 0 0 auto; max-width: 46%;
 }
 .tag {
   font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #e2d9ff; color: var(--ink);
@@ -219,7 +221,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 .game {
   position: absolute; inset: 0; display: grid;
   grid-template-rows: auto auto 1fr auto;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   padding: 8px 8px 10px;
   gap: 6px;
 }
@@ -260,12 +262,15 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
   .players.p4 .pcard .avatar { width: 28px; height: 28px; }
 }
 
-.boardwrap { position: relative; min-height: 0; min-width: 0; }
+.boardwrap { position: relative; min-height: 0; min-width: 0; overflow: hidden; }
 .boardwrap canvas { position: absolute; inset: 0; display: block; touch-action: none; }
 
-.controls { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
-.controls .seg { background: rgba(255, 255, 255, .9); box-shadow: 0 4px 0 rgba(36, 20, 82, .2); }
+.controls { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+/* One row that never wraps, so showing Rotate / Place can't change the board's height. */
+.controls .actions { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: nowrap; max-width: 100%; }
+.controls .seg { background: rgba(255, 255, 255, .9); box-shadow: 0 4px 0 rgba(36, 20, 82, .2); flex: 0 1 auto; min-width: 0; }
 .controls .seg button { min-width: 92px; white-space: nowrap; }
+.controls .actions .btn.small { min-height: 54px; white-space: nowrap; flex: 0 0 auto; }
 .controls .seg button.on.wall { background: var(--sun); }
 .controls .hint { color: #fff; font-weight: 600; font-size: 14px; text-align: center; width: 100%; opacity: .95; min-height: 18px; }
 
@@ -372,9 +377,32 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
   .pips i { width: 6px; height: 16px; }
   .boardwrap { grid-column: 2; grid-row: 2; }
   .controls { grid-column: 3; grid-row: 2; flex-direction: column; justify-content: center; }
+  .controls .actions { flex-direction: column; width: 100%; }
   .controls .seg { flex-direction: column; width: 100%; }
   .controls .btn.small { width: 100%; }
   .emote-tray { left: auto; right: 20px; bottom: auto; top: 50%; transform: none; }
+}
+
+/* Narrow phones */
+@media (max-width: 420px) {
+  .card { padding: 16px; }
+  .seat { gap: 8px; padding: 8px; }
+  .seat .avatar { width: 34px; height: 34px; }
+  .seat input.text { font-size: 16px; padding: 8px 10px; }
+  .seat select { font-size: 14px; padding: 4px; }
+  .controls .seg button { min-width: 0; padding: 10px 10px; font-size: 16px; }
+  .controls .actions { gap: 6px; }
+  .controls .actions .btn.small { padding: 8px 12px; }
+  .controls .actions [data-act=rotate] .lbl { display: none; }
+  .controls .hint { font-size: 13px; }
+}
+
+/* Very narrow phones (iPhone SE 1st gen and similar) */
+@media (max-width: 360px) {
+  .controls .seg button { padding: 8px 8px; font-size: 14px; }
+  .controls .actions .btn.small { padding: 8px 10px; }
+  .controls .actions [data-act=place] .lbl { display: none; }
+  .seat select { max-width: 42%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -5,7 +5,18 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const SKIP = [/^sw\.js$/, /^whatsnew\.json$/, /^_headers$/, /^_redirects$/, /\.map$/, /^\./];
+const SKIP = [
+  /^sw\.js$/,
+  /^whatsnew\.json$/,
+  /^_headers$/,
+  /^_redirects$/,
+  // Only crawlers and link previews need these.
+  /^robots\.txt$/,
+  /^sitemap\.xml$/,
+  /^og-image\./,
+  /\.map$/,
+  /^\./,
+];
 
 function listFiles(dir, base = dir) {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
