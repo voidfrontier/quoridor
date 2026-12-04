@@ -4,7 +4,7 @@
 
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
-1. **PR title check**: the title must be a [Conventional Commit](https://www.conventionalcommits.org) (`feat: ...`, `fix(board): ...`), because squash merges use it as the commit message and the changelog is built from it.
+1. **PR title check**: the title must be a [Conventional Commit](https://www.conventionalcommits.org) (`feat: ...`, `fix(board): ...`), because squash merges use it as the commit message and the changelog is built from it. It runs in its own workflow (`pr-title.yml`) and re-runs when the title is edited.
 2. `npm run lint` (ESLint + typescript-eslint, Prettier-compatible)
 3. `npm run typecheck`
 4. `npm test` (Vitest)
