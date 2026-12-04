@@ -42,12 +42,15 @@ person property `name`.
 | `room_joined` | Joining by code or by link | `via`: code, link |
 | `room_join_failed` | Join refused | `reason` (not_found, watch_full, …), `via` (code, link, room, matchmaking, watch) |
 | `match_started` | A game (or rematch) begins | see match properties |
-| `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `my_timeouts`, `bot_took_over` |
+| `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `undos` (accepted undos), `my_timeouts`, `bot_took_over` |
 | `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned` |
 | `emote_sent` | Player or watcher sends an emote | match properties + `emote`, `finished`, `spectator` (sent by a watcher without a seat), `knocked_out` (sent by a player who is out) |
 | `spectate_started` | The room makes this device a watcher | `via`: code, link (asked to watch), auto (asked to play but the game had started or the room was full); `phase`, `players`, `matchmade`, `watchers` |
 | `spectate_ended` | A watcher leaves the room | `duration_s`, `saw_result` (a winner was shown), `emotes`, `watchers_max` |
 | `player_knocked_out` | A player is out of a 4-player game that goes on, and keeps watching | match properties + `reason` (timeouts, resigned), `players_left`, `rounds` |
+| `undo_requested` | Player taps ↶ Undo (or Ctrl+Z) | match properties + `undos_left`, `voters` (local games: humans who must agree, 0 = bots agree at once), `rounds` |
+| `undo_answered` | Player answers someone's undo request | match properties + `accepted`, `response_ms` |
+| `undo_resolved` | The asking player's request ends | match properties + `result` (accepted, declined, timeout, cancelled), `undos_left` |
 | `turn_timed_out` | Player's own turn ran out (auto move) | match properties + `count` |
 | `connection_lost` / `connection_restored` | Room socket drops / comes back | match properties, `offline_s`, `bot_took_over` (offline 30 s or more) |
 | `whats_new_viewed` / `whats_new_closed` | What's New popup (`source`: `auto` after an update, `menu` from the ✨ menu button, `version` from tapping the version label) | `source`, `latest`, `releases`, `items`, `seconds_open` |

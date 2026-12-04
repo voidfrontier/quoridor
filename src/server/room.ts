@@ -11,8 +11,12 @@ import {
 } from '../shared/protocol';
 import { EmoteGate, admit } from '../shared/spectate';
 import {
-  type Action, type GameState, type PlayerCount, applyAction, forfeit, newGame, validate,
+  type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
 } from '../shared/rules';
+import {
+  MAX_UNDOS, UNDO_REPLY_MS, type UndoEntry, historyLimit, resumeTurnMs, undoRefusal,
+  undoRefusalText, undoSeat, undoTarget, undoVoters,
+} from '../shared/undo';
 import { recordMatch } from './db';
 import type { Env } from './env';
 
@@ -26,6 +30,22 @@ interface Seat {
   timeouts: number;
   disconnectedAt: number | null;
   left: boolean; // human left/forfeited for good
+  /** Undos accepted this game. Missing in rooms saved before undo existed. */
+  undos?: number;
+  /** Ply of the move this seat last asked to take back. */
+  undoAsked?: number;
+}
+
+/** A recent action and the game before it, so it can be taken back. */
+interface HistoryEntry extends UndoEntry { before: GameState }
+
+interface PendingUndo {
+  seat: number;
+  voters: number[];
+  yes: number[];
+  deadline: number;
+  /** Time the paused human turn had left, or null when a bot was to move. */
+  turnLeft: number | null;
 }
 
 interface RoomData {
@@ -45,6 +65,9 @@ interface RoomData {
   lastActive: number;
   gameStartedAt: number;
   round: number;
+  /** Recent actions, oldest first (see historyLimit). */
+  history?: HistoryEntry[];
+  undo?: PendingUndo | null;
 }
 
 interface Attachment { pid: string; name: string; spectator?: boolean }
@@ -238,6 +261,8 @@ export class Room extends DurableObject<Env> {
       case 'rematch': return this.onRematch(seat);
       case 'leave': return this.onLeave(ws, seat);
       case 'resign': return this.onResign(seat);
+      case 'undo': return this.onUndo(ws, seat);
+      case 'undoReply': return this.onUndoReply(seat, msg.yes === true);
     }
   }
 
@@ -282,6 +307,7 @@ export class Room extends DurableObject<Env> {
     if (d.phase !== 'playing' || !g) return this.err(ws, 'not_playing', 'No game running.');
     if (ply !== g.ply) return this.err(ws, 'stale', 'That move is out of date.');
     if (d.seats[seat]?.bot) return this.err(ws, 'bot_playing', 'A bot is playing for you.');
+    if (d.undo) return this.err(ws, 'undo_pending', 'Waiting for an answer about an undo.');
     const e = validate(g, seat, a);
     if (e) return this.err(ws, e, errorText(e));
     this.applyAndBroadcast(seat, sanitize(a), false);
@@ -388,6 +414,93 @@ export class Room extends DurableObject<Env> {
     await this.commit();
   }
 
+  // ----------------------------------------------------------------- Undo
+
+  private async onUndo(ws: WebSocket, seat: number) {
+    const d = this.data!;
+    const g = d.game;
+    const s = d.seats[seat]!;
+    const history = d.history ?? [];
+    const refusal = undoRefusal({
+      history, seat,
+      over: d.phase !== 'playing' || !g || g.winner !== null || g.out[seat] || s.bot,
+      pending: !!d.undo,
+      used: s.undos ?? 0,
+      asked: s.undoAsked ?? -1,
+    });
+    if (refusal) return this.err(ws, refusal, undoRefusalText(refusal));
+    const voters = undoVoters(
+      d.seats.map((x, i) => ({ human: !!x && !x.bot && !x.left, out: g!.out[i] })), seat,
+    );
+    // Someone who is offline can't answer, so don't freeze the game waiting for them.
+    if (voters.some((v) => !d.seats[v]!.connected)) {
+      return this.err(ws, 'undo_offline', undoRefusalText('undo_offline'));
+    }
+    s.undoAsked = history[undoTarget(history, seat)].ply;
+    if (voters.length === 0) {
+      // Only bots to ask: they always agree.
+      this.doUndo(seat);
+    } else {
+      // Freeze the game while the others decide.
+      const now = Date.now();
+      d.undo = {
+        seat, voters, yes: [], deadline: now + UNDO_REPLY_MS,
+        turnLeft: d.turnDeadline ? Math.max(0, d.turnDeadline - now) : null,
+      };
+      d.turnDeadline = null;
+      d.botAt = null;
+      this.broadcastRoom();
+    }
+    await this.commit();
+  }
+
+  private async onUndoReply(seat: number, yes: boolean) {
+    const d = this.data!;
+    const u = d.undo;
+    if (!u || !u.voters.includes(seat) || u.yes.includes(seat)) return;
+    if (!yes) {
+      this.undoFailed(seat, 'declined');
+    } else {
+      u.yes.push(seat);
+      if (u.voters.every((v) => u.yes.includes(v))) this.doUndo(u.seat);
+      else this.broadcastRoom();
+    }
+    await this.commit();
+  }
+
+  /** Rewind to just before `seat`'s last move (and any bot moves after it). */
+  private doUndo(seat: number) {
+    const d = this.data!;
+    const history = d.history ?? [];
+    const i = undoTarget(history, seat);
+    if (i < 0 || !d.game) { this.undoFailed(null, 'cancelled'); return; }
+    d.game = history[i].before;
+    d.history = history.slice(0, i);
+    d.undo = null;
+    const s = d.seats[seat]!;
+    s.undos = (s.undos ?? 0) + 1;
+    // The same ply comes round again with a new move, which may be asked about afresh.
+    s.undoAsked = -1;
+    this.scheduleTurn();
+    this.broadcast({ t: 'undone', seat, room: this.view() });
+  }
+
+  /** The request ends without an undo: the paused turn carries on. */
+  private undoFailed(by: number | null, reason: 'declined' | 'timeout' | 'cancelled') {
+    const d = this.data!;
+    const u = d.undo;
+    if (!u) return;
+    d.undo = null;
+    const g = d.game;
+    if (u.turnLeft !== null && g && g.winner === null && !d.seats[g.turn]?.bot) {
+      d.turnDeadline = Date.now() + resumeTurnMs(u.turnLeft);
+      d.botAt = null;
+    } else {
+      this.scheduleTurn();
+    }
+    this.broadcast({ t: 'undoNo', seat: u.seat, by, reason, room: this.view() });
+  }
+
   // ---------------------------------------------------------------- Alarm
 
   async alarm(): Promise<void> {
@@ -423,7 +536,9 @@ export class Room extends DurableObject<Env> {
       }
     }
 
-    if (d.phase === 'playing' && d.game && d.game.winner === null) {
+    if (d.undo && now >= d.undo.deadline) this.undoFailed(null, 'timeout');
+
+    if (d.phase === 'playing' && d.game && d.game.winner === null && !d.undo) {
       const seat = d.game.turn;
       const s = d.seats[seat]!;
       if (s.bot && (d.botAt === null || now >= d.botAt)) {
@@ -499,10 +614,14 @@ export class Room extends DurableObject<Env> {
     // A different seat opens each round of rematches.
     d.game.turn = d.round % d.size;
     d.round++;
+    d.history = [];
+    d.undo = null;
     const now = Date.now();
     d.seats.forEach((s) => {
       if (!s) return;
       s.timeouts = 0;
+      s.undos = 0;
+      s.undoAsked = -1;
       s.disconnectedAt = !s.bot && !s.connected && !s.left ? now : null;
     });
     this.scheduleTurn();
@@ -511,7 +630,11 @@ export class Room extends DurableObject<Env> {
 
   private applyAndBroadcast(seat: number, a: Action, auto: boolean) {
     const d = this.data!;
+    const before = cloneState(d.game!);
     applyAction(d.game!, seat, a);
+    const history = d.history ?? [];
+    history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before });
+    d.history = history.slice(-historyLimit(d.size));
     if (d.game!.winner !== null) this.endGame();
     else this.scheduleTurn();
     this.broadcast({ t: 'played', seat, a, auto, room: this.view() });
@@ -519,6 +642,9 @@ export class Room extends DurableObject<Env> {
 
   private forfeitSeat(seat: number) {
     const d = this.data!;
+    // Someone dropping out changes who must agree and what a rewind would bring back.
+    if (d.undo) this.undoFailed(null, 'cancelled');
+    d.history = [];
     forfeit(d.game!, seat);
     if (d.game!.winner !== null) this.endGame();
     else this.scheduleTurn();
@@ -528,6 +654,7 @@ export class Room extends DurableObject<Env> {
   private endGame() {
     const d = this.data!;
     d.phase = 'ended';
+    d.undo = null;
     d.turnDeadline = null;
     d.botAt = null;
     d.lastActive = Date.now();
@@ -552,7 +679,8 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     d.turnDeadline = null;
     d.botAt = null;
-    if (d.phase !== 'playing' || !d.game || d.game.winner !== null) return;
+    // A pending undo request keeps the clock stopped; it restarts when the request ends.
+    if (d.phase !== 'playing' || !d.game || d.game.winner !== null || d.undo) return;
     const s = d.seats[d.game.turn]!;
     if (s.bot) d.botAt = Date.now() + BOT_THINK_MS + Math.floor(Math.random() * 600);
     else d.turnDeadline = Date.now() + TURN_MS;
@@ -565,6 +693,7 @@ export class Room extends DurableObject<Env> {
     if (d.joinDeadline) times.push(d.joinDeadline);
     if (d.turnDeadline) times.push(d.turnDeadline);
     if (d.botAt) times.push(d.botAt);
+    if (d.undo) times.push(d.undo.deadline);
     for (const s of d.seats) if (s?.disconnectedAt) times.push(s.disconnectedAt + RECONNECT_MS);
     if (d.phase !== 'playing') times.push(d.lastActive + IDLE_MS + 1000);
     return times.length ? Math.min(...times) : null;
@@ -606,17 +735,37 @@ export class Room extends DurableObject<Env> {
       seats: d.seats.map((s, i) => s ? {
         name: s.name, bot: s.bot, level: s.bot ? s.level : undefined,
         connected: s.bot ? true : s.connected, takeover: s.takeover,
-        timeouts: s.timeouts, empty: false,
+        timeouts: s.timeouts, empty: false, undosLeft: Math.max(0, MAX_UNDOS - (s.undos ?? 0)),
       } : {
         name: d.matchmade ? (d.reserved[i]?.name ?? 'Waiting…') : 'Open seat',
-        bot: false, connected: false, takeover: false, timeouts: 0, empty: true,
+        bot: false, connected: false, takeover: false, timeouts: 0, empty: true, undosLeft: 0,
       }),
       game: d.game,
       turnDeadline: d.turnDeadline,
       now: Date.now(),
       rematch: d.rematch,
       spectators: this.watcherCount(),
+      undo: d.undo ? { seat: d.undo.seat, voters: d.undo.voters, yes: d.undo.yes, deadline: d.undo.deadline } : null,
+      undoable: this.undoable(),
     };
+  }
+
+  /** The seat that may ask for an undo right now (shows the Undo button), or null. */
+  private undoable(): number | null {
+    const d = this.data!;
+    const g = d.game;
+    const history = d.history ?? [];
+    const seat = undoSeat(history);
+    if (seat === null || !g) return null;
+    const s = d.seats[seat];
+    if (!s) return null;
+    return undoRefusal({
+      history, seat,
+      over: d.phase !== 'playing' || g.winner !== null || g.out[seat] || s.bot,
+      pending: !!d.undo,
+      used: s.undos ?? 0,
+      asked: s.undoAsked ?? -1,
+    }) ? null : seat;
   }
 
   private sendTo(ws: WebSocket, m: ServerMsg) {

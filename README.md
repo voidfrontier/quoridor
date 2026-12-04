@@ -8,6 +8,9 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Online rules:** 30 second turns. Time out and an automatic move is made for you; 3 timeouts and you forfeit.
   Disconnect and you have 30 seconds to come back before a bot takes over your seat (you get it back when you
   reconnect). 4-player matchmaking fills empty seats with bots after 45 seconds.
+- **Undo with approval:** tap ↶ Undo to ask to take back your last move. It only happens if every other human
+  player says OK (10 seconds to answer online, the turn clock pauses meanwhile); bots always agree. 3 per player
+  per game, one request per move, and only before another human has moved.
 - **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
 - **Guests only:** a nickname and a random id stored in the browser. Online results feed a simple Elo rating and
   leaderboard.

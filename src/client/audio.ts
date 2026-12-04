@@ -192,6 +192,24 @@ export const sfx = {
   start() {
     [392, 523, 659, 784].forEach((f, i) => tone({ wave: 'square', freq: f, dur: 0.1, vol: 0.1, delay: i * 0.08 }));
   },
+  /** Tape-rewind warble for an undo. */
+  rewind() {
+    for (let i = 0; i < 6; i++) {
+      tone({ wave: 'sawtooth', freq: 1400 - i * 150, to: 500 - i * 50, dur: 0.07, vol: 0.06, delay: i * 0.06 });
+    }
+    noise(0.45, 0.12, 5000, 1.5, 0, 600);
+    tone({ wave: 'triangle', freq: 300, to: 900, dur: 0.18, vol: 0.14, delay: 0.42 });
+  },
+  /** Someone asks to undo. */
+  undoAsk() {
+    tone({ wave: 'triangle', freq: 660, to: 990, dur: 0.12, vol: 0.14 });
+    tone({ wave: 'triangle', freq: 990, to: 1320, dur: 0.16, vol: 0.12, delay: 0.14 });
+  },
+  /** An undo request was turned down. */
+  nope() {
+    tone({ wave: 'square', freq: 330, to: 240, dur: 0.14, vol: 0.1 });
+    tone({ wave: 'square', freq: 240, to: 150, dur: 0.24, vol: 0.1, delay: 0.15 });
+  },
   confettiPop() { noise(0.12, 0.25, 3000, 0.6); tone({ wave: 'sine', freq: 200, to: 900, dur: 0.1, vol: 0.15 }); },
 };
 

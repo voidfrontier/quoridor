@@ -194,6 +194,78 @@ async function spectate() {
   b4.ws.close();
 }
 
+async function undo2p() {
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
+  const a = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Ann`);
+  await a.wait((m) => m.t === 'welcome');
+  const b = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Ben`);
+  await b.wait((m) => m.t === 'welcome');
+  const w = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Fan&watch=1`);
+  await w.wait((m) => m.t === 'welcome');
+  a.send({ t: 'start' });
+  const st = await a.wait((m) => m.room?.phase === 'playing');
+  ok(st.room.undoable === null && st.room.seats[0].undosLeft === 3, 'undo: nothing to undo at the start');
+  a.send({ t: 'undo' });
+  ok((await a.wait((m) => m.t === 'error')).code === 'undo_none', 'undo: refused with no move yet');
+  a.send({ t: 'action', a: { type: 'wall', x: 3, y: 3, o: 'h' }, ply: 0 });
+  const pl = await b.wait((m) => m.t === 'played');
+  ok(pl.room.undoable === 0, 'undo: Ann may undo her wall');
+  b.send({ t: 'undo' });
+  ok((await b.wait((m) => m.t === 'error')).code === 'undo_none', 'undo: Ben cannot undo Ann\'s move');
+  // Ann asks, Ben says no: the clock pauses, then Ben's turn goes on.
+  a.send({ t: 'undo' });
+  const ask = await b.wait((m) => m.t === 'room' && m.room.undo);
+  ok(ask.room.undo.seat === 0 && ask.room.undo.voters.join() === '1' && ask.room.turnDeadline === null,
+    'undo: Ben is asked, turn clock paused');
+  ok(!!(await w.wait((m) => m.t === 'room' && m.room.undo)), 'undo: watcher sees the request');
+  b.send({ t: 'action', a: { type: 'move', x: 4, y: 1 }, ply: 1 });
+  ok((await b.wait((m) => m.t === 'error')).code === 'undo_pending', 'undo: no moves while waiting');
+  b.send({ t: 'undoReply', yes: false });
+  const no = await a.wait((m) => m.t === 'undoNo');
+  ok(no.by === 1 && no.reason === 'declined' && no.room.undo === null && no.room.turnDeadline > Date.now()
+    && no.room.game.ply === 1, 'undo: declined, game resumes');
+  ok(no.room.undoable === null, 'undo: one request per move');
+  a.send({ t: 'undo' });
+  ok((await a.wait((m) => m.t === 'error')).code === 'undo_asked', 'undo: cannot ask again for the same move');
+  // Ben plays, Ann moves, then asks again and Ben agrees.
+  b.send({ t: 'action', a: { type: 'move', x: 4, y: 1 }, ply: 1 });
+  await a.wait((m) => m.t === 'played' && m.seat === 1);
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 2 });
+  await b.wait((m) => m.t === 'played' && m.seat === 0);
+  a.send({ t: 'undo' });
+  await b.wait((m) => m.t === 'room' && m.room.undo);
+  b.send({ t: 'undoReply', yes: true });
+  const un = await w.wait((m) => m.t === 'undone');
+  ok(un.seat === 0 && un.room.game.ply === 2 && un.room.game.turn === 0 && un.room.game.pawns[0].y === 8
+    && un.room.seats[0].undosLeft === 2 && un.room.turnDeadline > Date.now(), 'undo: accepted, Ann to move again');
+  ok(!!(await a.wait((m) => m.t === 'undone')), 'undo: Ann sees the rewind');
+  // No answer counts as a no.
+  a.send({ t: 'action', a: { type: 'move', x: 3, y: 8 }, ply: 2 });
+  await b.wait((m) => m.t === 'played' && m.seat === 0);
+  a.send({ t: 'undo' });
+  const to = await a.wait((m) => m.t === 'undoNo', 14000);
+  ok(to.reason === 'timeout' && to.by === null, 'undo: no answer in 10 s is a no');
+  for (const c of [a, b, w]) c.ws.close();
+}
+
+async function undoVsBots() {
+  const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
+  const a = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Solo`);
+  await a.wait((m) => m.t === 'welcome');
+  a.send({ t: 'addBot', seat: 1, level: 'easy' });
+  await a.wait((m) => m.t === 'room' && m.room.seats[1].bot);
+  a.send({ t: 'start' });
+  await a.wait((m) => m.room?.phase === 'playing');
+  a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
+  const bot = await a.wait((m) => m.t === 'played' && m.seat === 1, 6000);
+  ok(bot.room.undoable === 0, 'undo vs bot: still possible after the bot replied');
+  a.send({ t: 'undo' });
+  const un = await a.wait((m) => m.t === 'undone');
+  ok(un.room.game.ply === 0 && un.room.game.turn === 0 && un.room.game.pawns[0].y === 8,
+    'undo vs bot: bot agrees at once, both moves taken back');
+  a.ws.close();
+}
+
 async function timeoutAndTakeover() {
   // Slow (about 65s): turn timeout auto-move, then disconnect -> bot takeover.
   const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
@@ -249,6 +321,8 @@ try {
   await botGame4p();
   await matchmaking2p();
   await spectate();
+  await undo2p();
+  await undoVsBots();
   await leaderboardCheck(winner);
   if (process.argv.includes('--slow')) await timeoutAndTakeover();
 } catch (e) {

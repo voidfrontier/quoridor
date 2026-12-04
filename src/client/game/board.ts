@@ -313,6 +313,95 @@ export class BoardView {
     this.refresh();
   }
 
+  /**
+   * Undo: play the board backwards to `after` (an earlier state). Pawns float back with a
+   * reverse spin and taken-back walls pop off the board, all at once.
+   */
+  async rewind(after: GameState): Promise<void> {
+    await this.ready;
+    if (this.destroyed) return;
+    const before = this.state;
+    if (!before) { await this.sync(after); return; }
+    this.busy = true;
+    this.clearHover();
+    this.cancelPending();
+    this.hints.removeChildren().forEach((c) => c.destroy());
+    this.state = after;
+    const kept = new Set(after.walls.map((w) => `${w.x},${w.y},${w.o}`));
+    const tasks: Promise<void>[] = [];
+    before.walls.forEach((w, i) => {
+      const key = `${w.x},${w.y},${w.o}`;
+      const g = this.wallSprites.get(key);
+      if (!kept.has(key) && g) tasks.push(this.liftWall(key, g, w.by, i * 0.06));
+    });
+    for (let i = 0; i < after.n; i++) {
+      const from = before.pawns[i], to = after.pawns[i];
+      if (this.pawns[i] && (from.x !== to.x || from.y !== to.y)) tasks.push(this.floatBack(i, to));
+    }
+    try {
+      await Promise.all(tasks);
+    } finally {
+      this.busy = false;
+    }
+    if (this.destroyed) return;
+    this.danger.clear();
+    this.drawTints(after);
+    this.refresh();
+  }
+
+  private floatBack(seat: number, to: Pos): Promise<void> {
+    const p = this.pawns[seat];
+    const tx = cellCenter(to.x), ty = cellCenter(to.y);
+    const col = SEAT_COLORS[seat];
+    p.lookAt(...this.screenDir(Math.sign(tx - p.root.x), Math.sign(ty - p.root.y)));
+    return new Promise((resolve) => {
+      p.hopping = true;
+      let n = 0;
+      gsap.timeline({
+        onComplete: () => {
+          p.hopping = false;
+          p.body.rotation = -this.viewRotation;
+          sfx.land();
+          this.dust(tx, ty + 18, col, 10);
+          resolve();
+        },
+      })
+        .to(p.body.scale, { x: 0.8, y: 1.2, duration: 0.1, ease: 'power2.out' })
+        .to(p, { lift: 70, duration: 0.18, ease: 'power2.out' }, '<')
+        // A ghost trail of the pawn's colour while it travels back in time.
+        .to(p.root, {
+          x: tx, y: ty, duration: 0.55, ease: 'power2.inOut',
+          onUpdate: () => {
+            if (n++ % 2) return;
+            this.fx.spawn({
+              x: p.root.x, y: p.root.y - p.lift, vx: 0, vy: 0, size: 26, color: col,
+              life: 0.35, gravity: 0, shape: 'circle',
+            });
+          },
+        })
+        .to(p.body, { rotation: -this.viewRotation - Math.PI * 2, duration: 0.55, ease: 'power2.inOut' }, '<')
+        .to(p, { lift: 0, duration: 0.2, ease: 'bounce.out' })
+        .to(p.body.scale, { x: 1.2, y: 0.8, duration: 0.06 }, '<')
+        .to(p.body.scale, { x: 1, y: 1, duration: 0.35, ease: 'elastic.out(1.2, 0.4)' });
+    });
+  }
+
+  private liftWall(key: string, g: Graphics, by: number, delay: number): Promise<void> {
+    this.wallSprites.delete(key);
+    sfx.wallWhoosh();
+    return new Promise((resolve) => {
+      gsap.timeline({
+        delay,
+        onComplete: () => { g.destroy(); resolve(); },
+      })
+        // Wobble loose, then fly up and away.
+        .to(g, { rotation: 0.08, duration: 0.05, yoyo: true, repeat: 3 })
+        .add(() => { this.sparkle(g.x, g.y, SEAT_COLORS[by], 8); buzz(15); })
+        .to(g.scale, { x: 1.8, y: 1.8, duration: 0.32, ease: 'back.in(2)' })
+        .to(g, { alpha: 0, y: g.y - 40, duration: 0.32, ease: 'power2.in' }, '<');
+    });
+  }
+
   private animateMove(seat: number, from: Pos, to: Pos): Promise<void> {
     const p = this.pawns[seat];
     const dx = to.x - from.x, dy = to.y - from.y;

@@ -36,6 +36,20 @@ export interface SeatView {
   timeouts: number;
   /** Empty lobby seat. */
   empty: boolean;
+  /** Undos this player may still have accepted this game. */
+  undosLeft: number;
+}
+
+/** An undo request waiting for the other players' answers. */
+export interface UndoView {
+  /** Seat asking to take back its last move. */
+  seat: number;
+  /** Seats that must agree. */
+  voters: number[];
+  /** Voters who agreed so far. */
+  yes: number[];
+  /** Epoch ms (server clock) when the request expires as a "no". */
+  deadline: number;
 }
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
@@ -56,6 +70,10 @@ export interface RoomView {
   rematch: number[];
   /** People watching without a seat. */
   spectators: number;
+  /** Pending undo request, if any. */
+  undo: UndoView | null;
+  /** The seat that may ask to undo its last move right now, or null. */
+  undoable: number | null;
 }
 
 export type ClientMsg =
@@ -68,6 +86,10 @@ export type ClientMsg =
   | { t: 'leave' }
   /** Give up but stay in the room to watch (4-player games). */
   | { t: 'resign' }
+  /** Ask the others to let me take back my last move. */
+  | { t: 'undo' }
+  /** Answer someone's undo request. */
+  | { t: 'undoReply'; yes: boolean }
   | { t: 'ping' };
 
 export type ServerMsg =
@@ -78,6 +100,10 @@ export type ServerMsg =
   /** seat is -1 when a spectator sent it; name is then the watcher's nickname. */
   | { t: 'emote'; seat: number; e: Emote; name?: string }
   | { t: 'error'; code: string; message: string }
+  /** An undo went through: room.game is the board before `seat`'s move. */
+  | { t: 'undone'; seat: number; room: RoomView }
+  /** An undo request failed. by: the seat that said no, or null when time ran out or it was called off. */
+  | { t: 'undoNo'; seat: number; by: number | null; reason: 'declined' | 'timeout' | 'cancelled'; room: RoomView }
   | { t: 'pong'; now: number };
 
 export type MatchServerMsg =

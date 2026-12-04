@@ -3,9 +3,10 @@
 
 import { COLOR_NAMES, COLORS, EMOTES, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
 import { type Action, distances, wallsPerPlayer } from '../../shared/rules';
+import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
-import type { Session, SessionEvent } from '../session';
+import type { Session, SessionEvent, UndoPending } from '../session';
 import { el, esc, toast } from '../ui';
 import { BoardView } from './board';
 
@@ -44,6 +45,11 @@ export class GameScreen {
   private resigned = false;
   private announcedOut = false;
   private shownWatchers = -1;
+  // Undo with the others' approval.
+  private undoCard: HTMLElement | null = null;
+  private undoShownFor = '';
+  private undoAskedAt = 0;
+  private undosAccepted = 0;
   /** Emotes sent from this screen, for the caller's analytics. */
   emotesSent = 0;
   /** A winner was shown while this screen was open. */
@@ -63,6 +69,7 @@ export class GameScreen {
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
           <div class="actions">
+            <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↶<span class="lbl"> Undo</span><span class="ucount"></span></button>
             <div class="seg" role="group" aria-label="Action">
               <button data-act="move" class="on">🚶 Move</button>
               <button data-act="wall" class="wall">🧱 Wall <span class="wallcount"></span></button>
@@ -160,6 +167,7 @@ export class GameScreen {
     this.matchStart = Date.now();
     this.matchActive = this.s.state.winner === null;
     this.emotes = 0;
+    this.undosAccepted = 0;
     this.myTimeouts = 0;
     this.tookOver = false;
     if (this.matchActive) track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
@@ -183,6 +191,7 @@ export class GameScreen {
       duration_s: Math.round((Date.now() - this.matchStart) / 1000),
       walls_used: me === null ? undefined : wallsPerPlayer(st.n) - st.wallsLeft[me],
       emotes: this.emotes,
+      undos: this.undosAccepted,
       my_timeouts: this.myTimeouts,
       bot_took_over: this.tookOver,
     });
@@ -228,12 +237,30 @@ export class GameScreen {
           sfx.invalid();
           toast(e.message.includes('_') ? 'Not allowed!' : e.message);
           this.afterChange(false);
+        } else if (e.code.startsWith('undo_')) {
+          sfx.invalid();
+          toast(undoRefusalText(e.code));
+          this.updateControls();
         } else if (FATAL_ROOM_ERRORS.includes(e.code)) {
           toast(e.message);
           this.opts.onExit();
         }
         break;
+      case 'undoAsk':
+        // The game is frozen while the others decide.
+        this.board.cancelPending();
+        this.board.setActiveSeat(null);
+        this.renderUndo();
+        this.updateControls();
+        break;
+      case 'undone':
+        await this.onUndone(e.seat, e.voters);
+        break;
+      case 'undoNo':
+        this.onUndoNo(e.seat, e.by, e.reason);
+        break;
       case 'room':
+        this.renderUndo();
         this.updateWatchers();
         this.renderPlayers();
         this.updateResults();
@@ -394,6 +421,20 @@ export class GameScreen {
     this.q('[data-act=rotate]').hidden = !(mineNow && this.board.wallMode);
     if (!mineNow) this.q('[data-act=place]').hidden = true;
     this.q('[data-act=emote]').style.visibility = this.s.mode === 'online' ? 'visible' : 'hidden';
+    // Hidden while placing a wall, so the row never gets too wide for a phone.
+    const undoSeat = st.winner === null && !(mineNow && this.board.wallMode) ? this.s.undoSeat() : null;
+    const undo = this.q<HTMLButtonElement>('[data-act=undo]');
+    undo.hidden = undoSeat === null;
+    if (undoSeat !== null) {
+      const left = this.s.undosLeft(undoSeat);
+      undo.querySelector('.ucount')!.textContent = String(left);
+      // Pass & play: say whose move it would take back.
+      undo.style.setProperty('--uc', COLORS[undoSeat]);
+      undo.querySelector('.lbl')!.textContent = mineNow ? ' Undo' : ' Undo my move';
+      undo.title = `Ask to undo ${this.s.viewSeat === null ? `${this.nameOf(undoSeat)}'s` : 'your'} last move (${left} left)`;
+    }
+    // Not my turn: the Move/Wall switch is hidden, so the Undo button takes its place.
+    this.q('.controls .actions').classList.toggle('waiting', !mineNow && undoSeat !== null);
     this.updateHint();
   }
 
@@ -401,6 +442,14 @@ export class GameScreen {
     const st = this.s.state;
     const hint = this.q('.hint');
     if (st.winner !== null) { hint.textContent = ''; return; }
+    const u = this.s.undo;
+    if (u) {
+      const waiting = u.voters.filter((v) => !u.yes.includes(v)).map((v) => this.nameOf(v));
+      hint.textContent = u.seat === this.s.viewSeat
+        ? `⏪ Asking to undo… waiting for ${waiting.join(', ')}`
+        : `⏪ ${this.nameOf(u.seat)} asked to undo`;
+      return;
+    }
     if (!this.s.canAct(st.turn)) {
       const who = this.s.seats[st.turn];
       const wait = who?.kind === 'bot' || who?.takeover ? `${who.name} is thinking…` : `Waiting for ${who?.name ?? '…'}…`;
@@ -447,6 +496,9 @@ export class GameScreen {
         this.s.resign();
         break;
       case 'stay': sfx.click(); this.closeOverlay(); break;
+      case 'undo': this.askUndo(); break;
+      case 'undo-yes': this.answerUndo(true); break;
+      case 'undo-no': this.answerUndo(false); break;
       case 'leave': sfx.click(); this.opts.onExit(); break;
     }
   }
@@ -459,6 +511,120 @@ export class GameScreen {
     if (k === 'm') this.setWallMode(false);
     if (k === 'escape') { this.board.cancelPending(); this.setWallMode(false); }
     if (k === 'enter') this.board.confirmPending();
+    if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.askUndo(); }
+  }
+
+  // ------------------------------------------------------------------ undo
+
+  private askUndo() {
+    const seat = this.s.undoSeat();
+    if (seat === null || this.s.undo) return;
+    sfx.click();
+    this.board.cancelPending();
+    this.s.requestUndo();
+    // Online, who must answer is only known once the room replies.
+    const pending = this.s.undo as UndoPending | null;
+    track('undo_requested', {
+      ...this.matchProps(),
+      undos_left: this.s.undosLeft(seat),
+      voters: this.s.mode === 'local' ? pending?.voters.length ?? 0 : undefined,
+      rounds: Math.ceil(this.s.state.ply / this.s.state.n),
+    });
+    this.updateControls();
+  }
+
+  private answerUndo(yes: boolean) {
+    const u = this.s.undo;
+    if (!u || !this.undoCard) return;
+    if (yes) sfx.select(); else sfx.click();
+    track('undo_answered', {
+      ...this.matchProps(), accepted: yes, response_ms: Date.now() - this.undoAskedAt,
+    });
+    this.undoCard.classList.add('answered');
+    this.undoCard.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    this.s.replyUndo(yes);
+  }
+
+  /** The "X wants to undo" card for the players who must answer. */
+  private renderUndo() {
+    const u = this.s.undo;
+    const mine = this.s.undoVotersHere();
+    const req = u ? `${u.seat}:${u.deadline}` : '';
+    const key = u ? `${req}:${mine.join(',')}` : '';
+    this.updateHint();
+    if (key === this.undoShownFor) return;
+    const fresh = !this.undoShownFor.startsWith(`${req}:`) && !!u;
+    this.undoShownFor = key;
+    this.undoCard?.remove();
+    this.undoCard = null;
+    if (!u || !fresh) return;
+    if (!mine.length) {
+      // Watchers, and the player who asked: a short heads-up, the hint carries the wait.
+      if (u.seat !== this.s.viewSeat) this.banner(`${this.nameOf(u.seat)} wants to undo`, '⏪', u.seat);
+      sfx.undoAsk();
+      return;
+    }
+    this.undoAskedAt = Date.now();
+    this.closeTray();
+    const who = this.nameOf(u.seat);
+    const to = this.s.viewSeat === null ? `${mine.map((v) => this.nameOf(v)).join(' & ')}, ` : '';
+    this.undoCard = el(`
+      <div class="undo-ask" role="alertdialog" aria-label="Undo request" style="--uc:${COLORS[u.seat]}">
+        <div class="ua-top"><div class="avatar c${u.seat}"></div><div>
+          <b>${esc(who)} wants to undo!</b>
+          <small>${esc(to)}${to ? 'let' : 'Let'} them take back their last move?</small>
+        </div></div>
+        <div class="ua-btns">
+          <button class="btn small red" data-act="undo-no">✗ No</button>
+          <button class="btn small green" data-act="undo-yes">✓ OK</button>
+        </div>
+        ${u.deadline !== null ? '<div class="ua-bar"><i></i></div>' : ''}
+      </div>`);
+    this.q('.boardwrap').appendChild(this.undoCard);
+    sfx.undoAsk();
+    buzz([20, 40, 20]);
+  }
+
+  private closeTray() {
+    this.tray?.remove();
+    this.tray = null;
+  }
+
+  private async onUndone(seat: number, voters: number[]) {
+    this.renderUndo();
+    const st = this.s.state;
+    const mine = seat === this.s.viewSeat || (this.s.viewSeat === null && this.s.seats[seat]?.kind === 'local');
+    if (mine) this.undosAccepted++;
+    if (mine) {
+      track('undo_resolved', { ...this.matchProps(), result: 'accepted', undos_left: this.s.undosLeft(seat) });
+    }
+    const said = voters.length === 0 ? 'Bots said OK 👍'
+      : voters.length === 1 ? `${this.nameOf(voters[0])} said OK 👍` : 'Everyone said OK 👍';
+    this.banner('⏪ REWIND!', said, seat);
+    sfx.rewind();
+    buzz([30, 30, 30, 30, 60]);
+    const wrap = this.q('.boardwrap');
+    wrap.classList.remove('rewinding');
+    void wrap.offsetWidth; // restart the CSS animation
+    wrap.classList.add('rewinding');
+    window.setTimeout(() => wrap.classList.remove('rewinding'), 900);
+    this.board.setActiveSeat(null);
+    await this.board.rewind(st);
+    // The same ply comes round again: announce the turn afresh.
+    this.announcedTurn = -1;
+    this.afterChange(false);
+  }
+
+  private onUndoNo(seat: number, by: number | null, reason: 'declined' | 'timeout' | 'cancelled') {
+    this.renderUndo();
+    const mine = seat === this.s.viewSeat || (this.s.viewSeat === null && this.s.seats[seat]?.kind === 'local');
+    if (mine) track('undo_resolved', { ...this.matchProps(), result: reason, undos_left: this.s.undosLeft(seat) });
+    const sub = reason === 'timeout' ? 'No answer in time' : reason === 'cancelled' ? 'Called off'
+      : by === null ? 'Not this time' : `${this.nameOf(by)} said no`;
+    this.banner(mine && this.s.viewSeat !== null ? 'Undo denied!' : 'No undo', sub, by ?? seat);
+    sfx.nope();
+    if (mine) buzz([40, 30, 40]);
+    this.afterChange(false);
   }
 
   private toggleTray() {
@@ -518,6 +684,11 @@ export class GameScreen {
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
+    const ud = this.s.undo?.deadline;
+    if (this.undoCard && ud) {
+      const bar = this.undoCard.querySelector<HTMLElement>('.ua-bar i');
+      if (bar) bar.style.transform = `scaleX(${Math.max(0, Math.min(1, (ud - Date.now()) / UNDO_REPLY_MS))})`;
+    }
     const dl = this.s.turnDeadline;
     const st = this.s.state;
     const card = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${st.turn}"]`);
