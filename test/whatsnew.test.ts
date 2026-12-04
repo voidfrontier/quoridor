@@ -35,3 +35,19 @@ describe('whatsnew', () => {
     expect(hasUnseen(null, '0.1.0')).toBe(false);
   });
 });
+
+describe('openWhatsNew without notes to show', () => {
+  it('reports offline when whatsnew.json cannot load, then empty when there are no releases', async () => {
+    const { openWhatsNew } = await import('../src/client/whatsnew');
+    const realFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () => { throw new Error('offline'); }) as typeof fetch;
+      expect(await openWhatsNew('menu')).toBe('offline');
+      // A failed load is not cached, so the next tap tries again.
+      globalThis.fetch = (async () => new Response(JSON.stringify({ latest: null, releases: [] }))) as typeof fetch;
+      expect(await openWhatsNew('menu')).toBe('empty');
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+});
