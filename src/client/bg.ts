@@ -15,7 +15,7 @@ export const PATTERNS = ['solid', 'polka', 'confetti', 'board', 'halftone'] as c
 export const SHUFFLE_POOL = PATTERNS.filter((p) => p !== 'solid');
 export type BgPattern = (typeof PATTERNS)[number];
 export type BgChoice = BgPattern | 'shuffle';
-export const DEFAULT_BG: BgChoice = 'polka';
+export const DEFAULT_BG: BgChoice = 'solid';
 
 const KEY = 'qp.bg';
 const LAST_KEY = 'qp.bg.last';
@@ -215,7 +215,7 @@ export function shufflePick(last: string | null, rand = Math.random): BgPattern 
 }
 
 let choice: BgChoice = DEFAULT_BG;
-let shown: BgPattern = 'polka';
+let shown: BgPattern = 'solid';
 
 export const bgChoice = () => choice;
 export const bgShown = () => shown;
