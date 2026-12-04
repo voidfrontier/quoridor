@@ -13,6 +13,7 @@ import {
 } from './net';
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
+import { mountInstallChip, initPwa } from './pwa';
 import { mountVersionLabel } from './version';
 import { maybeShowWhatsNew } from './whatsnew';
 
@@ -37,7 +38,7 @@ document.addEventListener('click', (e) => {
 function setUrlRoom(code: string | null) {
   const url = new URL(location.href);
   if (code) url.searchParams.set('room', code); else url.searchParams.delete('room');
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url); // keep pwa.ts's Back-button marker
 }
 
 // ------------------------------------------------------------------ menu
@@ -99,6 +100,7 @@ function menu() {
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
   });
+  mountInstallChip(node);
   fetchProfile(g.id).then((p) => {
     if (p && p.games > 0) {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
@@ -489,6 +491,7 @@ function howTo() {
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
+initPwa();
 if (isValidCode(deepRoom)) {
   track('room_joined', { via: 'link' });
   joinRoom(deepRoom, 'friends');
@@ -498,6 +501,3 @@ else {
   void maybeShowWhatsNew();
 }
 
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}); });
-}

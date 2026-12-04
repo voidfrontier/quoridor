@@ -46,6 +46,17 @@ export function unlockAudio() {
   if (ctx.state === 'suspended') void ctx.resume();
 }
 
+/**
+ * Pause all sound while the app is in the background, and wake it up again.
+ * Phones otherwise keep the music playing after you switch apps, and iOS can leave
+ * the context "interrupted" after a call until something resumes it.
+ */
+export function setAudioPaused(paused: boolean) {
+  if (!ctx) return;
+  if (paused) { if (ctx.state === 'running') void ctx.suspend(); }
+  else if (ctx.state !== 'running') void ctx.resume();
+}
+
 export function sfxEnabled() { return prefs.sfx; }
 export function musicEnabled() { return prefs.music; }
 

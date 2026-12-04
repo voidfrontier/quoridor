@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', '.wrangler/', 'node_modules/', 'coverage/', 'public/sw.js'] },
+  { ignores: ['dist/', '.wrangler/', 'node_modules/', 'coverage/', 'src/sw.template.js'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
