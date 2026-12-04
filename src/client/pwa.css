@@ -1,0 +1,136 @@
+/* Phone comfort: no pull-to-refresh, no bounce, no double-tap zoom, no long-press menus. */
+html,
+body {
+  overscroll-behavior: none;
+}
+.screen,
+.modal-list {
+  overscroll-behavior: contain;
+}
+/* touch-action does not reach through scroll containers, so set it on them and on controls. */
+.screen,
+.overlay,
+.card,
+button,
+input,
+a {
+  touch-action: manipulation;
+}
+body {
+  -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+img,
+canvas {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+input,
+textarea {
+  -webkit-touch-callout: default;
+}
+
+/* Keep the status bar area our colour when installed on iOS (black-translucent draws over the page). */
+html.standalone body {
+  background: #6c3cff;
+}
+
+/* Update pill: bottom, within thumb reach and above the home indicator. */
+.update-pill {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 90;
+  transform: translateX(-50%);
+  max-width: calc(100% - 32px);
+  font-family: var(--font);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--sun);
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  min-height: 44px;
+  box-shadow:
+    0 4px 0 var(--btn-shadow),
+    0 10px 24px rgba(36, 20, 82, 0.3);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  animation: pill-in 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.update-pill:active {
+  transform: translateX(-50%) translateY(3px);
+  box-shadow: 0 1px 0 var(--btn-shadow);
+}
+@keyframes pill-in {
+  from {
+    transform: translateX(-50%) translateY(120px);
+  }
+}
+
+.install-chip {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  width: min(440px, 100%);
+  margin-top: 14px;
+}
+.install-chip[hidden] {
+  display: none;
+}
+.install-chip button {
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 15px;
+  color: #fff;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.18);
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  border-radius: 16px;
+  min-height: 44px;
+}
+.install-chip .install-go {
+  flex: 1;
+  padding: 8px 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.install-chip .install-go .emoji {
+  font-size: 20px;
+}
+.install-chip .install-x {
+  width: 44px;
+  flex: none;
+  font-size: 16px;
+}
+.install-chip button:active {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.install-help .howto {
+  text-align: left;
+}
+.ios-share {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #efe9ff;
+  color: #0a7aff;
+  font-weight: 700;
+  vertical-align: middle;
+}
+
+/* One thing at a time: the update pill wins over the install chip. */
+body:has(.update-pill) .install-chip {
+  display: none;
+}

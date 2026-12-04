@@ -66,7 +66,7 @@ export function initAnalytics() {
             canvasCapture: { resolutionScale: 0.5 },
           },
           loaded: (p) => {
-            p.register({ app: 'quoridor', app_version: __APP_VERSION__ });
+            p.register({ app: 'quoridor', app_version: __APP_VERSION__, display_mode: displayMode() });
             p.identify(g.id, { name: g.name });
             ph = p;
             const pending = queue;
@@ -120,4 +120,13 @@ export type AnalyticsEvent =
   | 'whats_new_viewed'
   | 'whats_new_closed'
   | 'leaderboard_opened'
+  | 'app_install_prompted'
+  | 'app_installed'
+  | 'app_updated'
   | 'how_to_play_opened';
+
+/** "standalone" when launched from the home screen, otherwise "browser". */
+export function displayMode(): 'standalone' | 'browser' {
+  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true;
+  return iosStandalone || window.matchMedia?.('(display-mode: standalone)').matches ? 'standalone' : 'browser';
+}
