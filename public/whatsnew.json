@@ -1,6 +1,32 @@
 {
-  "latest": "1.0.0",
+  "latest": "1.1.0",
   "releases": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-04",
+      "items": [
+        {
+          "kind": "new",
+          "text": "You can now see the game version in the bottom corner"
+        },
+        {
+          "kind": "new",
+          "text": "Make the installed app comfortable to play on phones"
+        },
+        {
+          "kind": "new",
+          "text": "Show how many players are online on the main menu"
+        },
+        {
+          "kind": "new",
+          "text": "Watch online games as a spectator"
+        },
+        {
+          "kind": "fix",
+          "text": "Stop the action bar squashing the board on phones"
+        }
+      ]
+    },
     {
       "version": "1.0.0",
       "date": "2026-12-03",

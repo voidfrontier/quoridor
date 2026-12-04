@@ -2,6 +2,28 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.1.0](https://github.com/voidfrontier/quoridor/compare/v1.0.0...v1.1.0) (2026-12-04)
+
+### Features
+
+- show the app version in the corner of the screen ([87b6957](https://github.com/voidfrontier/quoridor/commit/87b6957203c5379ff253097e8482efd896a06df8))
+- **seo:** add meta tags, share image, robots.txt and sitemap ([d21f2b2](https://github.com/voidfrontier/quoridor/commit/d21f2b22f43840cc080f3b873cc8ab6b6ab64ae5))
+- **pwa:** make the installed app comfortable to play on phones ([09f9fe3](https://github.com/voidfrontier/quoridor/commit/09f9fe35dc382a9a3e60d6d2fdb95d46bbf5f0ca))
+- show how many players are online on the main menu ([dbd12df](https://github.com/voidfrontier/quoridor/commit/dbd12dfcd37918f7c7c131789b0c908e68bce5fc))
+- watch online games as a spectator ([2c32d44](https://github.com/voidfrontier/quoridor/commit/2c32d44442b75f11a9c1080233b4dbd5d3c732e0))
+
+### Bug Fixes
+
+- **ui:** stop the action bar squashing the board on phones ([357162a](https://github.com/voidfrontier/quoridor/commit/357162a9b3ce3fe2b27dc6988928aa9b33801ee5))
+
+### Refactoring
+
+- move the online pill hookup away from the What's New lines ([c509e70](https://github.com/voidfrontier/quoridor/commit/c509e70bf3fe6cd9ecedb853936d130ab78f3e9d))
+
+### Other Changes
+
+- Add What's New button to the main menu ([25a5059](https://github.com/voidfrontier/quoridor/commit/25a5059464b689508a09e0f5eab8df408cfa7370))
+
 ## 1.0.0 (2026-12-03)
 
 ### Features
