@@ -13,9 +13,11 @@ import {
 } from './net';
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
+import { mountVersionLabel } from './version';
 import { maybeShowWhatsNew } from './whatsnew';
 
 const app = document.getElementById('app')!;
+mountVersionLabel();
 let cleanup: (() => void) | null = null;
 
 function show(node: HTMLElement, onLeave?: () => void) {

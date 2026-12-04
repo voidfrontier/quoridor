@@ -1,0 +1,20 @@
+#app-version {
+  position: fixed;
+  right: calc(8px + env(safe-area-inset-right));
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  z-index: 90;
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: .02em;
+  color: rgba(255, 255, 255, .7);
+  text-shadow: 0 1px 2px rgba(36, 20, 82, .35);
+  pointer-events: none;
+}
+
+/* On phones and tablets the game screen uses the whole height (board, controls and the hint
+   line reach the bottom corners), so the label only shows there on the wide desktop layout. */
+@media (max-width: 899.98px), (max-aspect-ratio: 5/4) {
+  body:has(.game) #app-version { display: none; }
+}
