@@ -2,6 +2,7 @@ import './style.css';
 import './spectate.css';
 import type { BotLevel } from '../shared/bot';
 import { COLOR_NAMES, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
+import { MAX_UNDOS } from '../shared/undo';
 import type { PlayerCount } from '../shared/rules';
 import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
@@ -555,8 +556,9 @@ function howTo() {
       <li>Walls are two cells long and can't cross other walls. You can never fully block anyone's path.</li>
       <li>Face to face with another pawn? <b>Jump over it!</b> If a wall or pawn is behind it, hop diagonally.</li>
       <li>2 players get 10 walls each, 4 players get 5. Online turns last 30 seconds.</li>
+      <li><b>Oops?</b> Tap <b>↶ Undo</b> to ask to take back your last move. It only happens if your opponents say OK (bots always do). ${MAX_UNDOS} undos per game.</li>
     </ol>
-    <p class="muted">Desktop: hover a groove to preview a wall, right-click or R to rotate. Phone: tap 🧱 Wall, tap a spot, tap again to place.</p>`);
+    <p class="muted">Desktop: hover a groove to preview a wall, right-click or R to rotate, Ctrl+Z to ask for an undo. Phone: tap 🧱 Wall, tap a spot, tap again to place.</p>`);
 }
 
 // ----------------------------------------------------------------- boot

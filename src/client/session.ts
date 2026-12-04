@@ -6,6 +6,9 @@ import type { Emote, RoomView, ServerMsg } from '../shared/protocol';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, newGame, validate,
 } from '../shared/rules';
+import {
+  type UndoEntry, MAX_UNDOS, historyLimit, undoRefusal, undoSeat, undoTarget, undoVoters,
+} from '../shared/undo';
 import type { RoomConnection } from './net';
 
 export interface SeatInfo {
@@ -24,7 +27,21 @@ export type SessionEvent =
   /** seat -1: a watcher sent it, name says who. */
   | { k: 'emote'; seat: number; e: Emote; name?: string }
   | { k: 'error'; code: string; message: string }
-  | { k: 'room' };
+  | { k: 'room' }
+  /** Someone asked to take back their last move; see session.undo. */
+  | { k: 'undoAsk'; seat: number }
+  /** The board went back to before `seat`'s move. voters: who had to agree (empty: only bots). */
+  | { k: 'undone'; seat: number; before: GameState; voters: number[] }
+  /** An undo request failed. by: who said no (null: time ran out or called off). */
+  | { k: 'undoNo'; seat: number; by: number | null; reason: 'declined' | 'timeout' | 'cancelled' };
+
+export interface UndoPending {
+  seat: number;
+  voters: number[];
+  yes: number[];
+  /** Local-clock ms when the request runs out, or null (pass & play waits). */
+  deadline: number | null;
+}
 
 export interface Session {
   readonly mode: 'local' | 'online';
@@ -41,6 +58,15 @@ export interface Session {
   ended: boolean;
   canAct(seat: number): boolean;
   act(a: Action): void;
+  /** Undo request waiting for answers, or null. */
+  undo: UndoPending | null;
+  /** The seat that may ask to take back its last move from this device now, or null. */
+  undoSeat(): number | null;
+  undosLeft(seat: number): number;
+  requestUndo(): void;
+  /** Seats whose answer this device gives for the pending request. */
+  undoVotersHere(): number[];
+  replyUndo(yes: boolean): void;
   emote(e: Emote): void;
   rematch(): void;
   rematchVotes(): number[];
@@ -70,6 +96,10 @@ export class LocalSession extends Base implements Session {
   private botTimer: number | null = null;
   private round = 0;
   private alive = true;
+  undo: UndoPending | null = null;
+  private history: Array<UndoEntry & { before: GameState }> = [];
+  private undosUsed: number[];
+  private undoAsked: number[];
 
   constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[]) {
     super();
@@ -79,11 +109,66 @@ export class LocalSession extends Base implements Session {
     const humans = cfg.map((c, i) => (c.kind === 'local' ? i : -1)).filter((i) => i >= 0);
     this.viewSeat = humans.length === 1 ? humans[0] : null;
     this.state = newGame(n);
+    this.undosUsed = new Array(n).fill(0);
+    this.undoAsked = new Array(n).fill(-1);
     queueMicrotask(() => this.pump());
   }
 
   canAct(seat: number) {
-    return !this.ended && this.seats[seat]?.kind === 'local' && this.state.turn === seat;
+    return !this.ended && !this.undo && this.seats[seat]?.kind === 'local' && this.state.turn === seat;
+  }
+
+  undoSeat(): number | null {
+    const seat = undoSeat(this.history);
+    if (seat === null || this.seats[seat]?.kind !== 'local') return null;
+    return undoRefusal({
+      history: this.history, seat, over: this.ended || this.state.out[seat], pending: !!this.undo,
+      used: this.undosUsed[seat], asked: this.undoAsked[seat],
+    }) ? null : seat;
+  }
+
+  undosLeft(seat: number) { return Math.max(0, MAX_UNDOS - (this.undosUsed[seat] ?? 0)); }
+
+  requestUndo() {
+    const seat = this.undoSeat();
+    if (seat === null) return;
+    this.undoAsked[seat] = this.history[undoTarget(this.history, seat)].ply;
+    const voters = undoVoters(this.seats.map((x, i) => ({ human: x.kind === 'local', out: this.state.out[i] })), seat);
+    this.stopBot();
+    if (voters.length === 0) { this.doUndo(seat, voters); return; }
+    // Pass & play: the others answer on this device.
+    this.undo = { seat, voters, yes: [], deadline: null };
+    this.emit({ k: 'undoAsk', seat });
+  }
+
+  undoVotersHere() { return this.undo ? this.undo.voters.filter((v) => !this.undo!.yes.includes(v)) : []; }
+
+  replyUndo(yes: boolean) {
+    const u = this.undo;
+    if (!u) return;
+    if (yes) { this.doUndo(u.seat, u.voters); return; }
+    this.undo = null;
+    this.emit({ k: 'undoNo', seat: u.seat, by: u.voters[0] ?? null, reason: 'declined' });
+    this.pump();
+  }
+
+  private doUndo(seat: number, voters: number[]) {
+    const i = undoTarget(this.history, seat);
+    this.undo = null;
+    if (i < 0) { this.emit({ k: 'undoNo', seat, by: null, reason: 'cancelled' }); this.pump(); return; }
+    const before = this.state;
+    this.state = cloneState(this.history[i].before);
+    this.history = this.history.slice(0, i);
+    this.undosUsed[seat]++;
+    this.undoAsked[seat] = -1;
+    this.ended = false;
+    this.emit({ k: 'undone', seat, before, voters });
+    this.pump();
+  }
+
+  private stopBot() {
+    if (this.botTimer !== null) clearTimeout(this.botTimer);
+    this.botTimer = null;
   }
 
   act(a: Action) {
@@ -96,6 +181,8 @@ export class LocalSession extends Base implements Session {
 
   private apply(seat: number, a: Action) {
     const before = cloneState(this.state);
+    this.history.push({ seat, ply: before.ply, auto: false, bot: this.seats[seat].kind === 'bot', before });
+    this.history = this.history.slice(-historyLimit(this.n));
     applyAction(this.state, seat, a);
     if (this.state.winner !== null) this.ended = true;
     this.emit({ k: 'played', seat, a, auto: false, before });
@@ -104,13 +191,13 @@ export class LocalSession extends Base implements Session {
 
   /** Let bots move after a short "thinking" pause. */
   private pump() {
-    if (!this.alive || this.ended || this.botTimer !== null) return;
+    if (!this.alive || this.ended || this.undo || this.botTimer !== null) return;
     const seat = this.state.turn;
     const s = this.seats[seat];
     if (s.kind !== 'bot') return;
     this.botTimer = window.setTimeout(() => {
       this.botTimer = null;
-      if (!this.alive || this.ended || this.state.turn !== seat) return;
+      if (!this.alive || this.ended || this.undo || this.state.turn !== seat) return;
       const a = chooseAction(this.state, s.level ?? 'medium');
       this.apply(seat, a);
     }, 650 + Math.random() * 500);
@@ -128,6 +215,10 @@ export class LocalSession extends Base implements Session {
     this.state = newGame(this.n);
     this.state.turn = this.round % this.n;
     this.ended = false;
+    this.undo = null;
+    this.history = [];
+    this.undosUsed.fill(0);
+    this.undoAsked.fill(-1);
     this.emit({ k: 'sync' });
     this.pump();
   }
@@ -151,6 +242,7 @@ export class OnlineSession extends Base implements Session {
   turnDeadline: number | null = null;
   ended = false;
   room: RoomView;
+  undo: UndoPending | null = null;
   private off: Array<() => void> = [];
 
   /** seat is -1 for a watcher. */
@@ -177,6 +269,8 @@ export class OnlineSession extends Base implements Session {
     this.turnDeadline = room.turnDeadline ? room.turnDeadline - this.conn.clockOffset : null;
     this.ended = room.phase === 'ended';
     this.spectators = room.spectators ?? 0;
+    const u = room.undo ?? null;
+    this.undo = u ? { ...u, deadline: u.deadline - this.conn.clockOffset } : null;
   }
 
   private onMsg(m: ServerMsg) {
@@ -201,7 +295,11 @@ export class OnlineSession extends Base implements Session {
         break;
       }
       case 'room': {
+        const asked = this.undo;
         this.applyRoom(m.room);
+        if (this.undo && (!asked || asked.seat !== this.undo.seat || asked.deadline !== this.undo.deadline)) {
+          this.emit({ k: 'undoAsk', seat: this.undo.seat });
+        }
         const g = m.room.game;
         if (g && (g.ply !== this.state.ply || g.out.some((o, i) => o !== this.state.out[i])
             || g.winner !== this.state.winner || g.turn !== this.state.turn)) {
@@ -211,13 +309,26 @@ export class OnlineSession extends Base implements Session {
         this.emit({ k: 'room' });
         break;
       }
+      case 'undone': {
+        const before = this.state;
+        const voters = this.undo?.voters ?? [];
+        this.applyRoom(m.room);
+        this.state = m.room.game!;
+        this.emit({ k: 'undone', seat: m.seat, before, voters });
+        break;
+      }
+      case 'undoNo':
+        this.applyRoom(m.room);
+        this.emit({ k: 'undoNo', seat: m.seat, by: m.by, reason: m.reason });
+        this.emit({ k: 'room' });
+        break;
       case 'emote': this.emit({ k: 'emote', seat: m.seat, e: m.e, name: m.name }); break;
       case 'error': this.emit({ k: 'error', code: m.code, message: m.message }); break;
     }
   }
 
   canAct(seat: number) {
-    return !this.ended && this.viewSeat !== null && seat === this.viewSeat && this.state.turn === seat
+    return !this.ended && !this.undo && this.viewSeat !== null && seat === this.viewSeat && this.state.turn === seat
       && this.seats[seat]?.kind === 'local' && this.conn.online;
   }
 
@@ -227,6 +338,22 @@ export class OnlineSession extends Base implements Session {
     if (err) { this.emit({ k: 'error', code: err, message: err }); return; }
     this.conn.send({ t: 'action', a, ply: this.state.ply });
   }
+
+  undoSeat(): number | null {
+    const u = this.room.undoable ?? null;
+    return u !== null && u === this.viewSeat && !this.watching && this.conn.online ? u : null;
+  }
+
+  undosLeft(seat: number) { return this.room.seats[seat]?.undosLeft ?? 0; }
+  requestUndo() { if (this.undoSeat() !== null) this.conn.send({ t: 'undo' }); }
+
+  undoVotersHere() {
+    const me = this.viewSeat;
+    const u = this.undo;
+    return u && me !== null && u.voters.includes(me) && !u.yes.includes(me) ? [me] : [];
+  }
+
+  replyUndo(yes: boolean) { if (this.undo) this.conn.send({ t: 'undoReply', yes }); }
 
   emote(e: Emote) { this.conn.send({ t: 'emote', e }); }
   rematch() { this.conn.send({ t: 'rematch' }); }
