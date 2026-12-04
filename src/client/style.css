@@ -30,6 +30,9 @@ html, body {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
+/* Only <html> paints the solid purple (it fills the canvas behind everything). A body
+   background would cover #bg, which sits at z-index -1, and hide the gradient and pattern. */
+body { background: transparent; }
 
 #bg {
   position: fixed;
@@ -41,16 +44,7 @@ html, body {
     linear-gradient(160deg, var(--sky1), #9b4dff 45%, var(--sky2));
   z-index: -1;
 }
-#bg::before, #bg::after {
-  content: '';
-  position: absolute;
-  inset: -50%;
-  background-image: radial-gradient(rgba(255, 255, 255, .16) 2px, transparent 3px);
-  background-size: 36px 36px;
-  animation: drift 40s linear infinite;
-}
-#bg::after { background-size: 64px 64px; animation-duration: 70s; opacity: .6; }
-@keyframes drift { to { transform: translate(36px, 72px); } }
+/* Pattern layers (#bg::before / ::after) live in bg.css. */
 
 #app {
   position: fixed;
@@ -445,6 +439,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 
 /* Very narrow phones (iPhone SE 1st gen and similar) */
 @media (max-width: 360px) {
+  .toprow .iconbtn { width: 42px; height: 42px; font-size: 20px; }
   .controls .seg button { padding: 8px 8px; font-size: 14px; }
   .controls .actions .btn.small { padding: 8px 10px; }
   .controls .actions [data-act=place] .lbl { display: none; }

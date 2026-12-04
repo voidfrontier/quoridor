@@ -18,8 +18,10 @@ import { el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
 import { presencePill, setPresence, startPresence } from './presence';
 import { mountVersionLabel } from './version';
+import { initBackground, openBackgroundPicker } from './bg';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
+initBackground();
 const app = document.getElementById('app')!;
 // On the menu the version label doubles as a What's New shortcut (version.css enables taps there).
 mountVersionLabel().addEventListener('click', () => {
@@ -68,6 +70,7 @@ function menu() {
         <div class="row" style="width:auto;gap:8px">
           <button class="iconbtn ${sfxEnabled() ? '' : 'off'}" data-act="sfx" aria-label="Sound effects">🔊</button>
           <button class="iconbtn ${musicEnabled() ? '' : 'off'}" data-act="music" aria-label="Music">🎵</button>
+          <button class="iconbtn" data-act="bg" aria-label="Background">🎨</button>
         </div>
         <div class="row" style="width:auto;gap:8px">
           <button class="iconbtn wn-btn" data-act="news" aria-label="What's New">✨<span class="wn-dot" hidden></span></button>
@@ -116,6 +119,7 @@ function menu() {
       case 'lb': track('leaderboard_opened'); return leaderboard();
       case 'help': track('how_to_play_opened'); return howTo();
       case 'news': return void showWhatsNew('menu');
+      case 'bg': return openBackgroundPicker();
       case 'sfx': setSfx(!sfxEnabled()); b.classList.toggle('off', !sfxEnabled()); return;
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
