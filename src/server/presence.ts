@@ -8,9 +8,10 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import {
-  PRESENCE_TTL_MS, PresenceBook, type PresenceCounts, clampPeople, isPresenceState,
+  PRESENCE_TTL_MS, PresenceBook, clampPeople, isPresenceState,
 } from '../shared/presence';
-import { isValidPid } from '../shared/protocol';
+import { LIVE_TTL_MS, LiveBook, type LiveList, cleanLiveGame } from '../shared/live';
+import { MAX_SPECTATORS, isValidPid } from '../shared/protocol';
 import type { Env } from './env';
 
 /** A heartbeat with nothing new skips the SQLite write if the stored row is younger than this. */
@@ -19,6 +20,8 @@ const PRUNE_EVERY_MS = 5 * 60_000;
 
 export class Presence extends DurableObject<Env> {
   private book = new PresenceBook();
+  /** Public games anyone can watch (see src/shared/live.ts). */
+  private live = new LiveBook();
   private lastPrune = 0;
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -33,11 +36,19 @@ export class Presence extends DurableObject<Env> {
     )) {
       if (isPresenceState(r.state)) this.book.beat(r.pid, r.state, clampPeople(r.people), r.seen);
     }
+    sql.exec(`CREATE TABLE IF NOT EXISTS live (
+      code TEXT PRIMARY KEY, game TEXT NOT NULL, seen INTEGER NOT NULL)`);
+    sql.exec('DELETE FROM live WHERE seen < ?', now - LIVE_TTL_MS);
+    for (const r of sql.exec<{ game: string; seen: number }>('SELECT game, seen FROM live')) {
+      const g = cleanLiveGame(safeParse(r.game));
+      if (g) this.live.put(g, r.seen);
+    }
     this.lastPrune = now;
   }
 
   async fetch(req: Request): Promise<Response> {
     const now = Date.now();
+    if (new URL(req.url).pathname === '/live') return this.onLive(req, now);
     if (req.method === 'POST') {
       const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
       const pid = body?.pid;
@@ -62,17 +73,57 @@ export class Presence extends DurableObject<Env> {
     } else if (req.method !== 'GET') {
       return json({ error: 'method_not_allowed' }, 405);
     }
-    if (now - this.lastPrune > PRUNE_EVERY_MS) {
-      this.lastPrune = now;
-      if (this.book.prune(now).length) {
-        this.ctx.storage.sql.exec('DELETE FROM presence WHERE seen < ?', now - PRESENCE_TTL_MS);
+    this.maybePrune(now);
+    return json({ ...this.book.counts(now), games: this.live.count(now) });
+  }
+
+  /**
+   * GET: the public list. POST: a Room adding, refreshing or removing its game. The Worker only
+   * routes GET here from the outside, so only Rooms (via their binding) can change the list.
+   */
+  private async onLive(req: Request, now: number): Promise<Response> {
+    if (req.method === 'POST') {
+      const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
+      const sql = this.ctx.storage.sql;
+      if (body?.op === 'put') {
+        const g = cleanLiveGame(body.game);
+        if (!g) return json({ error: 'bad_request' }, 400);
+        if (this.live.put(g, now)) {
+          sql.exec(
+            `INSERT INTO live (code, game, seen) VALUES (?, ?, ?)
+             ON CONFLICT(code) DO UPDATE SET game = excluded.game, seen = excluded.seen`,
+            g.code, JSON.stringify(g), now,
+          );
+        }
+      } else if (body?.op === 'del' && typeof body.code === 'string') {
+        if (this.live.del(body.code)) sql.exec('DELETE FROM live WHERE code = ?', body.code);
+      } else {
+        return json({ error: 'bad_request' }, 400);
       }
+      return json({ ok: true });
     }
-    return json(this.book.counts(now));
+    if (req.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    this.maybePrune(now);
+    return json({ games: this.live.list(now, MAX_SPECTATORS), now } satisfies LiveList);
+  }
+
+  private maybePrune(now: number) {
+    if (now - this.lastPrune <= PRUNE_EVERY_MS) return;
+    this.lastPrune = now;
+    if (this.book.prune(now).length) {
+      this.ctx.storage.sql.exec('DELETE FROM presence WHERE seen < ?', now - PRESENCE_TTL_MS);
+    }
+    if (this.live.prune(now).length) {
+      this.ctx.storage.sql.exec('DELETE FROM live WHERE seen < ?', now - LIVE_TTL_MS);
+    }
   }
 }
 
-function json(body: PresenceCounts | { error: string }, status = 200): Response {
+function safeParse(s: string): unknown {
+  try { return JSON.parse(s); } catch { return null; }
+}
+
+function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },

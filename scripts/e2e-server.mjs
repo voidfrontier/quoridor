@@ -315,8 +315,72 @@ async function presenceCheck() {
   ok((await beat({ pid: 'x', state: 'menu' })).status === 400, 'presence rejects bad input');
 }
 
+async function liveList() {
+  const live = () => fetch(BASE + '/api/live').then((r) => r.json());
+  const listed = async (code) => (await live()).games.some((g) => g.code === code);
+  ok((await fetch(BASE + '/api/live', { method: 'POST', body: '{}' })).status === 405, 'live list is read-only from outside');
+
+  // A private room stays off the list unless the host turns it on.
+  const mk = () => fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 2 }) }).then((r) => r.json());
+  const hidden = await mk();
+  const h = client(`/api/rooms/${hidden.code}/ws?pid=${pid()}&name=Shy`);
+  const hw = await h.wait((m) => m.t === 'welcome');
+  ok(hw.room.listed === false, 'room-code games start private');
+  h.send({ t: 'start' });
+  await h.wait((m) => m.room?.phase === 'playing');
+  await sleep(300);
+  ok(!(await listed(hidden.code)), 'private game not listed');
+  h.send({ t: 'leave' });
+  h.ws.close();
+
+  const pub = await mk();
+  const host = client(`/api/rooms/${pub.code}/ws?pid=${pid()}&name=Proud`);
+  await host.wait((m) => m.t === 'welcome');
+  const guestPid = pid();
+  const other = client(`/api/rooms/${pub.code}/ws?pid=${guestPid}&name=Pal`);
+  await other.wait((m) => m.t === 'welcome');
+  other.send({ t: 'listed', on: true });
+  ok((await other.wait((m) => m.t === 'error')).code === 'forbidden', 'only the host can list a room');
+  host.send({ t: 'listed', on: true });
+  ok((await host.wait((m) => m.t === 'room' && m.room.listed)).room.listed, 'host listed the room');
+  ok(!(await listed(pub.code)), 'lobby is not listed yet');
+  host.send({ t: 'start' });
+  await host.wait((m) => m.room?.phase === 'playing');
+  await sleep(300);
+  const entry = (await live()).games.find((g) => g.code === pub.code);
+  ok(entry && entry.players.map((p) => p.name).join() === 'Proud,Pal' && !entry.matchmade, `public game listed ${JSON.stringify(entry)}`);
+  const presence = await fetch(BASE + '/api/presence').then((r) => r.json());
+  ok(presence.games >= 1, `presence counts live games (${presence.games})`);
+  const w = client(`/api/rooms/${pub.code}/ws?pid=${pid()}&name=Fan&watch=1`);
+  ok((await w.wait((m) => m.t === 'welcome')).spectator, 'watch from the list');
+  other.send({ t: 'leave' });
+  await host.wait((m) => m.room?.phase === 'ended');
+  await sleep(300);
+  ok(!(await listed(pub.code)), 'finished game leaves the list');
+  w.ws.close(); host.ws.close(); other.ws.close();
+
+  // Quick Match games are always listed.
+  const p1 = pid(), p2 = pid();
+  const a = client(`/api/match?size=2&pid=${p1}&name=Kai`);
+  await a.wait((m) => m.t === 'queued');
+  const b = client(`/api/match?size=2&pid=${p2}&name=Lou`);
+  const { code } = await a.wait((m) => m.t === 'matched');
+  const ra = client(`/api/rooms/${code}/ws?pid=${p1}&name=Kai`);
+  const rb = client(`/api/rooms/${code}/ws?pid=${p2}&name=Lou`);
+  await ra.wait((m) => m.room?.phase === 'playing');
+  await sleep(300);
+  const q = (await live()).games.find((g) => g.code === code);
+  ok(q?.matchmade === true, 'quick match listed');
+  rb.send({ t: 'leave' });
+  await ra.wait((m) => m.room?.phase === 'ended');
+  await sleep(300);
+  ok(!(await listed(code)), 'quick match leaves the list when it ends');
+  for (const c of [a, b, ra, rb]) c.ws.close();
+}
+
 try {
   await presenceCheck();
+  await liveList();
   const winner = await privateRoom2p();
   await botGame4p();
   await matchmaking2p();

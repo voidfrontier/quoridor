@@ -121,6 +121,8 @@ export type AnalyticsEvent =
   | 'emote_sent'
   | 'spectate_started'
   | 'spectate_ended'
+  | 'live_list_opened'
+  | 'room_listed_changed'
   | 'player_knocked_out'
   | 'turn_timed_out'
   | 'undo_requested'
