@@ -117,3 +117,14 @@ node scripts/showcase/gameplay.mjs      # frame-exact 15 fps capture of a 4-bot 
 
 The GIF capture uses Playwright's fake clock, so every animation frame is recorded at exactly 15 fps however slow
 the machine is.
+
+### SEO and share image
+
+`index.html` carries the title, description, canonical link, Open Graph/Twitter tags and JSON-LD. Absolute URLs use
+`%SITE_URL%`, which the build fills from `VITE_SITE_URL` in `.env.production` (currently `https://sekat.gsphomelab.org`);
+the build also writes `robots.txt` and `sitemap.xml` for that origin. Change the variable if the domain moves.
+The share image and favicons are rendered from `scripts/og/share-card.html` and `public/icon.svg`:
+
+```bash
+node scripts/og/render.mjs              # -> public/og-image.jpg, apple-touch-icon.png, favicon-32.png, favicon.ico
+```
