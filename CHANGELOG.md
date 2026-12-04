@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.4.0](https://github.com/voidfrontier/quoridor/compare/v1.3.0...v1.4.0) (2026-12-04)
+
+### Features
+
+- Live Games list to watch public games ([0595606](https://github.com/voidfrontier/quoridor/commit/059560677af80cb719ed86072e8975e7176f1d82))
+
+### Bug Fixes
+
+- calmer background patterns and a plain Solid option ([1cb5766](https://github.com/voidfrontier/quoridor/commit/1cb576658c62a8adab9bca21c2b384f5a56f7a2b))
+- plain Solid background by default ([9329e02](https://github.com/voidfrontier/quoridor/commit/9329e024b712e776c65c82cc1cb2af2f2579e585))
+
 ## [1.3.0](https://github.com/voidfrontier/quoridor/compare/v1.2.0...v1.3.0) (2026-12-04)
 
 ### Features

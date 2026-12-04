@@ -1,6 +1,24 @@
 {
-  "latest": "1.3.0",
+  "latest": "1.4.0",
   "releases": [
+    {
+      "version": "1.4.0",
+      "date": "2026-12-04",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Live Games list to watch public games"
+        },
+        {
+          "kind": "fix",
+          "text": "Backgrounds are calmer, sit still during a game, and there is a plain Solid option"
+        },
+        {
+          "kind": "fix",
+          "text": "Plain Solid background by default"
+        }
+      ]
+    },
     {
       "version": "1.3.0",
       "date": "2026-12-04",
