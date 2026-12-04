@@ -55,6 +55,12 @@ person property `name`.
 | `connection_lost` / `connection_restored` | Room socket drops / comes back | match properties, `offline_s`, `bot_took_over` (offline 30 s or more) |
 | `whats_new_viewed` / `whats_new_closed` | What's New popup (`source`: `auto` after an update, `menu` from the ✨ menu button, `version` from tapping the version label) | `source`, `latest`, `releases`, `items`, `seconds_open` |
 | `leaderboard_opened`, `how_to_play_opened` | Menu buttons | |
+| `background_picker_opened` | 🎨 menu button | `background` (current choice) |
+| `background_changed` | A pattern tile is tapped in the picker | `background` (polka, confetti, board, halftone, shuffle), `background_shown` (pattern on screen, differs for shuffle), `previous` |
+| `background_picker_closed` | Picker closed after the choice changed | `background`, `previous` |
+
+Every event also carries `background` and `background_shown` (registered at startup and on change),
+so match length or retention can be broken down by background.
 
 Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.
 Watchers send no `match_started` / `match_ended`; their time in a room is `spectate_started` and

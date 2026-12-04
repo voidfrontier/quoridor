@@ -94,6 +94,11 @@ export function track(event: AnalyticsEvent, props: Props = {}) {
   run((p) => p.capture(event, props));
 }
 
+/** Adds properties sent with every later event (for example the chosen background). */
+export function registerProps(props: Props) {
+  run((p) => p.register(props));
+}
+
 /** Keeps the person's display name in sync after they rename themselves. */
 export function setPlayerName(name: string) {
   run((p) => p.setPersonProperties({ name }));
@@ -129,7 +134,10 @@ export type AnalyticsEvent =
   | 'app_install_prompted'
   | 'app_installed'
   | 'app_updated'
-  | 'how_to_play_opened';
+  | 'how_to_play_opened'
+  | 'background_picker_opened'
+  | 'background_changed'
+  | 'background_picker_closed';
 
 /** "standalone" when launched from the home screen, otherwise "browser". */
 export function displayMode(): 'standalone' | 'browser' {

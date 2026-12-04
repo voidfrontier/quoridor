@@ -1,0 +1,142 @@
+/* Background pattern layers. bg.ts writes each layer's image, size and drift as CSS
+   variables on #bg (and on the picker's preview tiles). */
+#bg,
+.bgprev {
+  overflow: hidden;
+}
+#bg::before,
+#bg::after,
+.bgprev::before,
+.bgprev::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  transition: opacity 0.4s;
+}
+#bg::before,
+.bgprev::before {
+  inset: var(--a-inset, -50%);
+  background: var(--a-img, none) var(--a-pos, 0 0) / var(--a-size, auto) var(--a-rep, repeat);
+  opacity: var(--a-op, 0);
+  --dx: var(--a-dx, 0px);
+  --dy: var(--a-dy, 0px);
+  animation: var(--a-anim, none) var(--a-dur, 60s) linear infinite;
+}
+#bg::after,
+.bgprev::after {
+  inset: var(--b-inset, -50%);
+  background: var(--b-img, none) var(--b-pos, 0 0) / var(--b-size, auto) var(--b-rep, repeat);
+  opacity: var(--b-op, 0);
+  --dx: var(--b-dx, 0px);
+  --dy: var(--b-dy, 0px);
+  animation: var(--b-anim, none) var(--b-dur, 60s) linear infinite;
+}
+@keyframes bg-drift {
+  to {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+/* In a game the board is the star: patterns fade back and slow right down. */
+:root:has(#app .game) #bg::before {
+  opacity: calc(var(--a-op, 0) * 0.5);
+  animation-duration: calc(var(--a-dur, 60s) * 3);
+}
+:root:has(#app .game) #bg::after {
+  opacity: calc(var(--b-op, 0) * 0.5);
+  animation-duration: calc(var(--b-dur, 60s) * 3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bg::before,
+  #bg::after,
+  .bgprev::before,
+  .bgprev::after {
+    animation: none !important;
+  }
+}
+
+/* 🎨 picker. Reuses .overlay / .card / .btn from style.css. The backdrop is light so the
+   live background shows through while choosing. */
+.bgpick {
+  background: rgba(36, 20, 82, 0.12);
+}
+.bgpick .card {
+  width: min(400px, 100%);
+}
+.bgpick h2 {
+  margin: 0 0 12px;
+}
+.bg-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.bg-tile {
+  font-family: var(--font);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 6px 8px;
+  border: 0;
+  border-radius: 18px;
+  background: #f6f2ff;
+  color: var(--ink);
+  cursor: pointer;
+  box-shadow: 0 4px 0 #d6cbff;
+  transition: transform 0.15s;
+}
+.bg-tile:active {
+  transform: translateY(3px);
+  box-shadow: 0 1px 0 #d6cbff;
+}
+.bg-tile.on {
+  background: var(--sun);
+  box-shadow: 0 4px 0 var(--btn-shadow);
+}
+.bg-tile.on .bgprev {
+  animation: bg-pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+@keyframes bg-pop {
+  from {
+    transform: scale(0.9);
+  }
+}
+.bgprev {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 13px;
+  background: linear-gradient(160deg, var(--sky1), #9b4dff 45%, var(--sky2));
+}
+.bg-tile.shuffle {
+  grid-column: 1 / -1;
+}
+.bg-tile.shuffle .bgprev {
+  aspect-ratio: 10 / 3;
+}
+.bgprev .dice {
+  position: relative;
+  z-index: 1;
+  font-size: 34px;
+  filter: drop-shadow(0 3px 0 rgba(36, 20, 82, 0.3));
+}
+.bg-tile.shuffle.on .dice {
+  animation: bg-roll 0.6s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+@keyframes bg-roll {
+  from {
+    transform: rotate(-200deg) scale(0.6);
+  }
+}
+.bg-name {
+  font-size: 16px;
+  font-weight: 600;
+}
+.bg-hint {
+  font-size: 13px;
+  margin: 4px 0 12px;
+}
