@@ -14,6 +14,7 @@ import {
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
 import { el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
+import { presencePill, setPresence, startPresence } from './presence';
 import { mountVersionLabel } from './version';
 import { maybeShowWhatsNew } from './whatsnew';
 
@@ -46,6 +47,7 @@ function setUrlRoom(code: string | null) {
 function menu() {
   setUrlRoom(null);
   startMusic('menu');
+  setPresence('menu');
   const g = guest();
   const node = el(`
     <div class="screen">
@@ -61,6 +63,7 @@ function menu() {
       </div>
       <h1 class="logo">${'QUORIDOR'.split('').map((c, i) => `<span style="animation-delay:${i * 0.08}s">${c}</span>`).join('')}<span class="party">PARTY</span></h1>
       <p class="tagline">Race to the other side. Block your friends. Cause chaos.</p>
+      <div class="online-slot"></div>
       <div class="card">
         <div class="namebar">
           <div class="avatar c0"></div>
@@ -101,12 +104,14 @@ function menu() {
     }
   });
   mountInstallChip(node);
+  const online = presencePill();
+  node.querySelector('.online-slot')!.replaceWith(online.node);
   fetchProfile(g.id).then((p) => {
     if (p && p.games > 0) {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node);
+  show(node, online.stop);
 }
 
 function backBar() {
@@ -176,6 +181,7 @@ function matchmaking(size: PlayerCount) {
   let outcome: 'matched' | 'failed' | 'bot' | null = null;
   const waited = () => Math.round((Date.now() - started) / 1000);
   track('matchmaking_started', { players: size });
+  setPresence('queue');
   const q = new MatchQueue(size, (m) => {
     if (m.t === 'queued') {
       since = m.since;
@@ -280,6 +286,7 @@ function friends() {
 
 function joinRoom(code: string, kind: MatchKind) {
   setUrlRoom(code);
+  setPresence('online');
   const conn = new RoomConnection(code);
   let seat = -1;
   let game: GameScreen | null = null;
@@ -440,6 +447,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
 }
 
 function startLocal(kind: 'bot' | 'hotseat', size: PlayerCount, cfg: LocalSeatConfig[]) {
+  setPresence(kind === 'bot' ? 'bot' : 'local', kind === 'bot' ? 1 : cfg.filter((c) => c.kind === 'local').length);
   const session = new LocalSession(size, cfg);
   const game = new GameScreen({
     session,
@@ -492,6 +500,7 @@ const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
 initPwa();
+startPresence();
 if (isValidCode(deepRoom)) {
   track('room_joined', { via: 'link' });
   joinRoom(deepRoom, 'friends');

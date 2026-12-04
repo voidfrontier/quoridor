@@ -157,7 +157,24 @@ async function leaderboardCheck(winnerPid) {
   ok(prof.wins >= 1 && prof.rating > 1000 && prof.recent.length >= 1, `profile rating ${prof.rating}`);
 }
 
+async function presenceCheck() {
+  const beat = (body) => fetch(BASE + '/api/presence', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  const before = await fetch(BASE + '/api/presence').then((r) => r.json());
+  const a = pid(), b = pid(), c = pid();
+  await beat({ pid: a, state: 'menu' });
+  await beat({ pid: b, state: 'queue' });
+  const after = await beat({ pid: c, state: 'local', people: 3 }).then((r) => r.json());
+  ok(after.online - before.online === 5 && after.playing - before.playing === 3 && after.queue - before.queue === 1,
+    `presence counts ${JSON.stringify(after)}`);
+  const again = await beat({ pid: a, state: 'bot' }).then((r) => r.json());
+  ok(again.online === after.online && again.playing === after.playing + 1, 'presence: same guest counted once');
+  ok((await beat({ pid: 'x', state: 'menu' })).status === 400, 'presence rejects bad input');
+}
+
 try {
+  await presenceCheck();
   const winner = await privateRoom2p();
   await botGame4p();
   await matchmaking2p();

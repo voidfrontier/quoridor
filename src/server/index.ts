@@ -9,6 +9,7 @@ import type { InitBody } from './room';
 
 export { Room } from './room';
 export { Matchmaker } from './matchmaker';
+export { Presence } from './presence';
 
 export default {
   async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
@@ -45,6 +46,11 @@ export default {
       if (p === '/api/match') {
         const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
         return stub.fetch(new Request(new URL('/ws' + url.search, 'https://mm'), req));
+      }
+
+      if (p === '/api/presence') {
+        const stub = env.PRESENCE.get(env.PRESENCE.idFromName('global'));
+        return stub.fetch(new Request('https://presence/', req));
       }
 
       if (p === '/api/leaderboard') return json(await leaderboard(env));
