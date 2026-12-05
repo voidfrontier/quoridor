@@ -10,6 +10,7 @@ import {
   type UndoEntry, MAX_UNDOS, historyLimit, undoRefusal, undoSeat, undoTarget, undoVoters,
 } from '../shared/undo';
 import type { RoomConnection } from './net';
+import type { Cosmetics } from '../shared/cosmetics';
 
 export interface SeatInfo {
   name: string;
@@ -19,6 +20,8 @@ export interface SeatInfo {
   connected: boolean;
   takeover: boolean;
   timeouts: number;
+  /** Hat and wall style (undefined: classic). */
+  cos?: Cosmetics;
 }
 
 export type SessionEvent =
@@ -82,7 +85,7 @@ abstract class Base {
   protected emit(e: SessionEvent) { for (const cb of this.cbs) cb(e); }
 }
 
-export interface LocalSeatConfig { kind: 'local' | 'bot'; level?: BotLevel; name: string }
+export interface LocalSeatConfig { kind: 'local' | 'bot'; level?: BotLevel; name: string; cos?: Cosmetics }
 
 export class LocalSession extends Base implements Session {
   readonly mode = 'local' as const;
@@ -104,7 +107,7 @@ export class LocalSession extends Base implements Session {
   constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[]) {
     super();
     this.seats = cfg.map((c) => ({
-      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0,
+      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, cos: c.cos,
     }));
     const humans = cfg.map((c, i) => (c.kind === 'local' ? i : -1)).filter((i) => i >= 0);
     this.viewSeat = humans.length === 1 ? humans[0] : null;
@@ -265,6 +268,7 @@ export class OnlineSession extends Base implements Session {
       connected: s.connected,
       takeover: s.takeover,
       timeouts: s.timeouts,
+      cos: s.cos,
     }));
     this.turnDeadline = room.turnDeadline ? room.turnDeadline - this.conn.clockOffset : null;
     this.ended = room.phase === 'ended';

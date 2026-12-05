@@ -4,6 +4,7 @@
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { COLORS } from '../../shared/protocol';
+import { type Cosmetics, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves,
@@ -11,6 +12,7 @@ import {
 import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
 import { Particles } from './particles';
+import { darken, drawShapes } from './looks';
 
 // Board geometry in "board units"; the whole board is scaled to fit the screen.
 const C = 78; // cell size
@@ -30,11 +32,6 @@ const CELL_SHADE = 0xc9bdf2;
 const hex = (c: string) => parseInt(c.slice(1), 16);
 const SEAT_COLORS = COLORS.map(hex);
 
-function darken(c: number, f: number) {
-  const r = ((c >> 16) & 255) * f, g = ((c >> 8) & 255) * f, b = (c & 255) * f;
-  return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
-}
-
 export interface BoardCallbacks {
   onAction(a: Action): void;
   onInvalid(): void;
@@ -52,8 +49,10 @@ class PawnSprite {
   bobPhase = Math.random() * Math.PI * 2;
   lift = 0;
   hopping = false;
+  hat = new Graphics();
+  hatId = 'classic';
 
-  constructor(readonly seat: number) {
+  constructor(readonly seat: number, hat?: string) {
     const col = SEAT_COLORS[seat];
     this.aura.circle(0, 0, 46).fill({ color: 0xff3b3b, alpha: 0.35 });
     this.aura.visible = false;
@@ -82,8 +81,15 @@ class PawnSprite {
     this.lids.rect(-19, -22, 38, 20).fill(col);
     this.eyes.addChild(this.lids);
     const mouth = new Graphics().arc(0, 2, 7, 0.15 * Math.PI, 0.85 * Math.PI).stroke({ width: 3, color: 0x1d1240 });
-    this.body.addChild(this.eyes, mouth);
+    this.body.addChild(this.eyes, mouth, this.hat);
     this.root.addChild(this.aura, this.ring, this.shadow, this.body);
+    this.setHat(hat);
+  }
+
+  setHat(id: string | undefined) {
+    this.hatId = id ?? 'classic';
+    this.hat.clear();
+    drawShapes(this.hat, hatArt(this.hatId), SEAT_COLORS[this.seat]);
   }
 
   lookAt(dx: number, dy: number) {
@@ -113,7 +119,9 @@ export class BoardView {
   private fx!: Particles;
   private screenFx!: Particles;
   private pawns: PawnSprite[] = [];
-  private wallSprites = new Map<string, Graphics>();
+  private wallSprites = new Map<string, Container>();
+  /** Cosmetics per seat; missing means classic. */
+  private looks: (Cosmetics | undefined)[] = [];
   private state: GameState | null = null;
   private viewRotation = 0;
   private ready: Promise<void>;
@@ -245,6 +253,15 @@ export class BoardView {
     for (const p of this.pawns) { p.body.rotation = -r; p.shadow.rotation = -r; }
   }
 
+  /** Hats and wall styles per seat. Pawns update now; walls use them when drawn. */
+  setLooks(looks: (Cosmetics | undefined)[]) {
+    this.looks = looks;
+    for (const p of this.pawns) {
+      const hat = looks[p.seat]?.hat ?? 'classic';
+      if (p.hatId !== hat) p.setHat(hat);
+    }
+  }
+
   /** Replace the whole state without animation. */
   async sync(s: GameState) {
     await this.ready;
@@ -255,7 +272,7 @@ export class BoardView {
     for (const p of this.pawns) p.root.destroy({ children: true });
     this.pawns = [];
     for (let i = 0; i < s.n; i++) {
-      const p = new PawnSprite(i);
+      const p = new PawnSprite(i, this.looks[i]?.hat);
       p.body.rotation = -this.viewRotation;
       p.shadow.rotation = -this.viewRotation;
       p.root.position.set(cellCenter(s.pawns[i].x), cellCenter(s.pawns[i].y));
@@ -271,23 +288,26 @@ export class BoardView {
     this.refresh();
   }
 
-  private makeWall(w: Wall, by: number): Graphics {
+  private makeWall(w: Wall, by: number): Container {
     const col = SEAT_COLORS[by];
-    const g = new Graphics();
-    const len = C * 2 + G, th = G - 2;
+    const c = new Container();
+    const len = WALL_LEN, th = WALL_TH;
+    // The shadow keeps its screen direction; the styled body is drawn lying down and
+    // turned upright for vertical walls.
+    const shadow = new Graphics();
+    const body = new Graphics();
+    drawShapes(body, wallArt(this.looks[by]?.wall), col);
     if (w.o === 'h') {
-      g.roundRect(-len / 2, -th / 2 + 4, len, th, th / 2).fill(darken(col, 0.6));
-      g.roundRect(-len / 2, -th / 2, len, th, th / 2).fill(col);
-      g.roundRect(-len / 2 + 8, -th / 2 + 3, len - 16, 4, 2).fill({ color: 0xffffff, alpha: 0.45 });
-      g.position.set(cellX(w.x) + len / 2, cellX(w.y + 1) - G / 2);
+      shadow.roundRect(-len / 2, -th / 2 + 4, len, th, th / 2).fill(darken(col, 0.6));
+      c.position.set(cellX(w.x) + len / 2, cellX(w.y + 1) - G / 2);
     } else {
-      g.roundRect(-th / 2 + 3, -len / 2 + 3, th, len, th / 2).fill(darken(col, 0.6));
-      g.roundRect(-th / 2, -len / 2, th, len, th / 2).fill(col);
-      g.roundRect(-th / 2 + 3, -len / 2 + 8, 4, len - 16, 2).fill({ color: 0xffffff, alpha: 0.45 });
-      g.position.set(cellX(w.x + 1) - G / 2, cellX(w.y) + len / 2);
+      shadow.roundRect(-th / 2 + 3, -len / 2 + 3, th, len, th / 2).fill(darken(col, 0.6));
+      body.rotation = Math.PI / 2;
+      c.position.set(cellX(w.x + 1) - G / 2, cellX(w.y) + len / 2);
     }
-    this.wallSprites.set(`${w.x},${w.y},${w.o}`, g);
-    return g;
+    c.addChild(shadow, body);
+    this.wallSprites.set(`${w.x},${w.y},${w.o}`, c);
+    return c;
   }
 
   /** Animate one action from `before` to `after`. Resolves when the animation finishes. */
@@ -386,7 +406,7 @@ export class BoardView {
     });
   }
 
-  private liftWall(key: string, g: Graphics, by: number, delay: number): Promise<void> {
+  private liftWall(key: string, g: Container, by: number, delay: number): Promise<void> {
     this.wallSprites.delete(key);
     sfx.wallWhoosh();
     return new Promise((resolve) => {

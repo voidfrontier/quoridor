@@ -1,0 +1,85 @@
+// Draws cosmetic art (src/shared/cosmetics.ts) on the PixiJS board and as inline SVG
+// for menus, so both always match.
+
+import { type Graphics, GraphicsPath } from 'pixi.js';
+import { type Paint, type Shape, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
+
+export const hexNum = (c: string) => parseInt(c.slice(1), 16);
+const toHex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
+
+export function darken(c: number, f: number) {
+  const r = ((c >> 16) & 255) * f, g = ((c >> 8) & 255) * f, b = (c & 255) * f;
+  return ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
+}
+
+function paint(p: Paint, seat: number): number {
+  if (p === 'seat') return seat;
+  if (p === 'dark') return darken(seat, 0.6);
+  return hexNum(p);
+}
+
+/** Draw shapes into a Graphics, `seat` being the wearer's colour as a number. */
+export function drawShapes(g: Graphics, shapes: Shape[], seat: number) {
+  for (const s of shapes) {
+    switch (s.k) {
+      case 'circle': g.circle(s.x, s.y, s.r); break;
+      case 'ellipse': g.ellipse(s.x, s.y, s.rx, s.ry); break;
+      case 'rect': if (s.r) g.roundRect(s.x, s.y, s.w, s.h, s.r); else g.rect(s.x, s.y, s.w, s.h); break;
+      case 'poly': g.poly(s.p); break;
+      case 'path': g.path(new GraphicsPath(s.d)); break;
+    }
+    const alpha = s.alpha ?? 1;
+    if (s.fill !== null) g.fill({ color: paint(s.fill ?? 'seat', seat), alpha });
+    if (s.stroke) g.stroke({ width: s.sw ?? 2, color: paint(s.stroke, seat), alpha, join: 'round', cap: 'round' });
+  }
+}
+
+function svgShape(s: Shape, seat: number): string {
+  const fill = s.fill === null ? 'none' : toHex(paint(s.fill ?? 'seat', seat));
+  const stroke = s.stroke ? ` stroke="${toHex(paint(s.stroke, seat))}" stroke-width="${s.sw ?? 2}" stroke-linejoin="round" stroke-linecap="round"` : '';
+  const a = `fill="${fill}"${stroke}${s.alpha !== undefined && s.alpha !== 1 ? ` opacity="${s.alpha}"` : ''}`;
+  switch (s.k) {
+    case 'circle': return `<circle cx="${s.x}" cy="${s.y}" r="${s.r}" ${a}/>`;
+    case 'ellipse': return `<ellipse cx="${s.x}" cy="${s.y}" rx="${s.rx}" ry="${s.ry}" ${a}/>`;
+    case 'rect': return `<rect x="${s.x}" y="${s.y}" width="${s.w}" height="${s.h}" rx="${s.r ?? 0}" ${a}/>`;
+    case 'poly': return `<polygon points="${s.p.join(' ')}" ${a}/>`;
+    case 'path': return `<path d="${s.d}" ${a}/>`;
+  }
+}
+
+export function shapesSvg(shapes: Shape[], color: string): string {
+  const seat = hexNum(color);
+  return shapes.map((s) => svgShape(s, seat)).join('');
+}
+
+/** The pawn body (matches PawnSprite in board.ts), without its eyes. */
+function pawnBodySvg(color: string): string {
+  const c = hexNum(color);
+  return `<rect x="-28" y="-30" width="56" height="56" rx="26" fill="${toHex(darken(c, 0.72))}"/>
+    <rect x="-28" y="-34" width="56" height="54" rx="26" fill="${color}"/>
+    <ellipse cx="-12" cy="-22" rx="9" ry="6" fill="#fff" opacity=".45"/>
+    <circle cx="-17" cy="-2" r="5" fill="#fff" opacity=".25"/><circle cx="17" cy="-2" r="5" fill="#fff" opacity=".25"/>
+    <ellipse cx="-10" cy="-12" rx="8" ry="9" fill="#fff"/><ellipse cx="10" cy="-12" rx="8" ry="9" fill="#fff"/>
+    <circle cx="-10" cy="-11" r="4.2" fill="#1d1240"/><circle cx="10" cy="-11" r="4.2" fill="#1d1240"/>
+    <path d="M6.3 3.6 A7 7 0 0 1 -6.3 3.6" fill="none" stroke="#1d1240" stroke-width="3" stroke-linecap="round"/>`;
+}
+
+/**
+ * A pawn wearing a hat, as inline SVG. `tight` crops to the head for small avatars
+ * (tall hats poke out of the box, which is fine with overflow: visible).
+ */
+export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; cls?: string } = {}): string {
+  const vb = opts.tight ? '-34 -40 68 68' : '-44 -92 88 124';
+  return `<svg class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
+    <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
+    ${pawnBodySvg(color)}${shapesSvg(hatArt(hat), color)}</svg>`;
+}
+
+/** A horizontal wall in a given style, as inline SVG. */
+export function wallSvg(color: string, style: string | undefined, cls = ''): string {
+  const c = hexNum(color);
+  const hl = WALL_LEN / 2, ht = WALL_TH / 2;
+  return `<svg class="wall-svg ${cls}" viewBox="${-hl - 8} ${-ht - 8} ${WALL_LEN + 16} ${WALL_TH + 20}" aria-hidden="true">
+    <rect x="${-hl}" y="${-ht + 4}" width="${WALL_LEN}" height="${WALL_TH}" rx="${ht}" fill="${toHex(darken(c, 0.6))}"/>
+    ${shapesSvg(wallArt(style), color)}</svg>`;
+}

@@ -210,6 +210,19 @@ export const sfx = {
     tone({ wave: 'square', freq: 330, to: 240, dur: 0.14, vol: 0.1 });
     tone({ wave: 'square', freq: 240, to: 150, dur: 0.24, vol: 0.1, delay: 0.15 });
   },
+  /** XP bar filling, one blip per step. */
+  xpTick(step: number) { tone({ wave: 'sine', freq: 600 + step * 40, dur: 0.04, vol: 0.06 }); },
+  levelUp() {
+    [523, 659, 784, 1047, 1319].forEach((f, i) => {
+      tone({ wave: 'square', freq: f, dur: i === 4 ? 0.45 : 0.1, vol: 0.1, delay: i * 0.08 });
+      tone({ wave: 'triangle', freq: f * 2, dur: 0.08, vol: 0.05, delay: i * 0.08 + 0.02 });
+    });
+  },
+  /** A cosmetic pops out of its gift box. */
+  unlock() {
+    noise(0.18, 0.2, 2500, 0.8);
+    [1047, 1319, 1568, 2093].forEach((f, i) => tone({ wave: 'sine', freq: f, dur: 0.18, vol: 0.09, delay: 0.12 + i * 0.07 }));
+  },
   confettiPop() { noise(0.12, 0.25, 3000, 0.6); tone({ wave: 'sine', freq: 200, to: 900, dur: 0.1, vol: 0.15 }); },
 };
 

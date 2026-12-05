@@ -2,6 +2,7 @@
 
 import type { Action, GameState, PlayerCount } from './rules';
 import type { BotLevel } from './bot';
+import type { Cosmetics } from './cosmetics';
 
 export const TURN_MS = 30_000;
 export const RECONNECT_MS = 30_000;
@@ -18,8 +19,12 @@ export const SPECTATOR_EMOTE_MS = 3_000;
 /** All watchers together may send one emote this often, so a crowd can't flood the board. */
 export const SPECTATOR_EMOTE_ROOM_MS = 800;
 
+/** Emotes everyone has. */
 export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG'] as const;
-export type Emote = (typeof EMOTES)[number];
+/** Emotes unlocked with XP (levels in cosmetics.ts). */
+export const UNLOCK_EMOTES = ['🥳', '😎', '🤔', '😭', '💀', '🙏', '👀', '🎉', '💯', '🐢'] as const;
+export const ALL_EMOTES = [...EMOTES, ...UNLOCK_EMOTES] as const;
+export type Emote = (typeof ALL_EMOTES)[number];
 
 export const COLORS = ['#ff5a5f', '#3ec1ff', '#59d86b', '#ffc93c'] as const;
 export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Yellow'] as const;
@@ -38,6 +43,8 @@ export interface SeatView {
   empty: boolean;
   /** Undos this player may still have accepted this game. */
   undosLeft: number;
+  /** Hat and wall style the human in this seat wears (missing for bots and empty seats). */
+  cos?: Cosmetics;
 }
 
 /** An undo request waiting for the other players' answers. */

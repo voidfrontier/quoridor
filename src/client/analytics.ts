@@ -139,7 +139,11 @@ export type AnalyticsEvent =
   | 'how_to_play_opened'
   | 'background_picker_opened'
   | 'background_changed'
-  | 'background_picker_closed';
+  | 'background_picker_closed'
+  | 'xp_gained'
+  | 'cosmetic_unlocked'
+  | 'wardrobe_opened'
+  | 'cosmetic_equipped';
 
 /** "standalone" when launched from the home screen, otherwise "browser". */
 export function displayMode(): 'standalone' | 'browser' {

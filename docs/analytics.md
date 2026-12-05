@@ -60,9 +60,14 @@ person property `name`.
 | `background_picker_opened` | 🎨 menu button | `background` (current choice) |
 | `background_changed` | A pattern tile is tapped in the picker | `background` (solid, polka, confetti, board, halftone, shuffle), `background_shown` (pattern on screen, differs for shuffle), `previous` |
 | `background_picker_closed` | Picker closed after the choice changed | `background`, `previous` |
+| `xp_gained` | Results card of a finished game that gave XP | match properties + `xp`, `level` (after), `leveled_up` |
+| `cosmetic_unlocked` | A level up unlocks an item (one event per item) | `kind` (hat, wall, emote), `item`, `level` |
+| `wardrobe_opened` | 👕 Wardrobe from the menu (XP chip or own pawn) | `level`, `new_items` (unlocked but not looked at) |
+| `cosmetic_equipped` | A hat or wall style is picked | `kind`, `item`, `level`, `from` (`unlock` when chosen with "Wear it" on the reveal) |
 
 Every event also carries `background` and `background_shown` (registered at startup and on change),
-so match length or retention can be broken down by background.
+so match length or retention can be broken down by background, plus `level` (XP level, see
+`src/shared/cosmetics.ts`), so retention can be broken down by progression.
 
 Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.
 Watchers send no `match_started` / `match_ended`; their time in a room is `spectate_started` and

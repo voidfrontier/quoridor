@@ -1,0 +1,110 @@
+// XP, level and equipped cosmetics, kept in this browser (localStorage `qp.progress`).
+// Guests have no account, so progress lives where their guest id lives.
+
+import {
+  type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DEFAULT_COSMETICS, HATS, WALLS,
+  cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
+} from '../shared/cosmetics';
+
+const KEY = 'qp.progress';
+
+interface Stored {
+  xp: number;
+  hat: string;
+  wall: string;
+  /** Local date (YYYY-MM-DD) of the last win that got the first-win bonus. */
+  winDay: string;
+  /** Unlocked items not yet looked at in the wardrobe ("kind:id"). */
+  fresh: string[];
+}
+
+let cache: Stored | null = null;
+const listeners = new Set<() => void>();
+
+function load(): Stored {
+  if (cache) return cache;
+  let raw: Partial<Stored> = {};
+  try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* private mode or junk */ }
+  const xp = Number.isFinite(raw.xp) ? Math.max(0, Math.floor(raw.xp!)) : 0;
+  const cos = cleanCosmetics(raw);
+  cache = {
+    xp,
+    ...cos,
+    winDay: typeof raw.winDay === 'string' ? raw.winDay : '',
+    fresh: Array.isArray(raw.fresh) ? raw.fresh.filter((x) => typeof x === 'string').slice(0, 40) : [],
+  };
+  return cache;
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* private mode */ }
+  for (const l of listeners) l();
+}
+
+export function onProgress(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
+
+export function xp(): number { return load().xp; }
+export function level(): number { return levelFor(load().xp); }
+
+/** What this player wears, falling back to classic for anything not unlocked. */
+export function equipped(): Cosmetics {
+  const s = load();
+  const lv = levelFor(s.xp);
+  const hat = HATS.find((h) => h.id === s.hat);
+  const wall = WALLS.find((w) => w.id === s.wall);
+  return {
+    hat: hat && isUnlocked(hat, lv) ? hat.id : DEFAULT_COSMETICS.hat,
+    wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
+  };
+}
+
+export function equip(item: CosmeticItem): boolean {
+  if (item.kind === 'emote' || !isUnlocked(item, level())) return false;
+  const s = load();
+  if (item.kind === 'hat') s.hat = item.id; else s.wall = item.id;
+  save();
+  return true;
+}
+
+const freshKey = (i: CosmeticItem) => `${i.kind}:${i.id}`;
+export function isFresh(i: CosmeticItem): boolean { return load().fresh.includes(freshKey(i)); }
+export function freshCount(): number { return load().fresh.length; }
+export function markSeen(kind?: CosmeticItem['kind']) {
+  const s = load();
+  const before = s.fresh.length;
+  s.fresh = kind ? s.fresh.filter((k) => !k.startsWith(kind + ':')) : [];
+  if (s.fresh.length !== before) save();
+}
+
+function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export interface XpResult {
+  lines: XpLine[];
+  gained: number;
+  before: number;
+  after: number;
+  levelBefore: number;
+  levelAfter: number;
+  unlocked: CosmeticItem[];
+}
+
+/** Add the XP for a finished game and report what changed. */
+export function awardGame(game: Omit<XpGame, 'firstWinToday'>): XpResult {
+  const s = load();
+  const day = today();
+  const lines = xpForGame({ ...game, firstWinToday: s.winDay !== day });
+  const gained = lines.reduce((n, l) => n + l.xp, 0);
+  const before = s.xp;
+  const levelBefore = levelFor(before);
+  s.xp = before + gained;
+  if (lines.some((l) => l.label === 'First win today')) s.winDay = day;
+  const levelAfter = levelFor(s.xp);
+  const unlocked = unlocksBetween(levelBefore, levelAfter);
+  for (const u of unlocked) if (!s.fresh.includes(freshKey(u))) s.fresh.push(freshKey(u));
+  if (gained) save();
+  return { lines, gained, before, after: s.xp, levelBefore, levelAfter, unlocked };
+}
+

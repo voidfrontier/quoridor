@@ -5,11 +5,12 @@
 import { DurableObject } from 'cloudflare:workers';
 import { type BotLevel, bestPawnMove, chooseAction } from '../shared/bot';
 import {
-  BOT_NAMES, BOT_THINK_MS, type ClientMsg, EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
+  BOT_NAMES, BOT_THINK_MS, type ClientMsg, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
   RECONNECT_MS, type RoomPhase, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
   SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
+import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
 import { EmoteGate, admit } from '../shared/spectate';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
@@ -35,6 +36,8 @@ interface Seat {
   undos?: number;
   /** Ply of the move this seat last asked to take back. */
   undoAsked?: number;
+  /** Hat and wall style, from the player's latest connection. Missing in older rooms. */
+  cos?: Cosmetics;
 }
 
 /** A recent action and the game before it, so it can be taken back. */
@@ -155,6 +158,8 @@ export class Room extends DurableObject<Env> {
     const pid = url.searchParams.get('pid');
     const name = cleanName(url.searchParams.get('name'));
     const watch = url.searchParams.get('watch') === '1';
+    // Cosmetics are only checked to exist: unlocks live in the player's browser.
+    const cos = decodeCosmetics(url.searchParams.get('cos'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
     const pair = new WebSocketPair();
@@ -178,7 +183,7 @@ export class Room extends DurableObject<Env> {
     const canSeat = d.phase === 'lobby' && d.seats.includes(null)
       && (!d.matchmade || d.reserved.some((r) => r.pid === pid));
     const admission = admit({ seated, canSeat, watch, watchers: this.watcherCount() });
-    const seat = admission === 'seat' ? this.seatFor(pid, name) : -1;
+    const seat = admission === 'seat' ? this.seatFor(pid, name, cos) : -1;
     const spectator = seat < 0;
 
     this.ctx.acceptWebSocket(server, spectator ? [pid, SPEC_TAG] : [pid]);
@@ -214,7 +219,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Finds or assigns a seat for this player. Returns -1 if none. */
-  private seatFor(pid: string, name: string): number {
+  private seatFor(pid: string, name: string, cos: Cosmetics): number {
     const d = this.data!;
     const existing = d.seats.findIndex((s) => s?.pid === pid);
     if (existing >= 0) {
@@ -223,6 +228,7 @@ export class Room extends DurableObject<Env> {
       s.connected = true;
       s.disconnectedAt = null;
       s.name = name;
+      s.cos = cos;
       if (s.takeover) { s.takeover = false; s.bot = false; this.scheduleTurn(); }
       return existing;
     }
@@ -232,7 +238,7 @@ export class Room extends DurableObject<Env> {
     if (free < 0) return -1;
     d.seats[free] = {
       pid, name, bot: false, level: 'medium', takeover: false, connected: true,
-      timeouts: 0, disconnectedAt: null, left: false,
+      timeouts: 0, disconnectedAt: null, left: false, cos,
     };
     if (!d.seats.some((s, i) => i !== free && s && !s.bot)) d.hostSeat = free;
     return free;
@@ -322,15 +328,15 @@ export class Room extends DurableObject<Env> {
   }
 
   private async onEmote(pid: string, seat: number, e: string) {
-    if (!(EMOTES as readonly string[]).includes(e)) return;
+    if (!(ALL_EMOTES as readonly string[]).includes(e)) return;
     const now = Date.now();
     if (now - (this.lastEmote.get(pid) ?? 0) < 1200) return;
     this.lastEmote.set(pid, now);
-    this.broadcast({ t: 'emote', seat, e: e as (typeof EMOTES)[number] });
+    this.broadcast({ t: 'emote', seat, e: e as Emote });
   }
 
   private onSpectatorEmote(att: Attachment, e: string) {
-    if (!(EMOTES as readonly string[]).includes(e)) return;
+    if (!(ALL_EMOTES as readonly string[]).includes(e)) return;
     if (!this.spectatorEmotes.allow(att.pid, Date.now())) return;
     this.broadcast({ t: 'emote', seat: -1, e: e as Emote, name: att.name });
   }
@@ -820,6 +826,7 @@ export class Room extends DurableObject<Env> {
         name: s.name, bot: s.bot, level: s.bot ? s.level : undefined,
         connected: s.bot ? true : s.connected, takeover: s.takeover,
         timeouts: s.timeouts, empty: false, undosLeft: Math.max(0, MAX_UNDOS - (s.undos ?? 0)),
+        cos: s.pid && s.cos ? s.cos : undefined,
       } : {
         name: d.matchmade ? (d.reserved[i]?.name ?? 'Waiting…') : 'Open seat',
         bot: false, connected: false, takeover: false, timeouts: 0, empty: true, undosLeft: 0,
