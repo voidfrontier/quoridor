@@ -1,0 +1,345 @@
+// Wardrobe (pick hats, wall styles, see emotes), the XP bar on the results card and
+// the gift-box celebration when something unlocks.
+
+import './wardrobe.css';
+import {
+  type CosmeticItem, type CosmeticKind, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
+  isUnlocked, levelProgress, nextUnlock,
+} from '../shared/cosmetics';
+import { COLORS, COLOR_NAMES } from '../shared/protocol';
+import { track } from './analytics';
+import { buzz, sfx } from './audio';
+import { pawnSvg, wallSvg } from './game/looks';
+import {
+  type XpResult, equip, equipped, freshCount, isFresh, level, markSeen, onProgress, xp,
+} from './progress';
+import { el, esc, toast } from './ui';
+
+const KIND_LABEL: Record<CosmeticKind, string> = { hat: 'Hat', wall: 'Wall', emote: 'Emote' };
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function itemArt(i: CosmeticItem, color: string, big = false): string {
+  if (i.kind === 'hat') return pawnSvg(color, i.id, { tight: !big });
+  if (i.kind === 'wall') return wallSvg(color, i.id);
+  return `<span class="emo">${esc(i.id)}</span>`;
+}
+
+// ---------------------------------------------------------------- menu chip
+
+/** Level, XP bar and the way into the wardrobe, for the menu card. */
+export function profileChip(): { node: HTMLElement; stop: () => void } {
+  const node = el(`<button class="xp-chip" data-act="wardrobe" aria-label="Wardrobe">
+      <span class="xc-lv"></span>
+      <span class="xc-mid"><span class="xc-bar"><i></i></span><span class="xc-num"></span></span>
+      <span class="xc-go">👕 Wardrobe<span class="xc-dot" hidden></span></span>
+    </button>`);
+  const render = () => {
+    const p = levelProgress(xp());
+    node.querySelector('.xc-lv')!.textContent = `Lv ${p.level}`;
+    node.querySelector<HTMLElement>('.xc-bar i')!.style.width = `${Math.round((p.into / p.need) * 100)}%`;
+    const next = nextUnlock(p.level);
+    node.querySelector('.xc-num')!.textContent = next
+      ? `${p.into} / ${p.need} XP · next: ${next.kind === 'emote' ? next.id : next.name}`
+      : `${p.into} / ${p.need} XP · everything unlocked!`;
+    const fresh = freshCount();
+    node.querySelector<HTMLElement>('.xc-dot')!.hidden = fresh === 0;
+    node.setAttribute('aria-label', `Wardrobe. Level ${p.level}${fresh ? `, ${fresh} new` : ''}`);
+  };
+  render();
+  return { node, stop: onProgress(render) };
+}
+
+/** The player's own pawn for the menu name bar. */
+export function myPawn(): string {
+  return pawnSvg(COLORS[0], equipped().hat, { tight: true, cls: 'me' });
+}
+
+// ----------------------------------------------------------------- wardrobe
+
+export function openWardrobe(onClose?: () => void) {
+  let tab: CosmeticKind = 'hat';
+  let color = 0;
+  track('wardrobe_opened', { level: level(), new_items: freshCount() });
+  const node = el(`
+    <div class="overlay wardrobe" style="position:fixed" role="dialog" aria-modal="true" aria-labelledby="wd-title">
+      <div class="card">
+        <h2 id="wd-title">👕 Wardrobe</h2>
+        <div class="wd-level"></div>
+        <div class="wd-stage">
+          <div class="wd-pawn"></div>
+          <div class="wd-wall"></div>
+          <div class="wd-colors" role="group" aria-label="Preview colour">
+            ${COLORS.map((c, i) => `<button data-color="${i}" style="--c:${c}" aria-label="${COLOR_NAMES[i]}"></button>`).join('')}
+          </div>
+        </div>
+        <p class="muted center wd-note">Everyone in your online games and their watchers sees your hat and walls, in your seat's colour.</p>
+        <div class="seg wd-tabs" role="tablist">
+          <button data-tab="hat" class="on">🎩 Hats<i hidden></i></button>
+          <button data-tab="wall">🧱 Walls<i hidden></i></button>
+          <button data-tab="emote">😀 Emotes<i hidden></i></button>
+        </div>
+        <div class="wd-grid"></div>
+        <details class="wd-how">
+          <summary>How do I earn XP?</summary>
+          <ul>
+            <li><b>Online game</b> +25 XP, <b>win</b> +35 (4 players: +50)</li>
+            <li><b>Vs Bot</b> +10 / 15 / 20 XP by level, <b>win</b> +5 / 15 / 30</li>
+            <li><b>Pass &amp; Play</b> +10 XP</li>
+            <li><b>First win of the day</b> +${FIRST_WIN_BONUS} XP bonus</li>
+          </ul>
+          <p class="muted">Games need at least 4 rounds. Progress is saved on this device.</p>
+        </details>
+        <button class="btn green" data-act="close">Done</button>
+      </div>
+    </div>`);
+
+  const renderLevel = () => {
+    const p = levelProgress(xp());
+    const next = nextUnlock(p.level);
+    node.querySelector('.wd-level')!.innerHTML = `
+      <div class="wd-lvrow"><span class="lvbadge">Lv ${p.level}</span>
+        <span class="xpbar"><i style="width:${Math.round((p.into / p.need) * 100)}%"></i></span>
+        <span class="muted">${p.into}/${p.need}</span></div>
+      <div class="muted center wd-next">${next
+        ? `Next unlock at <b>Lv ${next.level}</b>: ${next.kind === 'emote' ? next.id : esc(next.name)}`
+        : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
+  };
+
+  const renderStage = (bounce = false) => {
+    const c = COLORS[color];
+    const cos = equipped();
+    const pawn = node.querySelector<HTMLElement>('.wd-pawn')!;
+    pawn.innerHTML = pawnSvg(c, cos.hat);
+    node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, cos.wall);
+    node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
+    if (bounce && !reduced()) {
+      pawn.classList.remove('boing');
+      void pawn.offsetWidth;
+      pawn.classList.add('boing');
+    }
+  };
+
+  const renderTabs = () => {
+    node.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => {
+      const k = b.dataset.tab as CosmeticKind;
+      b.classList.toggle('on', k === tab);
+      b.setAttribute('aria-selected', String(k === tab));
+      const list = k === 'hat' ? HATS : k === 'wall' ? WALLS : EMOTE_ITEMS;
+      b.querySelector('i')!.hidden = k === tab || !list.some(isFresh);
+    });
+  };
+
+  const renderGrid = () => {
+    const lv = level();
+    const cos = equipped();
+    const list = tab === 'hat' ? HATS : tab === 'wall' ? WALLS : EMOTE_ITEMS;
+    const c = COLORS[color];
+    node.querySelector('.wd-grid')!.className = `wd-grid ${tab}`;
+    node.querySelector('.wd-grid')!.innerHTML = list.map((i) => {
+      const open = isUnlocked(i, lv);
+      const on = (i.kind === 'hat' && cos.hat === i.id) || (i.kind === 'wall' && cos.wall === i.id);
+      const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
+      return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
+          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
+        <span class="wd-art">${itemArt(i, c)}</span>
+        <span class="wd-name">${open ? label : `🔒 Lv ${i.level}`}</span>
+        ${isFresh(i) ? '<span class="wd-new">NEW</span>' : ''}
+      </button>`;
+    }).join('');
+  };
+
+  const renderAll = () => { renderLevel(); renderStage(); renderTabs(); renderGrid(); };
+  renderAll();
+
+  const close = () => {
+    markSeen(tab);
+    node.remove();
+    document.removeEventListener('keydown', onKey);
+    onClose?.();
+  };
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
+
+  node.addEventListener('click', (e) => {
+    const t = e.target as HTMLElement;
+    if (t === node || t.closest('[data-act=close]')) return close();
+    const tb = t.closest<HTMLElement>('[data-tab]');
+    if (tb) {
+      sfx.click();
+      // Leaving a tab clears its NEW badges: they were seen.
+      markSeen(tab);
+      tab = tb.dataset.tab as CosmeticKind;
+      renderTabs();
+      renderGrid();
+      return;
+    }
+    const cb = t.closest<HTMLElement>('[data-color]');
+    if (cb) {
+      sfx.select();
+      color = Number(cb.dataset.color);
+      renderStage(true);
+      renderGrid();
+      return;
+    }
+    const tile = t.closest<HTMLElement>('.wd-tile');
+    if (!tile) return;
+    const list = tab === 'hat' ? HATS : tab === 'wall' ? WALLS : EMOTE_ITEMS;
+    const item = list.find((i) => i.id === tile.dataset.id)!;
+    if (!isUnlocked(item, level())) {
+      sfx.invalid();
+      buzz([20, 40, 20]);
+      tile.classList.remove('nope');
+      void tile.offsetWidth;
+      tile.classList.add('nope');
+      toast(`Reach level ${item.level} to unlock this. Play games to earn XP!`);
+      return;
+    }
+    if (item.kind === 'emote') {
+      sfx.emote();
+      tile.classList.remove('boing');
+      void tile.offsetWidth;
+      tile.classList.add('boing');
+      return;
+    }
+    const was = equipped();
+    if ((item.kind === 'hat' ? was.hat : was.wall) === item.id) return;
+    equip(item);
+    sfx.select();
+    buzz(15);
+    track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
+    renderStage(true);
+    renderGrid();
+  });
+  document.addEventListener('keydown', onKey);
+  document.body.appendChild(node);
+}
+
+// ------------------------------------------------------------ results XP
+
+/** Fill the XP bar on the results card, then celebrate any unlocks. */
+export function playXp(slot: HTMLElement, res: XpResult) {
+  slot.innerHTML = `
+    <div class="xp-box">
+      <div class="xp-lines">${res.lines.map((l, i) =>
+        `<span class="xp-pill" style="animation-delay:${0.15 + i * 0.18}s">+${l.xp} ${esc(l.label)}</span>`).join('')}</div>
+      <div class="xp-row"><span class="lvbadge">Lv ${res.levelBefore}</span>
+        <span class="xpbar"><i></i></span><b class="xp-gain">+0 XP</b></div>
+    </div>`;
+  const badge = slot.querySelector<HTMLElement>('.lvbadge')!;
+  const bar = slot.querySelector<HTMLElement>('.xpbar i')!;
+  const gain = slot.querySelector<HTMLElement>('.xp-gain')!;
+  const start = levelProgress(res.before);
+  bar.style.width = `${(start.into / start.need) * 100}%`;
+
+  const finish = () => {
+    const end = levelProgress(res.after);
+    badge.textContent = `Lv ${end.level}`;
+    bar.style.width = `${(end.into / end.need) * 100}%`;
+    gain.textContent = `+${res.gained} XP`;
+    if (res.levelAfter > res.levelBefore) levelUpFx(slot, res.levelAfter);
+    if (res.unlocked.length) window.setTimeout(() => showUnlocks(res.unlocked), reduced() ? 300 : 900);
+  };
+  if (reduced()) { finish(); return; }
+
+  // Count up in small steps; the bar wraps around at each level up.
+  const steps = Math.min(30, res.gained);
+  let i = 0;
+  const timer = window.setInterval(() => {
+    if (!slot.isConnected) { clearInterval(timer); return; }
+    i++;
+    const v = res.before + Math.round((res.gained * i) / steps);
+    const p = levelProgress(v);
+    if (`Lv ${p.level}` !== badge.textContent) {
+      badge.textContent = `Lv ${p.level}`;
+      bar.style.transition = 'none';
+      bar.style.width = '0%';
+      void bar.offsetWidth;
+      bar.style.transition = '';
+      levelUpFx(slot, p.level);
+    }
+    bar.style.width = `${(p.into / p.need) * 100}%`;
+    gain.textContent = `+${v - res.before} XP`;
+    if (i % 2 === 0) sfx.xpTick(i);
+    if (i >= steps) { clearInterval(timer); finish(); }
+  }, 900 / steps + 20);
+}
+
+function levelUpFx(slot: HTMLElement, lv: number) {
+  sfx.levelUp();
+  buzz([40, 30, 80]);
+  const box = slot.querySelector('.xp-box')!;
+  box.querySelector('.lvup')?.remove();
+  box.prepend(el(`<div class="lvup">LEVEL ${lv}!</div>`));
+}
+
+// --------------------------------------------------------- unlock reveal
+
+function confetti(host: HTMLElement, n = 36) {
+  if (reduced()) return;
+  const colors = [...COLORS, '#8f63ff', '#ff6fcf'];
+  for (let i = 0; i < n; i++) {
+    const p = document.createElement('i');
+    p.className = 'cf';
+    const a = Math.random() * Math.PI * 2;
+    const d = 120 + Math.random() * 180;
+    p.style.setProperty('--dx', `${Math.cos(a) * d}px`);
+    p.style.setProperty('--dy', `${Math.sin(a) * d - 60}px`);
+    p.style.setProperty('--r', `${Math.random() * 720 - 360}deg`);
+    p.style.background = colors[i % colors.length];
+    p.style.animationDelay = `${Math.random() * 0.08}s`;
+    host.appendChild(p);
+    window.setTimeout(() => p.remove(), 1400);
+  }
+}
+
+/** One gift box per unlocked item: shake, pop, reveal, offer to wear it. */
+export function showUnlocks(items: CosmeticItem[], onDone?: () => void) {
+  let idx = 0;
+  const node = el(`<div class="overlay unlock" style="position:fixed" role="dialog" aria-modal="true" aria-live="polite"></div>`);
+  const step = () => {
+    const item = items[idx];
+    const wearable = item.kind !== 'emote';
+    node.innerHTML = `
+      <div class="ul-wrap">
+        <div class="ul-rays" aria-hidden="true"></div>
+        <div class="ul-box" aria-hidden="true">🎁</div>
+        <div class="ul-item ${item.kind}">${itemArt(item, COLORS[0], true)}</div>
+        <div class="card ul-card">
+          <p class="ul-kicker">NEW ${KIND_LABEL[item.kind].toUpperCase()} UNLOCKED!</p>
+          <h2 class="ul-name">${item.kind === 'emote' ? `${esc(item.id)} emote` : esc(item.name)}</h2>
+          <p class="muted">${item.kind === 'emote' ? 'It is in your emote tray in online games now.'
+            : item.kind === 'hat' ? 'Your pawn wears it on the board, online for everyone to see.'
+            : 'Every wall you place gets this style, in your colour.'}</p>
+          ${items.length > 1 ? `<p class="muted ul-count">${idx + 1} of ${items.length}</p>` : ''}
+          <div class="row">
+            ${wearable ? '<button class="btn green" data-act="wear">✨ Wear it</button>' : ''}
+            <button class="btn ${wearable ? 'ghost' : 'green'}" data-act="next">${idx + 1 < items.length ? 'Next 🎁' : 'Nice!'}</button>
+          </div>
+        </div>
+      </div>`;
+    node.classList.remove('open');
+    void node.offsetWidth;
+    sfx.click();
+    window.setTimeout(() => {
+      if (!node.isConnected) return;
+      node.classList.add('open');
+      sfx.unlock();
+      buzz([30, 30, 60]);
+      confetti(node.querySelector('.ul-wrap')!);
+    }, reduced() ? 0 : 750);
+  };
+  node.addEventListener('click', (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (!a) return;
+    const item = items[idx];
+    if (a === 'wear') {
+      equip(item);
+      track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level(), from: 'unlock' });
+      toast(`Wearing ${item.name} ✨`);
+    }
+    if (idx + 1 < items.length) { idx++; step(); return; }
+    node.remove();
+    onDone?.();
+  });
+  document.body.appendChild(node);
+  step();
+}

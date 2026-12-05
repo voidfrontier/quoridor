@@ -1,13 +1,13 @@
 import './style.css';
 import './spectate.css';
 import type { BotLevel } from '../shared/bot';
-import { COLOR_NAMES, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
+import { COLOR_NAMES, COLORS, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
 import { MAX_UNDOS } from '../shared/undo';
 import type { PlayerCount } from '../shared/rules';
 import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
 } from './audio';
-import { initAnalytics, setPlayerName, track } from './analytics';
+import { initAnalytics, registerProps, setPlayerName, track } from './analytics';
 import { GameScreen, type MatchKind } from './game/screen';
 import { guest, setGuestName } from './guest';
 import {
@@ -20,6 +20,9 @@ import { onPresence, presencePill, setPresence, startPresence } from './presence
 import { liveScreen } from './live';
 import { mountVersionLabel } from './version';
 import { initBackground, openBackgroundPicker } from './bg';
+import { myPawn, openWardrobe, profileChip } from './wardrobe';
+import { equipped, level as xpLevel, onProgress } from './progress';
+import { pawnSvg } from './game/looks';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
 initBackground();
@@ -84,9 +87,10 @@ function menu() {
       <div class="online-slot"></div>
       <div class="card">
         <div class="namebar">
-          <div class="avatar c0"></div>
+          <button class="me-pawn" data-act="wardrobe" aria-label="Wardrobe">${myPawn()}</button>
           <input class="text" maxlength="16" value="${esc(g.name)}" aria-label="Your nickname" />
         </div>
+        <div class="xp-slot"></div>
         <div class="stats"></div>
         <div class="stack">
           <button class="btn" data-act="quick"><span class="emoji">⚡</span> Quick Match</button>
@@ -107,6 +111,8 @@ function menu() {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   const online = presencePill();
   node.querySelector('.online-slot')!.replaceWith(online.node);
+  const chip = profileChip();
+  node.querySelector('.xp-slot')!.replaceWith(chip.node);
   const liveN = node.querySelector<HTMLElement>('.live-n')!;
   const offLive = onPresence((c) => {
     const n = c?.games ?? 0;
@@ -130,6 +136,7 @@ function menu() {
       case 'help': track('how_to_play_opened'); return howTo();
       case 'news': return void showWhatsNew('menu');
       case 'bg': return openBackgroundPicker();
+      case 'wardrobe': return openWardrobe(() => { node.querySelector('.me-pawn')!.innerHTML = myPawn(); });
       case 'sfx': setSfx(!sfxEnabled()); b.classList.toggle('off', !sfxEnabled()); return;
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
@@ -143,7 +150,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); });
+  show(node, () => { online.stop(); offLive(); chip.stop(); });
 }
 
 // ------------------------------------------------------------ live games
@@ -264,7 +271,7 @@ function matchmaking(size: PlayerCount) {
       track('matchmaking_bot_fallback', { players: size, wait_s: waited() });
     }
     if (a === 'bot') startLocal('bot', 2, [
-      { kind: 'local', name: guest().name },
+      { kind: 'local', name: guest().name, cos: equipped() },
       { kind: 'bot', level: 'medium', name: 'Bumble (bot)' },
     ]);
   });
@@ -434,7 +441,9 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
           : `<button class="btn small white" data-kick="${i}">✕</button>`)
         : '';
       return `<div class="seat ${s.empty ? 'empty' : ''} ${i === seat ? 'me' : ''}">
-        <div class="avatar c${i}" ${s.empty ? 'style="opacity:.3"' : ''}></div>
+        ${s.cos && s.cos.hat !== 'classic' && !s.empty
+          ? `<div class="avatar-hat">${pawnSvg(COLORS[i], s.cos.hat, { tight: true })}</div>`
+          : `<div class="avatar c${i}" ${s.empty ? 'style="opacity:.3"' : ''}></div>`}
         <div class="name">${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}</div>
         ${tags.join('')}${controls}</div>`;
     }).join('');
@@ -540,11 +549,12 @@ function localSetup(kind: 'bot' | 'hotseat') {
     const botNames = ['Bumble', 'Pip', 'Waffles', 'Noodle'];
     const cfg: LocalSeatConfig[] = Array.from({ length: size }, (_, i) => {
       if (kind === 'bot') {
-        return i === 0 ? { kind: 'local', name: guest().name }
+        return i === 0 ? { kind: 'local', name: guest().name, cos: equipped() }
           : { kind: 'bot', level, name: `${botNames[i]} (bot)` };
       }
       const t = types[i];
-      return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16) }
+      // Seat 1 is this device's owner; the others are friends on the same phone.
+      return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16), cos: i === 0 ? equipped() : undefined }
         : { kind: 'bot', level: t as BotLevel, name: `${botNames[i]} (bot)` };
     });
     startLocal(kind, size, cfg);
@@ -606,6 +616,8 @@ function howTo() {
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
+registerProps({ level: xpLevel() });
+onProgress(() => registerProps({ level: xpLevel() }));
 initPwa();
 startPresence();
 if (isValidCode(deepRoom)) {

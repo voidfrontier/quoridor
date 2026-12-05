@@ -1,0 +1,83 @@
+import { describe, expect, it } from 'vitest';
+import {
+  ALL_ITEMS, EMOTE_ITEMS, HATS, MAX_UNLOCK_LEVEL, WALLS, cleanCosmetics, decodeCosmetics, encodeCosmetics,
+  hatArt, levelFor, levelProgress, nextUnlock, unlockedEmotes, unlocksBetween, wallArt, xpForGame, xpForLevel,
+  xpToNext,
+} from '../src/shared/cosmetics';
+import { ALL_EMOTES, EMOTES, UNLOCK_EMOTES } from '../src/shared/protocol';
+
+describe('levels', () => {
+  it('starts at level 1 and follows the curve', () => {
+    expect(levelFor(0)).toBe(1);
+    expect(xpForLevel(2)).toBe(50);
+    expect(levelFor(49)).toBe(1);
+    expect(levelFor(50)).toBe(2);
+    expect(xpForLevel(3)).toBe(50 + 60);
+    for (let lv = 1; lv < 40; lv++) expect(xpForLevel(lv + 1) - xpForLevel(lv)).toBe(xpToNext(lv));
+  });
+  it('reports progress inside a level', () => {
+    expect(levelProgress(75)).toEqual({ level: 2, into: 25, need: 60 });
+  });
+});
+
+describe('unlock ladder', () => {
+  it('unlocks exactly one item per level from 2 to the top', () => {
+    const levels = ALL_ITEMS.filter((i) => i.level > 1).map((i) => i.level).sort((a, b) => a - b);
+    expect(levels).toEqual(Array.from({ length: MAX_UNLOCK_LEVEL - 1 }, (_, i) => i + 2));
+  });
+  it('starts everyone with classic looks and the base emotes', () => {
+    expect(HATS[0]).toMatchObject({ id: 'classic', level: 1 });
+    expect(WALLS[0]).toMatchObject({ id: 'classic', level: 1 });
+    expect(unlockedEmotes(1)).toEqual([]);
+    expect(unlockedEmotes(MAX_UNLOCK_LEVEL)).toEqual([...UNLOCK_EMOTES]);
+  });
+  it('lists what a level up brings', () => {
+    expect(unlocksBetween(1, 2).map((i) => i.id)).toEqual(['party']);
+    expect(unlocksBetween(3, 5).map((i) => i.id).sort()).toEqual(['candy', 'shades']);
+    expect(unlocksBetween(4, 4)).toEqual([]);
+    expect(nextUnlock(1)?.id).toBe('party');
+    expect(nextUnlock(MAX_UNLOCK_LEVEL)).toBeNull();
+  });
+  it('has art for every hat and wall, and unique emotes', () => {
+    for (const h of HATS.slice(1)) expect(hatArt(h.id).length).toBeGreaterThan(0);
+    for (const w of WALLS) expect(wallArt(w.id).length).toBeGreaterThan(0);
+    expect(new Set(ALL_EMOTES).size).toBe(EMOTES.length + UNLOCK_EMOTES.length);
+    expect(EMOTE_ITEMS.every((e) => e.level < 99)).toBe(true);
+  });
+  it('mirrors paths for symmetric hats', () => {
+    const cat = hatArt('cat').filter((s) => s.k === 'poly');
+    expect(cat.length).toBe(4);
+  });
+});
+
+describe('cosmetics on the wire', () => {
+  it('round-trips and rejects unknown ids', () => {
+    expect(decodeCosmetics(encodeCosmetics({ hat: 'crown', wall: 'neon' }))).toEqual({ hat: 'crown', wall: 'neon' });
+    expect(decodeCosmetics('hacker.<script>')).toEqual({ hat: 'classic', wall: 'classic' });
+    expect(decodeCosmetics(null)).toEqual({ hat: 'classic', wall: 'classic' });
+    expect(cleanCosmetics({ hat: 'party', wall: 42 })).toEqual({ hat: 'party', wall: 'classic' });
+  });
+});
+
+describe('xpForGame', () => {
+  const sum = (l: { xp: number }[]) => l.reduce((n, x) => n + x.xp, 0);
+  const base = { players: 2, rounds: 10, firstWinToday: false } as const;
+  it('rewards online games and wins', () => {
+    expect(sum(xpForGame({ ...base, mode: 'online', won: false }))).toBe(25);
+    expect(sum(xpForGame({ ...base, mode: 'online', won: true }))).toBe(60);
+    expect(sum(xpForGame({ ...base, players: 4, mode: 'online', won: true }))).toBe(75);
+  });
+  it('scales bot games with difficulty', () => {
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'easy', won: true }))).toBe(15);
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'medium', won: true }))).toBe(30);
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'hard', won: true }))).toBe(50);
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'hard', won: false }))).toBe(20);
+  });
+  it('adds the first win of the day, never for pass & play', () => {
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'easy', won: true, firstWinToday: true }))).toBe(55);
+    expect(sum(xpForGame({ ...base, mode: 'hotseat', won: true, firstWinToday: true }))).toBe(10);
+  });
+  it('gives nothing for very short games', () => {
+    expect(xpForGame({ ...base, rounds: 3, mode: 'online', won: true })).toEqual([]);
+  });
+});

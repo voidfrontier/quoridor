@@ -36,12 +36,14 @@ async function privateRoom2p() {
   const info = await fetch(`${BASE}/api/rooms/${r.code}`).then((r) => r.json());
   ok(info.phase === 'lobby' && info.size === 2, 'room info');
   const p1 = pid(), p2 = pid();
-  const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice`);
+  const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice&cos=crown.neon`);
   const wa = await a.wait((m) => m.t === 'welcome');
   ok(wa.seat === 0 && wa.room.hostSeat === 0, 'alice seat 0 host');
-  const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Bob`);
+  ok(wa.room.seats[0].cos?.hat === 'crown' && wa.room.seats[0].cos?.wall === 'neon', 'alice cosmetics shown to the room');
+  const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Bob&cos=hacker.x`);
   const wb = await b.wait((m) => m.t === 'welcome');
   ok(wb.seat === 1, 'bob seat 1');
+  ok(wb.room.seats[1].cos?.hat === 'classic', 'unknown cosmetics fall back to classic');
   // Bob cannot start
   b.send({ t: 'start' });
   ok((await b.wait((m) => m.t === 'error')).code === 'forbidden', 'non-host cannot start');

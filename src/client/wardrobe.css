@@ -1,0 +1,173 @@
+/* Wardrobe, XP bar and unlock celebration (wardrobe.ts) */
+
+.pawn-svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.namebar .me-pawn {
+  flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 0; background: none; cursor: pointer;
+  transition: transform .15s;
+}
+.namebar .me-pawn:active { transform: scale(.9); }
+
+/* Hatted avatars in player cards, lobby seats and the results card */
+.avatar-hat { width: 40px; height: 40px; flex: 0 0 auto; }
+.pcard .avatar-hat { width: 34px; height: 34px; }
+.players.p4 .pcard .avatar-hat { width: 28px; height: 28px; }
+.overlay .avatar-hat.big { width: 96px; height: 96px; margin: 26px auto 10px; animation: hop .7s ease-in-out infinite; }
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) { .pcard .avatar-hat { width: 44px; height: 44px; } }
+
+/* Shared level badge + bar */
+.lvbadge {
+  flex: 0 0 auto; background: #8f63ff; color: #fff; font-weight: 700; border-radius: 10px; padding: 2px 8px;
+  font-size: 14px; box-shadow: 0 3px 0 #5a33c9;
+}
+.xpbar { flex: 1; height: 12px; border-radius: 99px; background: #ece5ff; overflow: hidden; box-shadow: inset 0 2px 0 rgba(36, 20, 82, .12); }
+.xpbar i {
+  display: block; height: 100%; width: 0; border-radius: 99px; transition: width .12s linear;
+  background: linear-gradient(90deg, #ffd23f, #ff9f1c); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .12);
+}
+
+/* Menu chip */
+.xp-chip {
+  font-family: var(--font); display: flex; align-items: center; gap: 8px; width: 100%; margin: -4px 0 12px;
+  border: 0; border-radius: 14px; background: #f6f2ff; padding: 8px 10px; cursor: pointer; color: var(--ink);
+  text-align: left;
+}
+.xp-chip:active { transform: scale(.98); }
+.xc-lv { background: #8f63ff; color: #fff; font-weight: 700; border-radius: 10px; padding: 2px 8px; font-size: 14px; box-shadow: 0 3px 0 #5a33c9; flex: 0 0 auto; }
+.xc-mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.xc-bar { height: 8px; border-radius: 99px; background: #e4daff; overflow: hidden; }
+.xc-bar i { display: block; height: 100%; background: linear-gradient(90deg, #ffd23f, #ff9f1c); border-radius: 99px; }
+.xc-num { font-size: 12px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xc-go { flex: 0 0 auto; font-weight: 700; font-size: 14px; position: relative; }
+.xc-dot, .wd-tabs i {
+  position: absolute; top: -4px; right: -6px; width: 10px; height: 10px; border-radius: 50%;
+  background: #ff3b6b; box-shadow: 0 0 0 2px #fff; animation: dot-pulse 1.4s ease-in-out infinite;
+}
+@keyframes dot-pulse { 50% { transform: scale(1.3); } }
+
+/* Wardrobe modal */
+.wardrobe .card { max-height: calc(100dvh - 32px); overflow-y: auto; text-align: center; }
+.wardrobe h2 { margin: 0 0 6px; }
+.wd-lvrow { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.wd-next { font-size: 13px; margin: 4px 0 8px; min-height: 16px; }
+.wd-stage {
+  position: relative; border-radius: 18px; padding: 10px 12px 12px; margin-bottom: 6px;
+  background: radial-gradient(circle at 50% 35%, #ffffff 0, #efe9ff 70%);
+  display: grid; grid-template-columns: 1fr; justify-items: center; gap: 2px;
+}
+.wd-pawn { width: 92px; height: 128px; }
+.wd-pawn.boing { animation: boing .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes boing { 0% { transform: scale(1.25, .75); } 40% { transform: scale(.9, 1.12) translateY(-10px); } 100% { transform: none; } }
+.wd-wall { width: min(240px, 80%); }
+.wall-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wd-colors { position: absolute; right: 10px; top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.wd-colors button {
+  width: 22px; height: 22px; border-radius: 50%; border: 3px solid #fff; background: var(--c); cursor: pointer;
+  box-shadow: 0 2px 0 rgba(36, 20, 82, .25); padding: 0;
+}
+.wd-colors button.on { outline: 3px solid var(--ink); }
+.wd-note { font-size: 12px; margin: 4px 0 10px; }
+.wd-tabs { margin-bottom: 10px; }
+.wd-tabs button { position: relative; }
+.wd-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.wd-grid.wall { grid-template-columns: repeat(2, 1fr); }
+.wd-grid.emote { grid-template-columns: repeat(5, 1fr); }
+.wd-tile {
+  font-family: var(--font); position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
+  border: 3px solid transparent; border-radius: 16px; background: #f6f2ff; padding: 10px 4px 6px; cursor: pointer;
+  color: var(--ink); min-width: 0;
+}
+.wd-tile.on { border-color: #59d86b; background: #ecfbef; }
+.wd-tile.on::after {
+  content: '✓'; position: absolute; top: -8px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
+  background: #59d86b; color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center;
+}
+.wd-tile.locked .wd-art { filter: grayscale(1) brightness(1.15); opacity: .45; }
+.wd-tile.locked { background: #f3f1f8; }
+.wd-tile.nope { animation: nope .35s; }
+.wd-tile.boing .wd-art { animation: boing .5s cubic-bezier(.2, 1.6, .4, 1); }
+@keyframes nope { 20%, 60% { transform: translateX(-5px); } 40%, 80% { transform: translateX(5px); } }
+.wd-art { width: 48px; height: 48px; display: grid; place-items: center; }
+.wd-grid.wall .wd-art { width: 100%; height: 30px; }
+.wd-grid.wall .wall-svg { width: 92%; }
+.wd-tile .emo { font-size: 30px; line-height: 1; }
+.wd-name { font-size: 12px; font-weight: 600; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.wd-tile.locked .wd-name { color: var(--ink-soft); }
+.wd-new {
+  position: absolute; top: -8px; left: -4px; background: #ff3b6b; color: #fff; font-size: 10px; font-weight: 700;
+  border-radius: 8px; padding: 1px 6px; transform: rotate(-8deg); animation: dot-pulse 1.4s ease-in-out infinite;
+}
+.wd-how { text-align: left; font-size: 14px; margin-bottom: 12px; background: #f6f2ff; border-radius: 14px; padding: 8px 12px; }
+.wd-how summary { cursor: pointer; font-weight: 700; }
+.wd-how ul { padding-left: 18px; margin: 8px 0; line-height: 1.5; }
+.wd-how p { margin: 0; font-size: 12px; }
+@media (max-width: 360px) {
+  .wd-grid { grid-template-columns: repeat(3, 1fr); }
+  .wd-grid.emote { grid-template-columns: repeat(4, 1fr); }
+}
+
+/* XP on the results card */
+.xp-box { position: relative; background: #f6f2ff; border-radius: 16px; padding: 10px 12px; margin: -6px 0 14px; }
+.xp-lines { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 8px; }
+.xp-pill {
+  background: #fff; border-radius: 99px; padding: 3px 10px; font-size: 13px; font-weight: 700; color: #b26a00;
+  box-shadow: 0 2px 0 rgba(36, 20, 82, .12); animation: pill-in .35s cubic-bezier(.2, 1.6, .4, 1) backwards;
+}
+@keyframes pill-in { from { transform: scale(.3) translateY(10px); opacity: 0; } }
+.xp-row { display: flex; align-items: center; gap: 8px; }
+.xp-gain { font-size: 15px; color: #b26a00; min-width: 62px; text-align: right; }
+.lvup {
+  display: table; margin: -2px auto 8px; transform: rotate(-3deg); white-space: nowrap;
+  background: linear-gradient(90deg, #ff6fcf, #8f63ff); color: #fff; font-weight: 700; font-size: 18px;
+  padding: 4px 14px; border-radius: 99px; box-shadow: 0 4px 0 #5a33c9; animation: lvup .7s cubic-bezier(.2, 1.6, .4, 1);
+}
+@keyframes lvup { from { transform: scale(.2) rotate(-30deg); opacity: 0; } }
+
+/* Unlock reveal */
+.overlay.unlock { z-index: 90; background: rgba(36, 20, 82, .7); }
+.ul-wrap { position: relative; display: flex; flex-direction: column; align-items: center; width: min(380px, 100%); }
+.ul-rays {
+  position: absolute; top: -10px; left: 50%; width: 360px; height: 360px; margin-left: -180px; border-radius: 50%; opacity: 0;
+  background: repeating-conic-gradient(from 0deg, rgba(255, 230, 120, .55) 0 12deg, transparent 12deg 30deg);
+  mask: radial-gradient(circle, #000 25%, transparent 68%); -webkit-mask: radial-gradient(circle, #000 25%, transparent 68%);
+  transition: opacity .4s; pointer-events: none;
+}
+.ul-box { font-size: 110px; line-height: 1; height: 170px; display: grid; place-items: center; animation: gift-shake .75s ease-in-out; }
+@keyframes gift-shake {
+  0% { transform: scale(.3); } 25% { transform: scale(1.05) rotate(-10deg); } 40% { transform: rotate(10deg); }
+  55% { transform: rotate(-12deg) scale(1.1); } 70% { transform: rotate(12deg) scale(1.15); } 100% { transform: scale(1.3); }
+}
+.ul-item { position: absolute; z-index: 1; top: 0; height: 170px; width: 150px; display: grid; place-items: center; opacity: 0; transform: scale(.2); }
+.ul-item .pawn-svg { width: 120px; height: 168px; }
+.ul-item.wall { width: 260px; }
+.ul-item .wall-svg { width: 240px; }
+.ul-item .emo { font-size: 110px; }
+.ul-card { position: relative; z-index: 1; opacity: 0; transform: translateY(20px); transition: opacity .3s .15s, transform .4s .15s cubic-bezier(.2, 1.6, .4, 1); text-align: center; }
+.ul-kicker { margin: 0; font-weight: 700; color: #ff3b6b; letter-spacing: .04em; font-size: 14px; }
+.ul-name { margin: 2px 0 4px; font-size: 28px; }
+.ul-count { font-size: 12px; margin: 0 0 8px; }
+.ul-card .row { gap: 8px; }
+.unlock.open .ul-box { animation: gift-pop .25s ease-in forwards; }
+@keyframes gift-pop { to { transform: scale(1.8); opacity: 0; } }
+.unlock.open .ul-item { animation: item-in .6s .1s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+@keyframes item-in { to { opacity: 1; transform: scale(1); } }
+.unlock.open .ul-rays { opacity: 1; animation: spin 9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.unlock.open .ul-card { opacity: 1; transform: none; }
+.cf {
+  position: absolute; top: 80px; left: 50%; width: 10px; height: 14px; border-radius: 3px; pointer-events: none;
+  animation: cf 1.2s cubic-bezier(.15, .7, .4, 1) forwards;
+}
+@keyframes cf {
+  to { transform: translate(var(--dx), calc(var(--dy) + 160px)) rotate(var(--r)); opacity: 0; }
+}
+
+/* Bigger emote tray once emotes are unlocked */
+.emote-tray.more { grid-template-columns: repeat(6, 1fr); max-width: calc(100vw - 24px); }
+.emote-tray.more button { width: 48px; height: 48px; font-size: 24px; }
+@media (max-width: 360px) { .emote-tray.more { grid-template-columns: repeat(5, 1fr); } }
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) { .emote-tray.more { grid-template-columns: repeat(4, 1fr); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .ul-box { display: none; }
+  .unlock.open .ul-rays { animation: none; }
+}

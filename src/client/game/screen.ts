@@ -1,7 +1,11 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
-import { COLOR_NAMES, COLORS, EMOTES, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
+import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
+import { unlockedEmotes } from '../../shared/cosmetics';
+import { awardGame, level } from '../progress';
+import { playXp } from '../wardrobe';
+import { pawnSvg } from './looks';
 import { type Action, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
@@ -101,6 +105,7 @@ export class GameScreen {
     this.off = this.s.on((e) => { this.queue = this.queue.then(() => this.onEvent(e)); });
 
     this.board.setViewSeat(this.s.viewSeat, n);
+    this.board.setLooks(this.looks());
     void this.board.sync(this.s.state).then(() => this.afterChange(true));
     this.renderPlayers();
     this.updateWatchers();
@@ -225,6 +230,7 @@ export class GameScreen {
         if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchActive) this.beginMatch();
         this.closeOverlay();
         this.board.setViewSeat(this.s.viewSeat, this.s.state.n);
+        this.board.setLooks(this.looks());
         await this.board.sync(this.s.state);
         this.afterChange(true);
         break;
@@ -260,6 +266,7 @@ export class GameScreen {
         this.onUndoNo(e.seat, e.by, e.reason);
         break;
       case 'room':
+        this.board.setLooks(this.looks());
         this.renderUndo();
         this.updateWatchers();
         this.renderPlayers();
@@ -377,6 +384,14 @@ export class GameScreen {
     }
   }
 
+  private looks() { return this.s.seats.map((x) => x.cos); }
+
+  private avatar(seat: number, cls = '') {
+    const hat = this.s.seats[seat]?.cos?.hat;
+    if (!hat || hat === 'classic') return `<div class="avatar c${seat} ${cls}"></div>`;
+    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true })}</div>`;
+  }
+
   private nameOf(seat: number) {
     if (seat === this.s.viewSeat) return 'You';
     return this.s.seats[seat]?.name ?? COLOR_NAMES[seat];
@@ -399,7 +414,7 @@ export class GameScreen {
       return `
         <div class="pcard ${st.turn === i && st.winner === null ? 'turn' : ''} ${st.out[i] ? 'out' : ''} ${hot ? 'hot' : ''}"
              data-seat="${i}" style="--c:${COLORS[i]}">
-          <div class="avatar c${i}"></div>
+          ${this.avatar(i)}
           <div class="info">
             <div class="pname">${esc(seat.name)}</div>
             <div class="meta"><span class="pips" title="${st.wallsLeft[i]} walls left">${pips}</span>
@@ -633,11 +648,12 @@ export class GameScreen {
   private toggleTray() {
     if (this.tray) { this.tray.remove(); this.tray = null; return; }
     sfx.click();
-    this.tray = el(`<div class="emote-tray">${EMOTES.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`);
+    const all: Emote[] = [...EMOTES, ...unlockedEmotes(level())];
+    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`);
     this.tray.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-e]');
       if (!b) return;
-      this.s.emote(b.dataset.e as (typeof EMOTES)[number]);
+      this.s.emote(b.dataset.e as Emote);
       this.emotes++;
       this.emotesSent++;
       const me = this.s.viewSeat;
@@ -712,8 +728,31 @@ export class GameScreen {
     }
   };
 
+  /** XP for the game this device just finished, or null when it doesn't count. */
+  private awardXp() {
+    const s = this.s, st = s.state;
+    if (s.watching || this.resigned || st.winner === null) return null;
+    const humansHere = s.seats.filter((x) => x.kind === 'local').length;
+    if (humansHere === 0) return null;
+    const bots = s.seats.filter((x) => x.kind === 'bot');
+    const rank = { easy: 0, medium: 1, hard: 2 } as const;
+    const hardest = bots.map((b) => b.level ?? 'medium').sort((a, b) => rank[b] - rank[a])[0];
+    const me = s.viewSeat;
+    const mode = s.mode === 'online' ? 'online' : me !== null && bots.length ? 'bot' : 'hotseat';
+    const res = awardGame({
+      mode, won: me !== null && st.winner === me, players: st.n, botLevel: hardest, rounds: Math.ceil(st.ply / st.n),
+    });
+    if (res.gained) {
+      track('xp_gained', { ...this.matchProps(), xp: res.gained, level: res.levelAfter, leveled_up: res.levelAfter > res.levelBefore });
+    }
+    for (const u of res.unlocked) track('cosmetic_unlocked', { kind: u.kind, item: u.id, level: u.level });
+    return res;
+  }
+
   private showResults() {
+    const counted = this.matchActive;
     this.endMatch('finished');
+    const xp = counted ? this.awardXp() : null;
     const st = this.s.state;
     const w = st.winner!;
     const me = this.s.viewSeat;
@@ -735,16 +774,22 @@ export class GameScreen {
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
-          <div class="avatar big c${w}"></div>
+          ${this.avatar(w, 'big')}
           <p class="result-title" style="color:${COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
+          <div class="xp-slot"></div>
           <div class="stack">
             ${actions}
           </div>
         </div>
       </div>`);
     this.overlay.style.opacity = '0';
-    window.setTimeout(() => { if (this.overlay) this.overlay.style.opacity = '1'; }, 1500);
+    const overlay = this.overlay;
+    window.setTimeout(() => {
+      if (this.overlay !== overlay) return;
+      overlay.style.opacity = '1';
+      if (xp?.gained) playXp(overlay.querySelector<HTMLElement>('.xp-slot')!, xp);
+    }, 1500);
     this.root.appendChild(this.overlay);
     this.updateResults();
   }
