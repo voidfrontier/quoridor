@@ -1,6 +1,20 @@
 {
-  "latest": "1.4.0",
+  "latest": "1.5.0",
   "releases": [
+    {
+      "version": "1.5.0",
+      "date": "2026-12-05",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Earn XP every game and unlock hats, wall styles and new emotes in the 👕 Wardrobe!"
+        },
+        {
+          "kind": "fix",
+          "text": "Start every turn in Move mode on touch screens"
+        }
+      ]
+    },
     {
       "version": "1.4.0",
       "date": "2026-12-04",

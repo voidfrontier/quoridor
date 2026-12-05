@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.5.0](https://github.com/voidfrontier/quoridor/compare/v1.4.0...v1.5.0) (2026-12-05)
+
+### Features
+
+- unlock hats, wall styles and emotes with XP ([70b22ee](https://github.com/voidfrontier/quoridor/commit/70b22ee10f6d36f2bb90a7197bb49ad3fdb5d1d6))
+
+### Bug Fixes
+
+- **game:** start every turn in Move mode on touch screens ([5cc7f0e](https://github.com/voidfrontier/quoridor/commit/5cc7f0e92cce849fc638dd571ae3296f54760867))
+
 ## [1.4.0](https://github.com/voidfrontier/quoridor/compare/v1.3.0...v1.4.0) (2026-12-04)
 
 ### Features
