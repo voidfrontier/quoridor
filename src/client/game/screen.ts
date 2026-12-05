@@ -282,9 +282,12 @@ export class GameScreen {
     this.checkKnockedOut();
     const canAct = this.s.canAct(st.turn);
     this.board.setActiveSeat(canAct ? st.turn : null);
-    if (st.wallsLeft[st.turn] <= 0 && this.board.wallMode) this.setWallMode(false);
+    // On touch screens every turn starts in Move, so a stray tap can't drop a wall.
+    const newTurn = this.announcedTurn !== st.ply;
+    const resetToMove = newTurn && this.board.wallMode && matchMedia('(pointer: coarse)').matches;
+    if (resetToMove || (st.wallsLeft[st.turn] <= 0 && this.board.wallMode)) this.setWallMode(false);
     this.updateControls();
-    if (this.announcedTurn !== st.ply) {
+    if (newTurn) {
       this.announcedTurn = st.ply;
       if (canAct) {
         sfx.yourTurn();
