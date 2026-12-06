@@ -11,6 +11,9 @@ import {
 } from '../shared/undo';
 import type { RoomConnection } from './net';
 import type { Cosmetics } from '../shared/cosmetics';
+import {
+  type Sticker, TAUNT_EMOTES, TAUNT_MIN_STEPS, biggestDetour, randomTaunt, wallImpact,
+} from '../shared/taunt';
 
 export interface SeatInfo {
   name: string;
@@ -29,6 +32,8 @@ export type SessionEvent =
   | { k: 'played'; seat: number; a: Action; auto: boolean; before: GameState }
   /** seat -1: a watcher sent it, name says who. */
   | { k: 'emote'; seat: number; e: Emote; name?: string }
+  /** seat threw a sticker at `to` (seat -1: a watcher, name says who). */
+  | { k: 'throw'; seat: number; s: Sticker; to: number; name?: string }
   | { k: 'error'; code: string; message: string }
   | { k: 'room' }
   /** Someone asked to take back their last move; see session.undo. */
@@ -70,7 +75,12 @@ export interface Session {
   /** Seats whose answer this device gives for the pending request. */
   undoVotersHere(): number[];
   replyUndo(yes: boolean): void;
-  emote(e: Emote): void;
+  /** Send an emote. `as` picks the sender on a shared device (pass & play). */
+  emote(e: Emote, as?: number): void;
+  /** Throw a sticker at seat `to`. `as` picks the thrower on a shared device. */
+  throwAt(s: Sticker, to: number, as?: number): void;
+  /** Who sends emotes and throws from this device right now (-1: a watcher). */
+  sender(): number;
   rematch(): void;
   rematchVotes(): number[];
   /** Give up but stay to watch (online only). */
@@ -103,6 +113,7 @@ export class LocalSession extends Base implements Session {
   private history: Array<UndoEntry & { before: GameState }> = [];
   private undosUsed: number[];
   private undoAsked: number[];
+  private lastBotTalk = 0;
 
   constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[]) {
     super();
@@ -189,6 +200,12 @@ export class LocalSession extends Base implements Session {
     applyAction(this.state, seat, a);
     if (this.state.winner !== null) this.ended = true;
     this.emit({ k: 'played', seat, a, auto: false, before });
+    // Bots gloat sometimes after a really nasty wall (the same odds as online).
+    if (a.type === 'wall' && this.seats[seat].kind === 'bot' && this.state.winner === null
+        && biggestDetour(wallImpact(before, this.state, seat)) >= TAUNT_MIN_STEPS && Math.random() < 0.5) {
+      this.lastBotTalk = Date.now();
+      this.emit({ k: 'emote', seat, e: randomTaunt() });
+    }
     this.pump();
   }
 
@@ -206,9 +223,35 @@ export class LocalSession extends Base implements Session {
     }, 650 + Math.random() * 500);
   }
 
-  emote(e: Emote) {
-    const seat = this.viewSeat ?? this.state.turn;
+  sender() { return this.viewSeat ?? this.state.turn; }
+
+  emote(e: Emote, as?: number) {
+    const seat = as ?? this.sender();
     this.emit({ k: 'emote', seat, e });
+    this.botAnswer(seat, 'emote');
+  }
+
+  throwAt(s: Sticker, to: number, as?: number) {
+    const seat = as ?? this.sender();
+    if (to === seat || !this.seats[to]) return;
+    this.emit({ k: 'throw', seat, s, to });
+    if (this.seats[to].kind === 'bot') this.botAnswer(seat, 'throw', to);
+  }
+
+  /** Bots talk back now and then: an emote for an emote, a sticker for a sticker. */
+  private botAnswer(from: number, what: 'emote' | 'throw', hit?: number) {
+    const now = Date.now();
+    if (now - this.lastBotTalk < 4000) return;
+    const bots = this.seats.map((x, i) => (x.kind === 'bot' && !this.state.out[i] ? i : -1)).filter((i) => i >= 0);
+    const bot = hit ?? bots[Math.floor(Math.random() * bots.length)];
+    if (bot === undefined || this.seats[bot]?.kind !== 'bot') return;
+    if (Math.random() > (what === 'throw' ? 0.5 : 0.3)) return;
+    this.lastBotTalk = now;
+    window.setTimeout(() => {
+      if (!this.alive) return;
+      if (what === 'throw') this.emit({ k: 'throw', seat: bot, s: Math.random() < 0.5 ? '🍅' : '💩', to: from });
+      else this.emit({ k: 'emote', seat: bot, e: TAUNT_EMOTES[Math.floor(Math.random() * TAUNT_EMOTES.length)] });
+    }, 900 + Math.random() * 700);
   }
 
   rematch() {
@@ -327,6 +370,7 @@ export class OnlineSession extends Base implements Session {
         this.emit({ k: 'room' });
         break;
       case 'emote': this.emit({ k: 'emote', seat: m.seat, e: m.e, name: m.name }); break;
+      case 'throw': this.emit({ k: 'throw', seat: m.seat, s: m.s, to: m.to, name: m.name }); break;
       case 'error': this.emit({ k: 'error', code: m.code, message: m.message }); break;
     }
   }
@@ -359,7 +403,11 @@ export class OnlineSession extends Base implements Session {
 
   replyUndo(yes: boolean) { if (this.undo) this.conn.send({ t: 'undoReply', yes }); }
 
+  sender() { return this.viewSeat ?? -1; }
   emote(e: Emote) { this.conn.send({ t: 'emote', e }); }
+  throwAt(s: Sticker, to: number) {
+    if (to !== this.viewSeat && this.room.seats[to] && !this.room.seats[to].empty) this.conn.send({ t: 'throw', s, to });
+  }
   rematch() { this.conn.send({ t: 'rematch' }); }
   rematchVotes() { return this.room.rematch; }
   resign() { this.conn.send({ t: 'resign' }); }

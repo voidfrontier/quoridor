@@ -3,6 +3,9 @@
 import type { Action, GameState, PlayerCount } from './rules';
 import type { BotLevel } from './bot';
 import type { Cosmetics } from './cosmetics';
+import { STICKERS, TAUNTS, TAUNT_EMOTES, type Sticker } from './taunt';
+
+export { STICKERS, type Sticker };
 
 export const TURN_MS = 30_000;
 export const RECONNECT_MS = 30_000;
@@ -19,11 +22,12 @@ export const SPECTATOR_EMOTE_MS = 3_000;
 /** All watchers together may send one emote this often, so a crowd can't flood the board. */
 export const SPECTATOR_EMOTE_ROOM_MS = 800;
 
-/** Emotes everyone has. */
-export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG'] as const;
+/** Emotes everyone has: the friendly ones, then the cheeky ones. */
+export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG', ...TAUNT_EMOTES] as const;
 /** Emotes unlocked with XP (levels in cosmetics.ts). */
 export const UNLOCK_EMOTES = ['🥳', '😎', '🤔', '😭', '💀', '🙏', '👀', '🎉', '💯', '🐢'] as const;
-export const ALL_EMOTES = [...EMOTES, ...UNLOCK_EMOTES] as const;
+/** Everything that may travel as an emote: tray emotes plus the preset taunts. */
+export const ALL_EMOTES = [...EMOTES, ...UNLOCK_EMOTES, ...TAUNTS] as const;
 export type Emote = (typeof ALL_EMOTES)[number];
 
 export const COLORS = ['#ff5a5f', '#3ec1ff', '#59d86b', '#ffc93c'] as const;
@@ -88,6 +92,8 @@ export interface RoomView {
 export type ClientMsg =
   | { t: 'action'; a: Action; ply: number }
   | { t: 'emote'; e: Emote }
+  /** Throw a sticker at another player's card. */
+  | { t: 'throw'; s: Sticker; to: number }
   | { t: 'addBot'; seat: number; level: BotLevel }
   | { t: 'kick'; seat: number }
   | { t: 'start' }
@@ -110,6 +116,8 @@ export type ServerMsg =
   | { t: 'played'; seat: number; a: Action; auto: boolean; room: RoomView }
   /** seat is -1 when a spectator sent it; name is then the watcher's nickname. */
   | { t: 'emote'; seat: number; e: Emote; name?: string }
+  /** seat threw sticker s at seat `to`. seat is -1 for a spectator, with their nickname. */
+  | { t: 'throw'; seat: number; s: Sticker; to: number; name?: string }
   | { t: 'error'; code: string; message: string }
   /** An undo went through: room.game is the board before `seat`'s move. */
   | { t: 'undone'; seat: number; room: RoomView }

@@ -2,7 +2,7 @@
 // Guests have no account, so progress lives where their guest id lives.
 
 import {
-  type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DEFAULT_COSMETICS, HATS, WALLS,
+  type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
   cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
 
@@ -12,6 +12,7 @@ interface Stored {
   xp: number;
   hat: string;
   wall: string;
+  dance: string;
   /** Local date (YYYY-MM-DD) of the last win that got the first-win bonus. */
   winDay: string;
   /** Unlocked items not yet looked at in the wardrobe ("kind:id"). */
@@ -52,16 +53,20 @@ export function equipped(): Cosmetics {
   const lv = levelFor(s.xp);
   const hat = HATS.find((h) => h.id === s.hat);
   const wall = WALLS.find((w) => w.id === s.wall);
+  const dance = DANCES.find((d) => d.id === s.dance);
   return {
     hat: hat && isUnlocked(hat, lv) ? hat.id : DEFAULT_COSMETICS.hat,
     wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
+    dance: dance && isUnlocked(dance, lv) ? dance.id : DEFAULT_COSMETICS.dance,
   };
 }
 
 export function equip(item: CosmeticItem): boolean {
   if (item.kind === 'emote' || !isUnlocked(item, level())) return false;
   const s = load();
-  if (item.kind === 'hat') s.hat = item.id; else s.wall = item.id;
+  if (item.kind === 'hat') s.hat = item.id;
+  else if (item.kind === 'dance') s.dance = item.id;
+  else s.wall = item.id;
   save();
   return true;
 }

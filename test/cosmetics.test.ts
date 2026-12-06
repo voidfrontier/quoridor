@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALL_ITEMS, EMOTE_ITEMS, HATS, MAX_UNLOCK_LEVEL, WALLS, cleanCosmetics, decodeCosmetics, encodeCosmetics,
+  ALL_ITEMS, DANCES, EMOTE_ITEMS, HATS, MAX_UNLOCK_LEVEL, WALLS, cleanCosmetics, decodeCosmetics, encodeCosmetics,
   hatArt, levelFor, levelProgress, nextUnlock, unlockedEmotes, unlocksBetween, wallArt, xpForGame, xpForLevel,
   xpToNext,
 } from '../src/shared/cosmetics';
 import { ALL_EMOTES, EMOTES, UNLOCK_EMOTES } from '../src/shared/protocol';
+import { TAUNTS } from '../src/shared/taunt';
 
 describe('levels', () => {
   it('starts at level 1 and follows the curve', () => {
@@ -21,9 +22,16 @@ describe('levels', () => {
 });
 
 describe('unlock ladder', () => {
-  it('unlocks exactly one item per level from 2 to the top', () => {
-    const levels = ALL_ITEMS.filter((i) => i.level > 1).map((i) => i.level).sort((a, b) => a - b);
-    expect(levels).toEqual(Array.from({ length: MAX_UNLOCK_LEVEL - 1 }, (_, i) => i + 2));
+  it('unlocks something at every level from 2 to the top, never more than two things', () => {
+    for (let lv = 2; lv <= MAX_UNLOCK_LEVEL; lv++) {
+      const n = ALL_ITEMS.filter((i) => i.level === lv).length;
+      expect(n, `level ${lv}`).toBeGreaterThanOrEqual(1);
+      expect(n, `level ${lv}`).toBeLessThanOrEqual(2);
+    }
+  });
+  it('gives everyone a choice of victory dance from the start', () => {
+    expect(DANCES.filter((d) => d.level === 1).length).toBeGreaterThanOrEqual(2);
+    expect(new Set(DANCES.map((d) => d.id)).size).toBe(DANCES.length);
   });
   it('starts everyone with classic looks and the base emotes', () => {
     expect(HATS[0]).toMatchObject({ id: 'classic', level: 1 });
@@ -33,7 +41,7 @@ describe('unlock ladder', () => {
   });
   it('lists what a level up brings', () => {
     expect(unlocksBetween(1, 2).map((i) => i.id)).toEqual(['party']);
-    expect(unlocksBetween(3, 5).map((i) => i.id).sort()).toEqual(['candy', 'shades']);
+    expect(unlocksBetween(3, 5).map((i) => i.id).sort()).toEqual(['candy', 'jelly', 'shades']);
     expect(unlocksBetween(4, 4)).toEqual([]);
     expect(nextUnlock(1)?.id).toBe('party');
     expect(nextUnlock(MAX_UNLOCK_LEVEL)).toBeNull();
@@ -41,7 +49,7 @@ describe('unlock ladder', () => {
   it('has art for every hat and wall, and unique emotes', () => {
     for (const h of HATS.slice(1)) expect(hatArt(h.id).length).toBeGreaterThan(0);
     for (const w of WALLS) expect(wallArt(w.id).length).toBeGreaterThan(0);
-    expect(new Set(ALL_EMOTES).size).toBe(EMOTES.length + UNLOCK_EMOTES.length);
+    expect(new Set(ALL_EMOTES).size).toBe(EMOTES.length + UNLOCK_EMOTES.length + TAUNTS.length);
     expect(EMOTE_ITEMS.every((e) => e.level < 99)).toBe(true);
   });
   it('mirrors paths for symmetric hats', () => {
@@ -52,10 +60,14 @@ describe('unlock ladder', () => {
 
 describe('cosmetics on the wire', () => {
   it('round-trips and rejects unknown ids', () => {
-    expect(decodeCosmetics(encodeCosmetics({ hat: 'crown', wall: 'neon' }))).toEqual({ hat: 'crown', wall: 'neon' });
-    expect(decodeCosmetics('hacker.<script>')).toEqual({ hat: 'classic', wall: 'classic' });
-    expect(decodeCosmetics(null)).toEqual({ hat: 'classic', wall: 'classic' });
-    expect(cleanCosmetics({ hat: 'party', wall: 42 })).toEqual({ hat: 'party', wall: 'classic' });
+    const c = { hat: 'crown', wall: 'neon', dance: 'rocket' };
+    expect(decodeCosmetics(encodeCosmetics(c))).toEqual(c);
+    expect(decodeCosmetics('hacker.<script>.moonwalk')).toEqual({ hat: 'classic', wall: 'classic', dance: 'classic' });
+    expect(decodeCosmetics(null)).toEqual({ hat: 'classic', wall: 'classic', dance: 'classic' });
+    expect(cleanCosmetics({ hat: 'party', wall: 42 })).toEqual({ hat: 'party', wall: 'classic', dance: 'classic' });
+  });
+  it('reads what older clients send (no dance)', () => {
+    expect(decodeCosmetics('party.candy')).toEqual({ hat: 'party', wall: 'candy', dance: 'classic' });
   });
 });
 

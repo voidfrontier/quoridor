@@ -1,9 +1,10 @@
-// Wardrobe (pick hats, wall styles, see emotes), the XP bar on the results card and
+// Wardrobe (pick hats, wall styles, victory dances, see emotes), the XP bar on the results card and
 // the gift-box celebration when something unlocks.
 
 import './wardrobe.css';
+import './taunt.css';
 import {
-  type CosmeticItem, type CosmeticKind, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
+  type CosmeticItem, type CosmeticKind, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
   isUnlocked, levelProgress, nextUnlock,
 } from '../shared/cosmetics';
 import { COLORS, COLOR_NAMES } from '../shared/protocol';
@@ -15,12 +16,14 @@ import {
 } from './progress';
 import { el, esc, toast } from './ui';
 
-const KIND_LABEL: Record<CosmeticKind, string> = { hat: 'Hat', wall: 'Wall', emote: 'Emote' };
+const KIND_LABEL: Record<CosmeticKind, string> = { hat: 'Hat', wall: 'Wall', dance: 'Victory dance', emote: 'Emote' };
+const listFor = (k: CosmeticKind) => (k === 'hat' ? HATS : k === 'wall' ? WALLS : k === 'dance' ? DANCES : EMOTE_ITEMS);
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function itemArt(i: CosmeticItem, color: string, big = false): string {
   if (i.kind === 'hat') return pawnSvg(color, i.id, { tight: !big });
   if (i.kind === 'wall') return wallSvg(color, i.id);
+  if (i.kind === 'dance') return `<span class="dance-wrap dance-${esc(i.id)}">${pawnSvg(color, equipped().hat, { tight: !big })}</span>`;
   return `<span class="emo">${esc(i.id)}</span>`;
 }
 
@@ -72,10 +75,11 @@ export function openWardrobe(onClose?: () => void) {
             ${COLORS.map((c, i) => `<button data-color="${i}" style="--c:${c}" aria-label="${COLOR_NAMES[i]}"></button>`).join('')}
           </div>
         </div>
-        <p class="muted center wd-note">Everyone in your online games and their watchers sees your hat and walls, in your seat's colour.</p>
+        <p class="muted center wd-note">Everyone in your online games and their watchers sees your hat, walls and victory dance, in your seat's colour.</p>
         <div class="seg wd-tabs" role="tablist">
           <button data-tab="hat" class="on">🎩 Hats<i hidden></i></button>
           <button data-tab="wall">🧱 Walls<i hidden></i></button>
+          <button data-tab="dance">💃 Dances<i hidden></i></button>
           <button data-tab="emote">😀 Emotes<i hidden></i></button>
         </div>
         <div class="wd-grid"></div>
@@ -105,14 +109,17 @@ export function openWardrobe(onClose?: () => void) {
         : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
   };
 
-  const renderStage = (bounce = false) => {
+  const renderStage = (bounce = false, dance = false) => {
     const c = COLORS[color];
     const cos = equipped();
     const pawn = node.querySelector<HTMLElement>('.wd-pawn')!;
-    pawn.innerHTML = pawnSvg(c, cos.hat);
+    // Picking a dance plays it on the big pawn.
+    pawn.innerHTML = dance && !reduced()
+      ? `<span class="dance-wrap play dance-${esc(cos.dance)}">${pawnSvg(c, cos.hat)}</span>`
+      : pawnSvg(c, cos.hat);
     node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, cos.wall);
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
-    if (bounce && !reduced()) {
+    if (bounce && !dance && !reduced()) {
       pawn.classList.remove('boing');
       void pawn.offsetWidth;
       pawn.classList.add('boing');
@@ -124,7 +131,7 @@ export function openWardrobe(onClose?: () => void) {
       const k = b.dataset.tab as CosmeticKind;
       b.classList.toggle('on', k === tab);
       b.setAttribute('aria-selected', String(k === tab));
-      const list = k === 'hat' ? HATS : k === 'wall' ? WALLS : EMOTE_ITEMS;
+      const list = listFor(k);
       b.querySelector('i')!.hidden = k === tab || !list.some(isFresh);
     });
   };
@@ -132,12 +139,13 @@ export function openWardrobe(onClose?: () => void) {
   const renderGrid = () => {
     const lv = level();
     const cos = equipped();
-    const list = tab === 'hat' ? HATS : tab === 'wall' ? WALLS : EMOTE_ITEMS;
+    const list = listFor(tab);
     const c = COLORS[color];
     node.querySelector('.wd-grid')!.className = `wd-grid ${tab}`;
     node.querySelector('.wd-grid')!.innerHTML = list.map((i) => {
       const open = isUnlocked(i, lv);
-      const on = (i.kind === 'hat' && cos.hat === i.id) || (i.kind === 'wall' && cos.wall === i.id);
+      const on = (i.kind === 'hat' && cos.hat === i.id) || (i.kind === 'wall' && cos.wall === i.id)
+        || (i.kind === 'dance' && cos.dance === i.id);
       const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
       return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
           data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
@@ -182,7 +190,7 @@ export function openWardrobe(onClose?: () => void) {
     }
     const tile = t.closest<HTMLElement>('.wd-tile');
     if (!tile) return;
-    const list = tab === 'hat' ? HATS : tab === 'wall' ? WALLS : EMOTE_ITEMS;
+    const list = listFor(tab);
     const item = list.find((i) => i.id === tile.dataset.id)!;
     if (!isUnlocked(item, level())) {
       sfx.invalid();
@@ -201,12 +209,17 @@ export function openWardrobe(onClose?: () => void) {
       return;
     }
     const was = equipped();
-    if ((item.kind === 'hat' ? was.hat : was.wall) === item.id) return;
+    const cur = item.kind === 'hat' ? was.hat : item.kind === 'dance' ? was.dance : was.wall;
+    if (cur === item.id) {
+      // Tap the dance you already have to see it again.
+      if (item.kind === 'dance') renderStage(true, true);
+      return;
+    }
     equip(item);
     sfx.select();
     buzz(15);
     track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
-    renderStage(true);
+    renderStage(true, item.kind === 'dance');
     renderGrid();
   });
   document.addEventListener('keydown', onKey);
@@ -306,8 +319,9 @@ export function showUnlocks(items: CosmeticItem[], onDone?: () => void) {
         <div class="card ul-card">
           <p class="ul-kicker">NEW ${KIND_LABEL[item.kind].toUpperCase()} UNLOCKED!</p>
           <h2 class="ul-name">${item.kind === 'emote' ? `${esc(item.id)} emote` : esc(item.name)}</h2>
-          <p class="muted">${item.kind === 'emote' ? 'It is in your emote tray in online games now.'
+          <p class="muted">${item.kind === 'emote' ? 'It is in your emote tray now.'
             : item.kind === 'hat' ? 'Your pawn wears it on the board, online for everyone to see.'
+            : item.kind === 'dance' ? 'Your pawn busts this move when you win, for everyone to see.'
             : 'Every wall you place gets this style, in your colour.'}</p>
           ${items.length > 1 ? `<p class="muted ul-count">${idx + 1} of ${items.length}</p>` : ''}
           <div class="row">

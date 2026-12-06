@@ -1,0 +1,208 @@
+/* Taunting: bouncy emote bubbles, combos, stickers, the quick-taunt chip and victory
+   dance previews (the in-game dances themselves are PixiJS, in board.ts). */
+
+/* ------------------------------------------------------------ emote bubbles */
+
+.bubble {
+  --bc: #fff;
+  display: flex; flex-direction: column; align-items: center; line-height: 1;
+  border: 3px solid var(--bc); padding: 6px 12px;
+  animation: bubble-bounce 2.2s cubic-bezier(.2, 1.6, .4, 1) forwards;
+}
+.bubble::after { border-top-color: var(--bc); bottom: -12px; }
+.bubble .be { display: block; }
+.bubble.txt { font-size: 19px; white-space: nowrap; padding: 8px 14px; color: var(--ink); }
+@keyframes bubble-bounce {
+  0% { transform: translate(-50%, -60%) scale(.2); opacity: 0; }
+  10% { transform: translate(-50%, -135%) scale(1.15); opacity: 1; }
+  18% { transform: translate(-50%, -100%) scale(1.05, .92); }
+  27% { transform: translate(-50%, -125%) scale(1); }
+  36% { transform: translate(-50%, -104%) scale(1.03, .96); }
+  45% { transform: translate(-50%, -114%) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, -118%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -150%) scale(.8); }
+}
+
+.bubble.combo {
+  font-size: 58px; padding: 8px 16px 6px; z-index: 31;
+  background: linear-gradient(180deg, #fff, #fff6c9);
+  box-shadow: 0 0 0 4px #ffcf2e, 0 8px 0 rgba(36, 20, 82, .3);
+  animation: bubble-combo 2.7s cubic-bezier(.2, 1.6, .4, 1) forwards;
+}
+.bubble.combo.txt { font-size: 24px; }
+.bubble .bx {
+  display: block; margin-top: 4px; font-size: 13px; letter-spacing: 1px; color: #fff; white-space: nowrap;
+  background: #ff3b6b; border-radius: 99px; padding: 3px 8px; animation: combo-x .5s .1s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes bubble-combo {
+  0% { transform: translate(-50%, -60%) scale(.2) rotate(-20deg); opacity: 0; }
+  12% { transform: translate(-50%, -125%) scale(1.35) rotate(6deg); opacity: 1; }
+  22% { transform: translate(-50%, -112%) scale(1) rotate(-3deg); }
+  32% { transform: translate(-50%, -120%) scale(1.08) rotate(2deg); }
+  42% { transform: translate(-50%, -114%) scale(1) rotate(0); }
+  88% { opacity: 1; transform: translate(-50%, -118%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -150%) scale(.85); }
+}
+/* Pawns on the top row: the bubble hangs below them instead of off the board. */
+.bubble.below { animation-name: bubble-below; }
+.bubble.below::after { bottom: auto; top: -12px; border-top-color: transparent; border-bottom: 10px solid var(--bc); border-top: 0; }
+@keyframes bubble-below {
+  0% { transform: translate(-50%, -40%) scale(.2); opacity: 0; }
+  12% { transform: translate(-50%, 8%) scale(1.15); opacity: 1; }
+  22% { transform: translate(-50%, 0) scale(1); }
+  32% { transform: translate(-50%, 6%) scale(1.03); }
+  42% { transform: translate(-50%, 2%) scale(1); }
+  85% { opacity: 1; transform: translate(-50%, 4%) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, 20%) scale(.8); }
+}
+@keyframes combo-x { from { transform: scale(0) rotate(-12deg); } }
+.combo-bit { position: absolute; z-index: 30; font-size: 26px; pointer-events: none; line-height: 1; }
+
+/* ---------------------------------------------------------------- the tray */
+
+.emote-tray .tray-throw {
+  grid-column: 1 / -1; display: flex; align-items: center; gap: 6px;
+  padding-bottom: 6px; border-bottom: 2px dashed #ece6ff; margin-bottom: 2px;
+}
+.emote-tray .tt-lbl { font-weight: 700; font-size: 13px; color: var(--ink-soft); margin-right: auto; letter-spacing: .5px; text-transform: uppercase; }
+.emote-tray .tray-throw button { background: #ffe9e6; }
+.emote-tray .tray-throw button + button { background: #f3e7da; }
+.emote-tray button.cheeky { background: #fff1d6; }
+
+/* ------------------------------------------------------- aiming a sticker */
+
+.players.aiming .pcard:not(.target) { opacity: .5; }
+.pcard.target {
+  cursor: crosshair; border-color: var(--c);
+  animation: target-pulse .7s ease-in-out infinite;
+}
+.pcard.target::before {
+  content: '🎯'; position: absolute; right: -6px; top: -10px; font-size: 18px;
+}
+@keyframes target-pulse { 50% { transform: scale(1.05); box-shadow: 0 0 0 4px var(--c), 0 4px 0 rgba(36, 20, 82, .2); } }
+.aim-pill {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 26;
+  font-family: var(--font); font-weight: 700; font-size: 15px; color: var(--ink);
+  background: #fff; border: 0; border-radius: 99px; padding: 8px 14px; white-space: nowrap;
+  box-shadow: 0 4px 0 rgba(36, 20, 82, .25); cursor: pointer; animation: pop .25s cubic-bezier(.2, 1.6, .4, 1);
+}
+.aim-pill span { opacity: .5; margin-left: 6px; }
+
+/* ------------------------------------------------------------- stickers */
+
+.sticker-fly {
+  position: absolute; left: 0; top: 0; z-index: 40; font-size: 42px; line-height: 1; pointer-events: none;
+  filter: drop-shadow(0 6px 0 rgba(36, 20, 82, .25));
+}
+.splat { position: absolute; z-index: 35; pointer-events: none; animation: splat-out 2.7s forwards; }
+.splat svg { position: absolute; inset: -12% -6%; width: 112%; height: 124%; overflow: visible; animation: splat-in .35s cubic-bezier(.2, 1.6, .4, 1); }
+.splat .drip { transform-box: fill-box; transform-origin: top; animation: drip 1.6s ease-in both; }
+.splat .se {
+  position: absolute; left: 50%; top: 50%; font-size: 34px; line-height: 1;
+  transform: translate(-50%, -50%) scale(1.3, .7); animation: splat-emoji .4s cubic-bezier(.2, 1.6, .4, 1);
+}
+.splat.tomato svg { opacity: .88; }
+.splat.poop svg { opacity: .92; }
+@keyframes splat-in { from { transform: scale(.2); } 60% { transform: scale(1.12, .9); } }
+@keyframes splat-emoji { from { transform: translate(-50%, -50%) scale(1.8); } }
+@keyframes drip { from { transform: scaleY(0); } }
+@keyframes splat-out { 0%, 75% { opacity: 1; } 100% { opacity: 0; transform: translateY(10px); } }
+
+/* ---------------------------------------------------------- quick taunt */
+
+.taunt-chip {
+  --tc: var(--red);
+  position: absolute; left: 50%; bottom: 10px; z-index: 26; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; overflow: hidden;
+  background: #fff; border: 3px solid var(--tc); border-radius: 18px; padding: 6px 10px 10px;
+  box-shadow: 0 6px 0 rgba(36, 20, 82, .25); animation: chip-in .4s cubic-bezier(.2, 1.6, .4, 1);
+}
+.taunt-chip small { font-size: 12px; font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.taunt-chip .btn { background: var(--tc); color: #fff; white-space: nowrap; animation: chip-wiggle 1.2s .5s ease-in-out infinite; }
+.taunt-chip .tc-bar {
+  position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: var(--tc);
+  transform-origin: left; animation: chip-bar 5s linear forwards;
+}
+.taunt-chip.bye { animation: chip-out .2s ease-in forwards; }
+@keyframes chip-in { from { transform: translateX(-50%) translateY(30px) scale(.4); opacity: 0; } }
+@keyframes chip-out { to { transform: translateX(-50%) translateY(20px) scale(.6); opacity: 0; } }
+@keyframes chip-wiggle { 0%, 70%, 100% { transform: rotate(0); } 80% { transform: rotate(-4deg) scale(1.05); } 90% { transform: rotate(4deg) scale(1.05); } }
+@keyframes chip-bar { to { transform: scaleX(0); } }
+
+/* -------------------------------------------- victory dance previews (CSS) */
+
+.dance-wrap { display: inline-grid; place-items: center; transform-origin: 50% 90%; }
+.dance-classic { --dn: d-classic; }
+.dance-wiggle { --dn: d-wiggle; }
+.dance-jelly { --dn: d-jelly; }
+.dance-flip { --dn: d-flip; }
+.dance-disco { --dn: d-disco; }
+.dance-tornado { --dn: d-tornado; }
+.dance-rocket { --dn: d-rocket; }
+/* The worn tile, a hovered tile and the unlock reveal loop the dance. */
+.wd-tile.on .dance-wrap, .wd-tile:hover .dance-wrap, .ul-item .dance-wrap {
+  animation: var(--dn) 1.4s ease-in-out infinite;
+}
+/* Picking a dance in the wardrobe plays it twice on the big pawn. */
+.dance-wrap.play { animation: var(--dn) 1.4s ease-in-out 2; }
+/* Results card: the winner dances a few times. */
+.overlay .card > .dance-wrap { display: grid; margin: 0 auto; width: max-content; animation: var(--dn) 1.4s .4s ease-in-out 3; }
+.overlay .dance-wrap .avatar.big, .overlay .dance-wrap .avatar-hat.big { animation: none; }
+
+@keyframes d-classic {
+  0%, 100% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(0) scale(1.15, .85); }
+  45% { transform: translateY(-22%) scale(.9, 1.1) rotate(180deg); }
+  70% { transform: translateY(0) scale(1.15, .85) rotate(360deg); }
+}
+@keyframes d-wiggle {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  20% { transform: translateX(-12%) translateY(-6%) rotate(-14deg); }
+  40% { transform: translateX(12%) rotate(14deg); }
+  60% { transform: translateX(-12%) translateY(-6%) rotate(-14deg); }
+  80% { transform: translateX(12%) rotate(14deg); }
+}
+@keyframes d-jelly {
+  0%, 100% { transform: scale(1); }
+  15% { transform: scale(1.4, .62); }
+  35% { transform: translateY(-14%) scale(.72, 1.35); }
+  55% { transform: scale(1.25, .8); }
+  75% { transform: scale(.9, 1.12); }
+}
+@keyframes d-flip {
+  0%, 100% { transform: translateY(0) rotate(0); }
+  15% { transform: translateY(0) scale(1.2, .8); }
+  55% { transform: translateY(-28%) rotate(-360deg); }
+  80% { transform: translateY(0) rotate(-360deg) scale(1.15, .85); }
+}
+@keyframes d-disco {
+  0%, 100% { transform: translateX(0) rotate(0); filter: hue-rotate(0deg) drop-shadow(0 0 0 #ff6fcf); }
+  25% { transform: translateX(-10%) translateY(-8%) rotate(-10deg); filter: hue-rotate(90deg) drop-shadow(0 0 8px #ffe14d); }
+  50% { transform: translateX(10%) rotate(10deg); filter: hue-rotate(180deg) drop-shadow(0 0 8px #3ec1ff); }
+  75% { transform: translateX(-10%) translateY(-8%) rotate(-10deg); filter: hue-rotate(270deg) drop-shadow(0 0 8px #59d86b); }
+}
+@keyframes d-tornado {
+  0%, 100% { transform: translateY(0) rotateY(0) scale(1); }
+  50% { transform: translateY(-25%) rotateY(1080deg) scale(.8, 1.2); }
+}
+@keyframes d-rocket {
+  0%, 100% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(0) scale(1.25, .7); }
+  50% { transform: translateY(-36%) scale(.85, 1.2); }
+  65% { transform: translateY(-40%) scale(1); }
+  85% { transform: translateY(0) scale(1.2, .8); }
+}
+
+@media (max-width: 360px) {
+  .wd-tabs button { font-size: 13px; padding-left: 4px; padding-right: 4px; }
+}
+
+/* Desktop: with taunts the tray is taller, so it drops from the 😀 button like on phones. */
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .emote-tray { top: var(--tray-top, 64px); transform-origin: top right; }
+  .emote-tray.more { grid-template-columns: repeat(6, 1fr); }
+}
+.taunt-chip.side { position: relative; left: auto; bottom: auto; transform: none; margin-top: 8px; animation-name: chip-in-side; }
+.taunt-chip.side.bye { animation-name: chip-out-side; }
+@keyframes chip-in-side { from { transform: translateY(20px) scale(.4); opacity: 0; } }
+@keyframes chip-out-side { to { transform: scale(.6); opacity: 0; } }

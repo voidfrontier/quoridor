@@ -6,12 +6,13 @@ import { DurableObject } from 'cloudflare:workers';
 import { type BotLevel, bestPawnMove, chooseAction } from '../shared/bot';
 import {
   BOT_NAMES, BOT_THINK_MS, type ClientMsg, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
-  RECONNECT_MS, type RoomPhase, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
+  RECONNECT_MS, type RoomPhase, type Sticker, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
   SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
 import { EmoteGate, admit } from '../shared/spectate';
+import { TAUNT_MIN_STEPS, biggestDetour, isSticker, randomTaunt, wallImpact } from '../shared/taunt';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
 } from '../shared/rules';
@@ -257,6 +258,7 @@ export class Room extends DurableObject<Env> {
     if (att.spectator) {
       // Watchers can only cheer.
       if (msg.t === 'emote') this.onSpectatorEmote(att, msg.e);
+      if (msg.t === 'throw') this.onSpectatorThrow(att, msg.s, msg.to);
       if (msg.t === 'leave') { try { ws.close(1000, 'left'); } catch { /* ignore */ } }
       return;
     }
@@ -267,6 +269,7 @@ export class Room extends DurableObject<Env> {
     switch (msg.t) {
       case 'action': return this.onAction(ws, seat, msg.a, msg.ply);
       case 'emote': return this.onEmote(att.pid, seat, msg.e);
+      case 'throw': return this.onThrow(att.pid, seat, msg.s, msg.to);
       case 'addBot': return this.onAddBot(ws, seat, msg.seat, msg.level);
       case 'kick': return this.onKick(ws, seat, msg.seat);
       case 'start': return this.onStart(ws, seat);
@@ -333,6 +336,28 @@ export class Room extends DurableObject<Env> {
     if (now - (this.lastEmote.get(pid) ?? 0) < 1200) return;
     this.lastEmote.set(pid, now);
     this.broadcast({ t: 'emote', seat, e: e as Emote });
+  }
+
+  /** A thrown sticker must hit a real seat that isn't the thrower's, while a game is on. */
+  private throwTarget(from: number, s: unknown, to: unknown): to is number {
+    const d = this.data!;
+    return isSticker(s) && !!d.game && Number.isInteger(to) && (to as number) >= 0
+      && (to as number) < d.size && to !== from && !!d.seats[to as number];
+  }
+
+  private onThrow(pid: string, seat: number, s: unknown, to: unknown) {
+    if (!this.throwTarget(seat, s, to)) return;
+    // Shares the emote rate limit: a throw is just a messier emote.
+    const now = Date.now();
+    if (now - (this.lastEmote.get(pid) ?? 0) < 1200) return;
+    this.lastEmote.set(pid, now);
+    this.broadcast({ t: 'throw', seat, s: s as Sticker, to });
+  }
+
+  private onSpectatorThrow(att: Attachment, s: unknown, to: unknown) {
+    if (!this.throwTarget(-1, s, to)) return;
+    if (!this.spectatorEmotes.allow(att.pid, Date.now())) return;
+    this.broadcast({ t: 'throw', seat: -1, s: s as Sticker, to, name: att.name });
   }
 
   private onSpectatorEmote(att: Attachment, e: string) {
@@ -567,7 +592,13 @@ export class Room extends DurableObject<Env> {
       const s = d.seats[seat]!;
       if (s.bot && (d.botAt === null || now >= d.botAt)) {
         const a = chooseAction(d.game, s.level);
+        const before = a.type === 'wall' ? cloneState(d.game) : null;
         this.applyAndBroadcast(seat, a, false);
+        // Bots gloat sometimes after a really nasty wall.
+        if (before && d.game && biggestDetour(wallImpact(before, d.game, seat)) >= TAUNT_MIN_STEPS
+            && Math.random() < 0.5) {
+          this.broadcast({ t: 'emote', seat, e: randomTaunt() });
+        }
       } else if (!s.bot && d.turnDeadline && now >= d.turnDeadline) {
         s.timeouts++;
         if (s.timeouts >= MAX_TIMEOUTS) {
