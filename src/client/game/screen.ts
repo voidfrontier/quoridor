@@ -73,7 +73,7 @@ export class GameScreen {
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
           <div class="actions">
-            <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↶<span class="lbl"> Undo</span><span class="ucount"></span></button>
+            <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↩️<span class="lbl"> Undo</span><span class="ucount"></span></button>
             <div class="seg" role="group" aria-label="Action">
               <button data-act="move" class="on">🚶 Move</button>
               <button data-act="wall" class="wall">🧱 Wall <span class="wallcount"></span></button>

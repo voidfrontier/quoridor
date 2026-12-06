@@ -30,7 +30,16 @@ html, body {
   -webkit-user-select: none;
   touch-action: manipulation;
 }
-/* Only <html> paints the solid purple (it fills the canvas behind everything). A body
+/* iOS home-screen apps can stop fixed elements (#bg) above the home indicator, and nothing
+   placed there reaches past it. Only the root background fills that strip, so paint it with the
+   same gradient, ending in its bottom colour, so the strip matches what sits above it. */
+html {
+  background: linear-gradient(160deg, var(--sky1), #9b4dff 45%, var(--sky2)) no-repeat var(--sky2);
+  background-size: 100% 100%;
+}
+:root:has(#bg[data-pattern='solid']) { background: var(--sky1); }
+
+/* Only <html> paints the background (it fills the canvas behind everything). A body
    background would cover #bg, which sits at z-index -1, and hide the gradient and pattern. */
 body { background: transparent; }
 
