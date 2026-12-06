@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.7.2](https://github.com/voidfrontier/quoridor/compare/v1.7.1...v1.7.2) (2026-12-06)
+
+### Performance
+
+- pause the online players heartbeat to save free-plan quota ([00677f8](https://github.com/voidfrontier/quoridor/commit/00677f870b0ba567456064b848117c95a888e372))
+- send analytics through the PostHog managed proxy instead of the Worker ([205a3a6](https://github.com/voidfrontier/quoridor/commit/205a3a625696bb4f027ca70bd23e390b3076170c))
+
 ## [1.7.1](https://github.com/voidfrontier/quoridor/compare/v1.7.0...v1.7.1) (2026-12-06)
 
 ### Bug Fixes
