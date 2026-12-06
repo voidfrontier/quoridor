@@ -73,7 +73,8 @@ export class Matchmaker extends DurableObject<Env> {
     this.announce(size);
     if (size === 4) {
       const q4 = this.waiting(4);
-      if (q4.length) await this.ctx.storage.setAlarm(q4[0].t.since + MATCH_FILL_MS);
+      // Never in the past: if a room could not be made, a past alarm would re-fire in a tight loop.
+      if (q4.length) await this.ctx.storage.setAlarm(Math.max(q4[0].t.since + MATCH_FILL_MS, Date.now() + 1_000));
       else await this.ctx.storage.deleteAlarm();
     }
   }

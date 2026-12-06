@@ -20,6 +20,7 @@ import {
   MAX_UNDOS, UNDO_REPLY_MS, type UndoEntry, historyLimit, resumeTurnMs, undoRefusal,
   undoRefusalText, undoSeat, undoTarget, undoVoters,
 } from '../shared/undo';
+import { nextAlarmAt } from '../shared/alarm';
 import { recordMatch } from './db';
 import type { Env } from './env';
 
@@ -713,6 +714,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     d.phase = 'ended';
     d.undo = null;
+    for (const s of d.seats) if (s) s.disconnectedAt = null;
     d.turnDeadline = null;
     d.botAt = null;
     d.lastActive = Date.now();
@@ -747,15 +749,7 @@ export class Room extends DurableObject<Env> {
 
   private nextAlarm(): number | null {
     const d = this.data;
-    if (!d) return null;
-    const times: number[] = [];
-    if (d.joinDeadline) times.push(d.joinDeadline);
-    if (d.turnDeadline) times.push(d.turnDeadline);
-    if (d.botAt) times.push(d.botAt);
-    if (d.undo) times.push(d.undo.deadline);
-    for (const s of d.seats) if (s?.disconnectedAt) times.push(s.disconnectedAt + RECONNECT_MS);
-    if (d.phase !== 'playing') times.push(d.lastActive + IDLE_MS + 1000);
-    return times.length ? Math.min(...times) : null;
+    return d ? nextAlarmAt(d, IDLE_MS, Date.now()) : null;
   }
 
   /** Persist state and make sure the next alarm is set. */
