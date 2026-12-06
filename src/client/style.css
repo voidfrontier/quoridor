@@ -332,16 +332,21 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 @keyframes rewind-lines { 0% { opacity: 0; background-position: 0 0; } 15% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0; background-position: 0 -120px; } }
 
 .emote-tray {
-  position: absolute; bottom: 70px; left: 50%; transform: translateX(-50%); display: grid;
+  /* Drops down from the emote button (top right) so it never covers the board. */
+  position: absolute; top: var(--tray-top, 64px); right: 8px; display: grid;
   grid-template-columns: repeat(4, 1fr); gap: 6px; background: #fff; padding: 8px; border-radius: 18px;
-  box-shadow: 0 8px 0 rgba(36, 20, 82, .25); z-index: 20; animation: pop .25s cubic-bezier(.2, 1.6, .4, 1);
+  box-shadow: 0 8px 0 rgba(36, 20, 82, .25); z-index: 20; transform-origin: top right;
+  animation: pop .25s cubic-bezier(.2, 1.6, .4, 1);
 }
 .emote-tray button {
-  font-family: var(--font); font-size: 28px; font-weight: 700; width: 56px; height: 56px; border: 0; border-radius: 14px;
-  background: #f6f2ff; cursor: pointer;
+  /* padding 0 + grid centring: iOS gives buttons side padding that pushed the emoji off-centre. */
+  font-family: var(--font); font-size: 28px; font-weight: 700; line-height: 1; width: 56px; height: 56px;
+  padding: 0; display: grid; place-items: center; overflow: hidden; border: 0; border-radius: 14px;
+  background: #f6f2ff; color: var(--ink); cursor: pointer;
 }
+.emote-tray button.txt { font-size: 18px; color: #1a8cff; }
 .emote-tray button:active { transform: scale(.9); }
-@keyframes pop { from { transform: translateX(-50%) scale(.5); opacity: 0; } }
+@keyframes pop { from { transform: scale(.5); opacity: 0; } }
 
 .bubble {
   position: absolute; z-index: 30; pointer-events: none; font-size: 40px; font-weight: 700;
@@ -437,7 +442,7 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
   .controls .actions { flex-direction: column; width: 100%; }
   .controls .seg { flex-direction: column; width: 100%; }
   .controls .btn.small { width: 100%; }
-  .emote-tray { left: auto; right: 20px; bottom: auto; top: 50%; transform: none; }
+  .emote-tray { right: 20px; top: 50%; transform-origin: center right; }
 }
 
 /* Narrow phones */

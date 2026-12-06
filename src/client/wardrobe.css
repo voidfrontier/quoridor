@@ -164,6 +164,7 @@
 /* Bigger emote tray once emotes are unlocked */
 .emote-tray.more { grid-template-columns: repeat(6, 1fr); max-width: calc(100vw - 24px); }
 .emote-tray.more button { width: 48px; height: 48px; font-size: 24px; }
+.emote-tray.more button.txt { font-size: 16px; }
 @media (max-width: 360px) { .emote-tray.more { grid-template-columns: repeat(5, 1fr); } }
 @media (min-width: 900px) and (min-aspect-ratio: 5/4) { .emote-tray.more { grid-template-columns: repeat(4, 1fr); } }
 

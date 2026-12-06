@@ -649,7 +649,11 @@ export class GameScreen {
     if (this.tray) { this.tray.remove(); this.tray = null; return; }
     sfx.click();
     const all: Emote[] = [...EMOTES, ...unlockedEmotes(level())];
-    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`);
+    // Plain-text emotes (like GG) get a smaller font so they fit the tile.
+    const btn = (e: string) => `<button data-e="${e}"${/^[\x20-\x7e]+$/.test(e) ? ' class="txt"' : ''}>${e}</button>`;
+    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map(btn).join('')}</div>`);
+    const anchor = this.q('[data-act=emote]');
+    this.tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
     this.tray.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-e]');
       if (!b) return;
