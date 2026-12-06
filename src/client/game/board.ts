@@ -2,7 +2,7 @@
 // GSAP, and turns pointer input into actions.
 
 import { gsap } from 'gsap';
-import { Application, Container, Graphics, Rectangle, type FederatedPointerEvent } from 'pixi.js';
+import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { COLORS } from '../../shared/protocol';
 import { type Cosmetics, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
 import {
@@ -630,6 +630,48 @@ export class BoardView {
           this.timeline().to(p, { lift: 24, duration: 0.14, ease: 'power2.out' }).to(p, { lift: 0, duration: 0.25, ease: 'bounce.out' });
         }
         break;
+    }
+  }
+
+  /**
+   * Where a pawn's body is on the page (client px) and how big it looks, so DOM effects
+   * such as a thrown sticker can fly to it. Null while the pawn is hidden or not drawn yet.
+   */
+  pawnPoint(seat: number): { x: number; y: number; r: number } | null {
+    const p = this.pawns[seat];
+    if (!p || !p.root.visible || this.destroyed || !this.app.canvas) return null;
+    const g = p.body.toGlobal(new Point(0, -6));
+    const c = this.app.canvas.getBoundingClientRect();
+    return { x: c.left + g.x, y: c.top + g.y, r: 30 * this.root.scale.x };
+  }
+
+  /** A sticker lands on a pawn: goo on its head that slides off, and a burst of drops. */
+  splatPawn(seat: number, kind: 'tomato' | 'poop') {
+    const p = this.pawns[seat];
+    if (!p || !p.root.visible || this.destroyed) return;
+    const col = kind === 'tomato' ? 0xe8333a : 0x7a4a22;
+    const hi = kind === 'tomato' ? 0xff7a6b : 0xa8703f;
+    // Goo rides on the body, so it follows the pawn and stays upright on a rotated board.
+    const goo = new Graphics();
+    goo.ellipse(0, -30, 24, 11).fill(col);
+    for (const [x, y, r] of [[-20, -24, 7], [19, -25, 6], [-6, -38, 6], [10, -36, 5]] as const) goo.circle(x, y, r).fill(col);
+    for (const [x, len] of [[-14, 18], [3, 26], [16, 14]] as const) goo.roundRect(x - 3, -30, 6, len, 3).fill(col);
+    goo.ellipse(-7, -33, 7, 3.5).fill({ color: hi, alpha: 0.85 });
+    goo.alpha = 0.95;
+    p.body.addChild(goo);
+    gsap.fromTo(goo.scale, { x: 0.3, y: 0.3 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(2.5)' });
+    gsap.timeline({ onComplete: () => goo.destroy() })
+      .to(goo, { y: 10, duration: 2.2, ease: 'power1.in', delay: 0.4 })
+      .to(goo, { alpha: 0, duration: 0.5 }, '-=0.6');
+    // The squash comes from react(), which the screen calls on the same hit.
+    const x = p.root.x, y = p.root.y;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2 + Math.random() * 0.4;
+      const v = 120 + Math.random() * 160;
+      this.fx.spawn({
+        x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, size: 6 + Math.random() * 9,
+        color: i % 4 === 0 ? hi : col, life: 0.5 + Math.random() * 0.3, gravity: 0, shape: 'circle', drag: 3,
+      });
     }
   }
 

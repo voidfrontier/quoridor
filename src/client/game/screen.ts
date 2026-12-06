@@ -838,18 +838,61 @@ export class GameScreen {
       : { x: r.left - base.left + r.width / 2, y: r.bottom - base.top - 10 };
   }
 
-  /** A sticker arcs from the thrower's card to the target's card and splats there. */
+  /** Where a seat's pawn is on the game screen (px, relative to it), or null if it is off the board. */
+  private pawnAnchor(seat: number): { x: number; y: number; r: number } | null {
+    const p = seat >= 0 ? this.board.pawnPoint(seat) : null;
+    if (!p) return null;
+    const base = this.root.getBoundingClientRect();
+    return { x: p.x - base.left, y: p.y - base.top, r: p.r };
+  }
+
+  /**
+   * A sticker flies twice at once: card to card above the board, and pawn to pawn across
+   * it. Each splats where it lands.
+   */
   private showThrow(from: number, sticker: Sticker, to: number, name?: string) {
     const target = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${to}"]`);
     if (!target) return;
-    const a = this.anchorOf(from), b = this.anchorOf(to);
     const kind = sticker === '🍅' ? 'tomato' : 'poop';
     sfx.toss();
+    this.flySticker(this.anchorOf(from), this.anchorOf(to), sticker, 42, from < 0 ? name : undefined, () => {
+      this.splat(to, kind, sticker);
+      if (from >= 0) window.setTimeout(() => this.board.react(from, 'smirk', 1500), 150);
+    });
+    // Across the board: from the thrower's pawn, or from the near edge for a watcher or a
+    // player already knocked out.
+    const b = this.pawnAnchor(to);
+    if (!b) return;
+    let a = this.pawnAnchor(from);
+    if (!a) {
+      const base = this.root.getBoundingClientRect();
+      const r = this.q('.boardwrap').getBoundingClientRect();
+      a = { x: r.left - base.left + r.width / 2, y: r.bottom - base.top - 10, r: b.r };
+    }
+    const size = Math.max(26, Math.min(48, b.r * 1.3));
+    this.flySticker(a, b, sticker, size, undefined, () => {
+      // The pawn may have moved while the sticker was in the air: splat where it is now.
+      this.board.splatPawn(to, kind);
+      const now = this.pawnAnchor(to) ?? b;
+      const squish = el(`<div class="pawn-splat ${kind}" aria-hidden="true">${sticker}</div>`);
+      squish.style.left = `${now.x}px`;
+      squish.style.top = `${now.y - now.r * 0.5}px`;
+      squish.style.fontSize = `${size}px`;
+      this.root.appendChild(squish);
+      window.setTimeout(() => squish.remove(), 1200);
+    });
+  }
+
+  /** One sticker arcing from a to b, spinning, with `done` when it lands. */
+  private flySticker(a: { x: number; y: number }, b: { x: number; y: number }, sticker: string,
+    size: number, title: string | undefined, done: () => void) {
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const fly = el(`<div class="sticker-fly">${sticker}</div>`);
-    if (from < 0 && name) fly.title = name;
+    fly.style.fontSize = `${size}px`;
+    if (title) fly.title = title;
     this.root.appendChild(fly);
-    const peak = Math.min(a.y, b.y) - 90 - Math.abs(a.x - b.x) * 0.15;
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    const peak = Math.min(a.y, b.y) - Math.min(90, 40 + dist * 0.2) - Math.abs(a.x - b.x) * 0.15;
     const frames: Keyframe[] = [];
     const steps = 14;
     for (let i = 0; i <= steps; i++) {
@@ -860,11 +903,7 @@ export class GameScreen {
       frames.push({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${t * 540}deg) scale(${1 + Math.sin(t * Math.PI) * 0.5})` });
     }
     const anim = fly.animate(frames, { duration: reduced ? 1 : 620, easing: 'linear', fill: 'forwards' });
-    anim.onfinish = () => {
-      fly.remove();
-      this.splat(to, kind, sticker);
-      if (from >= 0) window.setTimeout(() => this.board.react(from, 'smirk', 1500), 150);
-    };
+    anim.onfinish = () => { fly.remove(); done(); };
   }
 
   private splat(to: number, kind: 'tomato' | 'poop', sticker: string) {
