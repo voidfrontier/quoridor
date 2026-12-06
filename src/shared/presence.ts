@@ -9,6 +9,15 @@
 export type PresenceState = 'menu' | 'queue' | 'online' | 'bot' | 'local' | 'watch';
 export const PRESENCE_STATES: readonly PresenceState[] = ['menu', 'queue', 'online', 'bot', 'local', 'watch'];
 
+/**
+ * Paused (Dec 2026) to save the Workers free plan: the minute heartbeats were over half of all
+ * Durable Object requests while the pill stayed hidden most of the time (fewer than
+ * PRESENCE_MIN_SHOWN online). While paused the client sends no heartbeats, the pill stays hidden,
+ * and the menu only reads the Live Games count (a GET, no storage write) when it opens.
+ * Set to false to bring the online counter back.
+ */
+export const PRESENCE_PAUSED = true;
+
 export const PRESENCE_HEARTBEAT_MS = 60_000;
 /** Two missed heartbeats plus slack, then the player is gone. */
 export const PRESENCE_TTL_MS = 150_000;

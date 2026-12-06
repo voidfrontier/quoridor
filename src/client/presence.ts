@@ -4,7 +4,7 @@
 
 import './presence.css';
 import {
-  PRESENCE_HEARTBEAT_MS, type PresenceCounts, type PresenceState, presenceLabel,
+  PRESENCE_HEARTBEAT_MS, PRESENCE_PAUSED, type PresenceCounts, type PresenceState, presenceLabel,
 } from '../shared/presence';
 import { guest } from './guest';
 import { el } from './ui';
@@ -50,6 +50,18 @@ async function beat() {
   }
 }
 
+/** While paused: read the counts (for the Live Games badge) without reporting this tab. */
+async function peek() {
+  if (!navigator.onLine || Date.now() - lastSent < MIN_GAP_MS) return;
+  lastSent = Date.now();
+  try {
+    const res = await fetch('/api/presence');
+    emit(res.ok ? ((await res.json()) as PresenceCounts) : null);
+  } catch {
+    emit(null);
+  }
+}
+
 function soonest(delay: number): number {
   return Math.max(delay, lastSent + MIN_GAP_MS - Date.now());
 }
@@ -57,6 +69,7 @@ function soonest(delay: number): number {
 export function startPresence() {
   if (started) return;
   started = true;
+  if (PRESENCE_PAUSED) { void peek(); return; }
   schedule(0);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') clearTimeout(timer);
@@ -73,7 +86,12 @@ export function setPresence(next: PresenceState, n = 1) {
   if (next === state && n === people) return;
   state = next;
   people = n;
-  if (started) schedule(soonest(SETTLE_MS));
+  if (!started) return;
+  if (PRESENCE_PAUSED) {
+    if (next === 'menu') void peek();
+    return;
+  }
+  schedule(soonest(SETTLE_MS));
 }
 
 /** Latest counts now and on every heartbeat. Returns a function that stops listening. */
@@ -89,7 +107,7 @@ export function presencePill(): { node: HTMLElement; stop: () => void } {
     <span class="online-dot" aria-hidden="true"></span><span class="online-txt"></span></div>`);
   const txt = node.querySelector('.online-txt')!;
   const render = (c: PresenceCounts | null) => {
-    const label = presenceLabel(c);
+    const label = PRESENCE_PAUSED ? null : presenceLabel(c);
     if (!label) { node.hidden = true; return; }
     if (!node.hidden && txt.textContent !== label) {
       node.classList.remove('bump');
