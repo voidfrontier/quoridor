@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.5.1](https://github.com/voidfrontier/quoridor/compare/v1.5.0...v1.5.1) (2026-12-06)
+
+### Bug Fixes
+
+- keep UI clear of the iOS notch and status bar in the installed app ([bd71046](https://github.com/voidfrontier/quoridor/commit/bd71046b031605437d286a00e3bbad668cdbf3a6))
+
 ## [1.5.0](https://github.com/voidfrontier/quoridor/compare/v1.4.0...v1.5.0) (2026-12-05)
 
 ### Features
