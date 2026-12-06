@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.7.1](https://github.com/voidfrontier/quoridor/compare/v1.7.0...v1.7.1) (2026-12-06)
+
+### Bug Fixes
+
+- stop a finished room from re-firing its alarm in a tight loop ([15dc550](https://github.com/voidfrontier/quoridor/commit/15dc5504b593550e225e31676f3910644d399887))
+
 ## [1.7.0](https://github.com/voidfrontier/quoridor/compare/v1.6.0...v1.7.0) (2026-12-06)
 
 ### Features
