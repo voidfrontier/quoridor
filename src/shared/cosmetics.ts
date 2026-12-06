@@ -1,4 +1,4 @@
-// Unlockable cosmetics: pawn hats, wall styles and extra emotes, earned with XP.
+// Unlockable cosmetics: pawn hats, wall styles, victory dances and extra emotes, earned with XP.
 //
 // Everything here is shared: the browser draws the art and keeps the XP, the Room
 // Durable Object only checks that a hat or wall id it is sent exists. Art is a tiny
@@ -183,7 +183,7 @@ const WALL_ART: Record<string, Shape[]> = {
 
 // -------------------------------------------------------------- catalog
 
-export type CosmeticKind = 'hat' | 'wall' | 'emote';
+export type CosmeticKind = 'hat' | 'wall' | 'dance' | 'emote';
 export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
 
 export const HATS: CosmeticItem[] = [
@@ -211,6 +211,21 @@ export const WALLS: CosmeticItem[] = [
   { kind: 'wall', id: 'gold', name: 'Gold Trim', level: 26 },
 ];
 
+/**
+ * Victory dances: what the winner's pawn does on the board (and on the results card).
+ * The animations live in board.ts (PixiJS) and wardrobe.css (previews). Two are free so
+ * everyone has a choice from the start; the rest share a level with another unlock.
+ */
+export const DANCES: CosmeticItem[] = [
+  { kind: 'dance', id: 'classic', name: 'Hop', level: 1 },
+  { kind: 'dance', id: 'wiggle', name: 'Wiggle', level: 1 },
+  { kind: 'dance', id: 'jelly', name: 'Jelly', level: 4 },
+  { kind: 'dance', id: 'flip', name: 'Backflip', level: 9 },
+  { kind: 'dance', id: 'disco', name: 'Disco', level: 14 },
+  { kind: 'dance', id: 'tornado', name: 'Tornado', level: 19 },
+  { kind: 'dance', id: 'rocket', name: 'Rocket', level: 24 },
+];
+
 const EMOTE_LEVELS: Record<string, number> = {
   '🥳': 3, '😎': 6, '🤔': 9, '😭': 12, '💀': 15, '🙏': 17, '👀': 20, '🎉': 22, '💯': 25, '🐢': 27,
 };
@@ -218,29 +233,30 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
   kind: 'emote', id: e, name: e, level: EMOTE_LEVELS[e] ?? 99,
 }));
 
-export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...EMOTE_ITEMS];
+export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS];
 export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
 
 export function hatArt(id: string | undefined): Shape[] { return HAT_ART[id ?? ''] ?? []; }
 export function wallArt(id: string | undefined): Shape[] { return WALL_ART[id ?? ''] ?? WALL_ART.classic; }
 
-/** What a player wears. Both ids default to 'classic'. */
-export interface Cosmetics { hat: string; wall: string }
-export const DEFAULT_COSMETICS: Cosmetics = { hat: 'classic', wall: 'classic' };
+/** What a player wears, and how they celebrate. Every id defaults to 'classic'. */
+export interface Cosmetics { hat: string; wall: string; dance: string }
+export const DEFAULT_COSMETICS: Cosmetics = { hat: 'classic', wall: 'classic', dance: 'classic' };
 
 /** Accept only known ids (the server runs this on what a browser sends). */
 export function cleanCosmetics(raw: unknown): Cosmetics {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const hat = typeof o.hat === 'string' && HATS.some((h) => h.id === o.hat) ? o.hat : 'classic';
   const wall = typeof o.wall === 'string' && WALLS.some((w) => w.id === o.wall) ? o.wall : 'classic';
-  return { hat, wall };
+  const dance = typeof o.dance === 'string' && DANCES.some((d) => d.id === o.dance) ? o.dance : 'classic';
+  return { hat, wall, dance };
 }
 
-/** Compact form for a WebSocket URL: "hat.wall". */
-export function encodeCosmetics(c: Cosmetics): string { return `${c.hat}.${c.wall}`; }
+/** Compact form for a WebSocket URL: "hat.wall.dance" (older clients send "hat.wall"). */
+export function encodeCosmetics(c: Cosmetics): string { return `${c.hat}.${c.wall}.${c.dance}`; }
 export function decodeCosmetics(s: string | null | undefined): Cosmetics {
-  const [hat, wall] = (s ?? '').slice(0, 40).split('.');
-  return cleanCosmetics({ hat, wall });
+  const [hat, wall, dance] = (s ?? '').slice(0, 60).split('.');
+  return cleanCosmetics({ hat, wall, dance });
 }
 
 // ------------------------------------------------------------------- XP

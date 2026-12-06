@@ -6,13 +6,18 @@ import { unlockedEmotes } from '../../shared/cosmetics';
 import { awardGame, level } from '../progress';
 import { playXp } from '../wardrobe';
 import { pawnSvg } from './looks';
-import { type Action, distances, wallsPerPlayer } from '../../shared/rules';
+import { type Action, type GameState, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import type { Session, SessionEvent, UndoPending } from '../session';
 import { el, esc, toast } from '../ui';
 import { BoardView } from './board';
+import '../taunt.css';
+import {
+  COMBO_AT, ComboTracker, STICKERS, type Sticker, TAUNTS, TAUNT_EMOTES, TAUNT_MIN_STEPS, biggestDetour,
+  moodForEmote, randomTaunt, wallImpact,
+} from '../../shared/taunt';
 
 /** How the match was started, for analytics. */
 export type MatchKind = 'quick' | 'friends' | 'bot' | 'hotseat';
@@ -54,6 +59,11 @@ export class GameScreen {
   private undoShownFor = '';
   private undoAskedAt = 0;
   private undosAccepted = 0;
+  // Taunting.
+  private combos = new ComboTracker();
+  private bubbles: Array<{ el: HTMLElement; seat: number; dy: number }> = [];
+  private aiming: Sticker | null = null;
+  private tauntChip: HTMLElement | null = null;
   /** Emotes sent from this screen, for the caller's analytics. */
   emotesSent = 0;
   /** A winner was shown while this screen was open. */
@@ -97,7 +107,13 @@ export class GameScreen {
     };
 
     this.root.addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
+      const t = e.target as HTMLElement;
+      if (this.aiming) {
+        const card = t.closest<HTMLElement>('.pcard.target');
+        if (card) { this.throwSticker(this.aiming, Number(card.dataset.seat)); this.stopAiming(); return; }
+        if (!t.closest('[data-act]')) { this.stopAiming(); return; }
+      }
+      const b = t.closest<HTMLElement>('[data-act]');
       if (!b) return;
       this.onButton(b.dataset.act!);
     });
@@ -126,6 +142,7 @@ export class GameScreen {
     cancelAnimationFrame(this.raf);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
     window.removeEventListener('keydown', this.keyHandler);
+    this.hideTauntChip();
     this.board.destroy();
     this.root.remove();
   }
@@ -221,8 +238,10 @@ export class GameScreen {
             track('turn_timed_out', { ...this.matchProps(), count: this.myTimeouts });
           }
         }
+        this.hideTauntChip();
         await this.board.play(e.seat, e.a, this.s.state);
         this.afterChange(false);
+        if (e.a.type === 'wall' && !e.auto) this.offerTaunt(e.seat, e.before);
         break;
       }
       case 'sync':
@@ -237,6 +256,9 @@ export class GameScreen {
       case 'emote':
         if (e.seat < 0) this.showWatcherEmote(e.e, e.name ?? 'Someone');
         else this.showEmote(e.seat, e.e);
+        break;
+      case 'throw':
+        this.showThrow(e.seat, e.s, e.to, e.name);
         break;
       case 'error':
         if (['illegal_move', 'illegal_wall', 'no_walls_left', 'stale', 'not_your_turn'].includes(e.code)) {
@@ -412,7 +434,7 @@ export class GameScreen {
       const pips = Array.from({ length: max }, (_, k) => `<i class="${k < st.wallsLeft[i] ? '' : 'used'}"></i>`).join('');
       const hot = d[i] >= 0 && d[i] <= 2;
       return `
-        <div class="pcard ${st.turn === i && st.winner === null ? 'turn' : ''} ${st.out[i] ? 'out' : ''} ${hot ? 'hot' : ''}"
+        <div class="pcard ${st.turn === i && st.winner === null ? 'turn' : ''} ${st.out[i] ? 'out' : ''} ${hot ? 'hot' : ''} ${this.aiming && this.throwTargets().includes(i) ? 'target' : ''}"
              data-seat="${i}" style="--c:${COLORS[i]}">
           ${this.avatar(i)}
           <div class="info">
@@ -438,7 +460,6 @@ export class GameScreen {
     this.q<HTMLButtonElement>('[data-act=wall]').disabled = left <= 0;
     this.q('[data-act=rotate]').hidden = !(mineNow && this.board.wallMode);
     if (!mineNow) this.q('[data-act=place]').hidden = true;
-    this.q('[data-act=emote]').style.visibility = this.s.mode === 'online' ? 'visible' : 'hidden';
     // Hidden while placing a wall, so the row never gets too wide for a phone.
     const undoSeat = st.winner === null && !(mineNow && this.board.wallMode) ? this.s.undoSeat() : null;
     const undo = this.q<HTMLButtonElement>('[data-act=undo]');
@@ -498,7 +519,9 @@ export class GameScreen {
       case 'wall': sfx.click(); this.setWallMode(true); break;
       case 'rotate': this.board.rotateWall(); break;
       case 'place': this.board.confirmPending(); break;
-      case 'emote': this.toggleTray(); break;
+      case 'emote': this.stopAiming(); this.toggleTray(); break;
+      case 'taunt': this.sendTaunt(); break;
+      case 'aim-cancel': this.stopAiming(); break;
       case 'menu': this.confirmLeave(); break;
       case 'rematch':
         sfx.click();
@@ -527,7 +550,7 @@ export class GameScreen {
     if (k === 'r' || k === ' ') { e.preventDefault(); this.board.rotateWall(); }
     if (k === 'w') this.setWallMode(!this.board.wallMode);
     if (k === 'm') this.setWallMode(false);
-    if (k === 'escape') { this.board.cancelPending(); this.setWallMode(false); }
+    if (k === 'escape') { this.board.cancelPending(); this.setWallMode(false); this.stopAiming(); }
     if (k === 'enter') this.board.confirmPending();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.askUndo(); }
   }
@@ -649,41 +672,273 @@ export class GameScreen {
     if (this.tray) { this.tray.remove(); this.tray = null; return; }
     sfx.click();
     const all: Emote[] = [...EMOTES, ...unlockedEmotes(level())];
+    const cheeky = new Set<string>(TAUNT_EMOTES);
     // Plain-text emotes (like GG) get a smaller font so they fit the tile.
-    const btn = (e: string) => `<button data-e="${e}"${/^[\x20-\x7e]+$/.test(e) ? ' class="txt"' : ''}>${e}</button>`;
-    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map(btn).join('')}</div>`);
+    const btn = (e: string) => {
+      const cls = [/^[\x20-\x7e]+$/.test(e) ? 'txt' : '', cheeky.has(e) ? 'cheeky' : ''].filter(Boolean).join(' ');
+      return `<button data-e="${e}"${cls ? ` class="${cls}"` : ''}>${e}</button>`;
+    };
+    const canThrow = this.throwTargets().length > 0;
+    const throws = canThrow
+      ? `<div class="tray-throw"><span class="tt-lbl">Throw</span>${STICKERS.map((x) =>
+        `<button data-sticker="${x}" aria-label="Throw ${x === '🍅' ? 'a tomato' : 'a poop'}">${x}</button>`).join('')}</div>`
+      : '';
+    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${throws}${all.map(btn).join('')}</div>`);
     const anchor = this.q('[data-act=emote]');
     this.tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
     this.tray.addEventListener('click', (ev) => {
-      const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-e]');
+      const t = ev.target as HTMLElement;
+      const st = t.closest<HTMLElement>('[data-sticker]');
+      if (st) {
+        ev.stopPropagation();
+        this.closeTray();
+        this.startThrow(st.dataset.sticker as Sticker);
+        return;
+      }
+      const b = t.closest<HTMLElement>('[data-e]');
       if (!b) return;
-      this.s.emote(b.dataset.e as Emote);
-      this.emotes++;
-      this.emotesSent++;
-      const me = this.s.viewSeat;
-      track('emote_sent', {
-        ...this.matchProps(), emote: b.dataset.e, finished: this.s.state.winner !== null,
-        spectator: this.s.watching, knocked_out: me !== null && this.s.state.out[me],
-      });
-      this.tray?.remove();
-      this.tray = null;
+      this.sendEmote(b.dataset.e as Emote, 'tray');
+      this.closeTray();
     });
     this.root.appendChild(this.tray);
   }
 
+  private sendEmote(e: Emote, from: 'tray' | 'taunt', as?: number) {
+    this.s.emote(e, as);
+    this.emotes++;
+    this.emotesSent++;
+    const me = this.s.viewSeat;
+    track(from === 'taunt' ? 'taunt_sent' : 'emote_sent', {
+      ...this.matchProps(), emote: e, finished: this.s.state.winner !== null,
+      spectator: this.s.watching, knocked_out: me !== null && this.s.state.out[me],
+    });
+  }
+
   private showEmote(seat: number, e: string) {
-    sfx.emote();
+    const n = this.combos.hit(String(seat), e, Date.now());
+    const combo = n >= COMBO_AT;
+    const text = /^[\x20-\x7e]/.test(e) || (TAUNTS as readonly string[]).includes(e);
+    if (combo) sfx.combo(n); else if (text || TAUNT_EMOTES.includes(e as never)) sfx.taunt(); else sfx.emote();
     const wrap = this.q('.boardwrap');
     const pos = this.board.pawnScreenPos(seat);
     if (pos) {
-      const b = el(`<div class="bubble">${esc(e)}</div>`);
-      b.style.left = `${pos.x}px`;
-      b.style.top = `${pos.y - 20}px`;
+      // A new bubble from the same pawn replaces the old one, so a combo doesn't stack up.
+      this.bubbles = this.bubbles.filter((x) => {
+        if (x.seat !== seat) return true;
+        x.el.remove();
+        return false;
+      });
+      const b = el(`<div class="bubble ${text ? 'txt' : ''} ${combo ? 'combo' : ''}" style="--bc:${COLORS[seat]}">
+        <span class="be">${esc(e)}</span>${combo ? `<b class="bx">x${n} COMBO!</b>` : ''}</div>`);
+      // Near the top edge the bubble hangs below the pawn so it isn't cut off.
+      const below = pos.y < (combo ? 170 : 100);
+      if (below) b.classList.add('below');
+      const item = { el: b, seat, dy: below ? 34 : -26 };
       wrap.appendChild(b);
-      window.setTimeout(() => b.remove(), 2300);
+      this.placeBubble(item, pos);
+      this.bubbles.push(item);
+      if (combo) this.comboBurst(wrap, pos.x, pos.y + (below ? 60 : -60), e);
+      window.setTimeout(() => {
+        b.remove();
+        this.bubbles = this.bubbles.filter((x) => x !== item);
+      }, combo ? 2800 : 2300);
     }
+    this.board.emoteHop(seat, combo);
+    const mood = moodForEmote(e);
+    if (mood) window.setTimeout(() => this.board.react(seat, mood, 1800), 120);
+    if (combo) buzz([20, 30, 20, 30, 50]);
     const card = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${seat}"]`);
-    card?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(-3deg)' }, { transform: 'scale(1)' }], { duration: 400 });
+    card?.animate(
+      combo
+        ? [{ transform: 'scale(1)' }, { transform: 'scale(1.2) rotate(-5deg)' }, { transform: 'scale(1.1) rotate(4deg)' }, { transform: 'scale(1)' }]
+        : [{ transform: 'scale(1)' }, { transform: 'scale(1.12) rotate(-3deg)' }, { transform: 'scale(1)' }],
+      { duration: combo ? 600 : 400 },
+    );
+  }
+
+  /** Put a bubble over (or under) its pawn, kept inside the board's box sideways. */
+  private placeBubble(b: { el: HTMLElement; dy: number }, pos: { x: number; y: number }) {
+    const half = b.el.offsetWidth / 2 + 6;
+    const w = this.q('.boardwrap').clientWidth;
+    b.el.style.left = `${Math.max(half, Math.min(w - half, pos.x))}px`;
+    b.el.style.top = `${pos.y + b.dy}px`;
+  }
+
+  /** Copies of the emote fly out in a ring for a combo. */
+  private comboBurst(wrap: HTMLElement, x: number, y: number, e: string) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const p = el(`<span class="combo-bit">${esc(e)}</span>`);
+      p.style.left = `${x}px`;
+      p.style.top = `${y}px`;
+      wrap.appendChild(p);
+      const d = 70 + Math.random() * 50;
+      p.animate([
+        { transform: 'translate(-50%, -50%) scale(.3)', opacity: 1 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * d}px), calc(-50% + ${Math.sin(a) * d}px)) scale(1) rotate(${(Math.random() - 0.5) * 90}deg)`, opacity: 1, offset: 0.6 },
+        { transform: `translate(calc(-50% + ${Math.cos(a) * d * 1.3}px), calc(-50% + ${Math.sin(a) * d * 1.3 + 40}px)) scale(.6)`, opacity: 0 },
+      ], { duration: 900, easing: 'cubic-bezier(.2, .8, .4, 1)' }).onfinish = () => p.remove();
+    }
+  }
+
+  // ------------------------------------------------------------- stickers
+
+  /** Seats the local sender may throw at: everyone still in the game but themselves. */
+  private throwTargets(): number[] {
+    const st = this.s.state;
+    const me = this.s.sender();
+    if (st.winner !== null && this.s.mode === 'local') return [];
+    return this.s.seats.map((_, i) => i).filter((i) => i !== me && !st.out[i]);
+  }
+
+  private startThrow(sticker: Sticker) {
+    const targets = this.throwTargets();
+    if (!targets.length) return;
+    if (targets.length === 1) { this.throwSticker(sticker, targets[0]); return; }
+    // Several opponents: let the player pick whose card to hit.
+    sfx.select();
+    this.aiming = sticker;
+    this.renderPlayers();
+    this.q('.players').classList.add('aiming');
+    this.q('.boardwrap').querySelector('.aim-pill')?.remove();
+    this.q('.boardwrap').appendChild(el(`<button class="aim-pill" data-act="aim-cancel">Tap a player to throw ${sticker} <span>✕</span></button>`));
+  }
+
+  private stopAiming() {
+    if (!this.aiming) return;
+    this.aiming = null;
+    this.q('.players').classList.remove('aiming');
+    this.root.querySelector('.aim-pill')?.remove();
+    this.renderPlayers();
+  }
+
+  private throwSticker(sticker: Sticker, to: number) {
+    this.s.throwAt(sticker, to);
+    this.emotes++;
+    this.emotesSent++;
+    track('sticker_thrown', {
+      ...this.matchProps(), sticker: sticker === '🍅' ? 'tomato' : 'poop',
+      at_bot: this.s.seats[to]?.kind === 'bot', spectator: this.s.watching,
+    });
+  }
+
+  /** Where on the game screen (px, relative to it) a seat's card or the board's foot is. */
+  private anchorOf(seat: number): { x: number; y: number } {
+    const base = this.root.getBoundingClientRect();
+    const card = seat >= 0 ? this.root.querySelector<HTMLElement>(`.pcard[data-seat="${seat}"]`) : null;
+    const r = (card ?? this.q('.boardwrap')).getBoundingClientRect();
+    return card
+      ? { x: r.left - base.left + r.width / 2, y: r.top - base.top + r.height / 2 }
+      : { x: r.left - base.left + r.width / 2, y: r.bottom - base.top - 10 };
+  }
+
+  /** A sticker arcs from the thrower's card to the target's card and splats there. */
+  private showThrow(from: number, sticker: Sticker, to: number, name?: string) {
+    const target = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${to}"]`);
+    if (!target) return;
+    const a = this.anchorOf(from), b = this.anchorOf(to);
+    const kind = sticker === '🍅' ? 'tomato' : 'poop';
+    sfx.toss();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const fly = el(`<div class="sticker-fly">${sticker}</div>`);
+    if (from < 0 && name) fly.title = name;
+    this.root.appendChild(fly);
+    const peak = Math.min(a.y, b.y) - 90 - Math.abs(a.x - b.x) * 0.15;
+    const frames: Keyframe[] = [];
+    const steps = 14;
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = a.x + (b.x - a.x) * t;
+      // Quadratic Bezier through the peak.
+      const y = (1 - t) * (1 - t) * a.y + 2 * (1 - t) * t * peak + t * t * b.y;
+      frames.push({ transform: `translate(${x}px, ${y}px) translate(-50%, -50%) rotate(${t * 540}deg) scale(${1 + Math.sin(t * Math.PI) * 0.5})` });
+    }
+    const anim = fly.animate(frames, { duration: reduced ? 1 : 620, easing: 'linear', fill: 'forwards' });
+    anim.onfinish = () => {
+      fly.remove();
+      this.splat(to, kind, sticker);
+      if (from >= 0) window.setTimeout(() => this.board.react(from, 'smirk', 1500), 150);
+    };
+  }
+
+  private splat(to: number, kind: 'tomato' | 'poop', sticker: string) {
+    sfx.splat(kind);
+    buzz(to === this.s.viewSeat ? [50, 30, 80] : 25);
+    this.board.react(to, kind === 'poop' ? 'sad' : 'angry', 2000);
+    const card = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${to}"]`);
+    if (!card) return;
+    const base = this.root.getBoundingClientRect();
+    const r = card.getBoundingClientRect();
+    const col = kind === 'tomato' ? '#e8333a' : '#7a4a22';
+    const hi = kind === 'tomato' ? '#ff7a6b' : '#a8703f';
+    const blobs = Array.from({ length: 7 }, (_, i) => {
+      const a = (i / 7) * Math.PI * 2 + Math.random() * 0.5;
+      const d = 22 + Math.random() * 14;
+      return `<circle cx="${50 + Math.cos(a) * d}" cy="${50 + Math.sin(a) * d * 0.7}" r="${5 + Math.random() * 7}" fill="${col}"/>`;
+    }).join('');
+    const drips = [34, 52, 66].map((x, i) =>
+      `<rect class="drip" style="animation-delay:${0.25 + i * 0.15}s" x="${x}" y="52" width="6" height="${16 + i * 6}" rx="3" fill="${col}"/>`).join('');
+    const node = el(`<div class="splat ${kind}" aria-hidden="true">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+        <ellipse cx="50" cy="50" rx="30" ry="22" fill="${col}"/>${blobs}${drips}
+        <ellipse cx="42" cy="44" rx="10" ry="6" fill="${hi}" opacity=".8"/>
+      </svg><span class="se">${sticker}</span></div>`);
+    node.style.left = `${r.left - base.left}px`;
+    node.style.top = `${r.top - base.top}px`;
+    node.style.width = `${r.width}px`;
+    node.style.height = `${r.height}px`;
+    this.root.appendChild(node);
+    window.setTimeout(() => node.remove(), 2700);
+    card.animate([
+      { transform: 'scale(1)' }, { transform: 'scale(.88, 1.1) rotate(-4deg)' },
+      { transform: 'scale(1.06, .94) rotate(3deg)' }, { transform: 'scale(1)' },
+    ], { duration: 450, easing: 'cubic-bezier(.2, 1.6, .4, 1)' });
+  }
+
+  // ---------------------------------------------------------------- taunts
+
+  /** After a wall that sends an opponent the long way round, offer a one-tap taunt. */
+  private offerTaunt(by: number, before: GameState) {
+    const st = this.s.state;
+    if (st.winner !== null || this.s.seats[by]?.kind !== 'local') return;
+    const hits = wallImpact(before, st, by);
+    const added = biggestDetour(hits);
+    if (added < TAUNT_MIN_STEPS) return;
+    const victim = hits[0].seat;
+    const taunt = randomTaunt();
+    this.hideTauntChip();
+    const who = victim === this.s.viewSeat ? 'you' : this.s.seats[victim]?.name ?? COLOR_NAMES[victim];
+    const chip = el(`<div class="taunt-chip" style="--tc:${COLORS[by]}">
+        <small>+${added} steps for ${esc(who)}!</small>
+        <button class="btn small" data-act="taunt">${esc(taunt)}</button>
+        <i class="tc-bar"></i>
+      </div>`);
+    chip.dataset.taunt = taunt;
+    chip.dataset.seat = String(by);
+    // Desktop: under the Move/Wall buttons. Phones: at the foot of the board.
+    const side = matchMedia('(min-width: 900px) and (min-aspect-ratio: 5/4)').matches;
+    if (side) chip.classList.add('side');
+    this.q(side ? '.controls' : '.boardwrap').appendChild(chip);
+    this.tauntChip = chip;
+    window.setTimeout(() => { if (this.tauntChip === chip) this.hideTauntChip(); }, 5000);
+    track('taunt_offered', { ...this.matchProps(), steps: added });
+  }
+
+  private sendTaunt() {
+    const chip = this.tauntChip;
+    if (!chip) return;
+    const seat = Number(chip.dataset.seat);
+    this.sendEmote(chip.dataset.taunt as Emote, 'taunt', this.s.mode === 'local' ? seat : undefined);
+    this.hideTauntChip();
+  }
+
+  private hideTauntChip() {
+    const c = this.tauntChip;
+    if (!c) return;
+    this.tauntChip = null;
+    c.classList.add('bye');
+    window.setTimeout(() => c.remove(), 200);
   }
 
   /** A watcher's emote floats up from the bottom of the board with their name on it. */
@@ -707,6 +962,11 @@ export class GameScreen {
 
   private loop = () => {
     this.raf = requestAnimationFrame(this.loop);
+    // Emote bubbles ride along above their pawn.
+    for (const b of this.bubbles) {
+      const p = this.board.pawnScreenPos(b.seat);
+      if (p) this.placeBubble(b, p);
+    }
     const ud = this.s.undo?.deadline;
     if (this.undoCard && ud) {
       const bar = this.undoCard.querySelector<HTMLElement>('.ua-bar i');
@@ -778,7 +1038,7 @@ export class GameScreen {
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
-          ${this.avatar(w, 'big')}
+          <div class="dance-wrap dance-${esc(this.s.seats[w]?.cos?.dance ?? 'classic')}">${this.avatar(w, 'big')}</div>
           <p class="result-title" style="color:${COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>

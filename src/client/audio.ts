@@ -223,6 +223,38 @@ export const sfx = {
     noise(0.18, 0.2, 2500, 0.8);
     [1047, 1319, 1568, 2093].forEach((f, i) => tone({ wave: 'sine', freq: f, dur: 0.18, vol: 0.09, delay: 0.12 + i * 0.07 }));
   },
+  /** A pawn grumbles after a wall cuts its path. */
+  grumble() {
+    tone({ wave: 'sawtooth', freq: 160, to: 110, dur: 0.18, vol: 0.08 });
+    tone({ wave: 'sawtooth', freq: 140, to: 90, dur: 0.22, vol: 0.08, delay: 0.16 });
+  },
+  /** Sly slide-whistle for a taunt. */
+  taunt() {
+    tone({ wave: 'sine', freq: 500, to: 1100, dur: 0.18, vol: 0.14, curve: 'lin' });
+    tone({ wave: 'sine', freq: 1100, to: 700, dur: 0.14, vol: 0.12, delay: 0.18, curve: 'lin' });
+  },
+  /** The same emote three or more times in a row. */
+  combo(n: number) {
+    const base = 660 * Math.pow(1.06, Math.min(6, n - 3));
+    [1, 1.25, 1.5, 2].forEach((m, i) => tone({ wave: 'square', freq: base * m, dur: 0.09, vol: 0.09, delay: i * 0.06 }));
+    noise(0.25, 0.12, 4000, 0.6, 0.2);
+  },
+  /** A sticker leaves the thrower's hand. */
+  toss() {
+    noise(0.3, 0.1, 600, 1.5, 0, 2400);
+    tone({ wave: 'sine', freq: 300, to: 700, dur: 0.25, vol: 0.06 });
+  },
+  /** ...and lands on someone's card. */
+  splat(kind: 'tomato' | 'poop') {
+    noise(0.22, 0.45, 700, 0.6, 0, 180);
+    noise(0.12, 0.2, 2400, 1.2, 0.02);
+    tone({ wave: 'sine', freq: 220, to: 60, dur: 0.2, vol: 0.3 });
+    if (kind === 'poop') {
+      for (let i = 0; i < 4; i++) tone({ wave: 'sawtooth', freq: 95 - i * 6, to: 70, dur: 0.07, vol: 0.07, delay: 0.18 + i * 0.07 });
+    } else {
+      tone({ wave: 'triangle', freq: 900, to: 300, dur: 0.12, vol: 0.06, delay: 0.12 });
+    }
+  },
   confettiPop() { noise(0.12, 0.25, 3000, 0.6); tone({ wave: 'sine', freq: 200, to: 900, dur: 0.1, vol: 0.15 }); },
 };
 

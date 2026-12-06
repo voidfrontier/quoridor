@@ -12,6 +12,7 @@ import {
 import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
 import { Particles } from './particles';
+import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
 import { darken, drawShapes } from './looks';
 
 // Board geometry in "board units"; the whole board is scaled to fit the screen.
@@ -48,9 +49,16 @@ class PawnSprite {
   lids = new Graphics();
   bobPhase = Math.random() * Math.PI * 2;
   lift = 0;
+  /** Sideways offset along the screen's x axis, for dances. */
+  sway = 0;
   hopping = false;
   hat = new Graphics();
   hatId = 'classic';
+  mouth = new Graphics();
+  brows = new Graphics();
+  halfLids = new Graphics();
+  mood: Mood | null = null;
+  private moodTimer = 0;
 
   constructor(readonly seat: number, hat?: string) {
     const col = SEAT_COLORS[seat];
@@ -79,9 +87,14 @@ class PawnSprite {
     }
     this.lids.visible = false;
     this.lids.rect(-19, -22, 38, 20).fill(col);
-    this.eyes.addChild(this.lids);
-    const mouth = new Graphics().arc(0, 2, 7, 0.15 * Math.PI, 0.85 * Math.PI).stroke({ width: 3, color: 0x1d1240 });
-    this.body.addChild(this.eyes, mouth, this.hat);
+    // Smug, sleepy eyes: the top half of each eye covered.
+    this.halfLids.rect(-19, -22, 38, 10).fill(col);
+    this.halfLids.moveTo(-18, -12).lineTo(-2, -12).stroke({ width: 2.5, color: darken(col, 0.6) });
+    this.halfLids.moveTo(2, -12).lineTo(18, -12).stroke({ width: 2.5, color: darken(col, 0.6) });
+    this.halfLids.visible = false;
+    this.eyes.addChild(this.halfLids, this.lids);
+    this.drawFace(null);
+    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat);
     this.root.addChild(this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
   }
@@ -101,8 +114,52 @@ class PawnSprite {
   }
 
   blink() {
+    if (this.mood === 'smirk') return;
     this.lids.visible = true;
     window.setTimeout(() => { this.lids.visible = false; }, 110);
+  }
+
+  /** Pull a face for a while, then go back to the usual smile. */
+  setMood(mood: Mood | null, ms = 1600) {
+    window.clearTimeout(this.moodTimer);
+    this.drawFace(mood);
+    if (mood) this.moodTimer = window.setTimeout(() => this.drawFace(null), ms);
+  }
+
+  private drawFace(mood: Mood | null) {
+    this.mood = mood;
+    const ink = 0x1d1240;
+    const m = this.mouth, b = this.brows;
+    m.clear();
+    b.clear();
+    this.halfLids.visible = mood === 'smirk';
+    switch (mood) {
+      case 'angry':
+        // Brows slanting down to the middle, a tight frown.
+        b.moveTo(-19, -27).lineTo(-4, -21).stroke({ width: 4, color: ink, cap: 'round' });
+        b.moveTo(19, -27).lineTo(4, -21).stroke({ width: 4, color: ink, cap: 'round' });
+        m.arc(0, 10, 7, 1.15 * Math.PI, 1.85 * Math.PI).stroke({ width: 3, color: ink, cap: 'round' });
+        break;
+      case 'smirk':
+        // One raised brow and a lopsided grin.
+        b.moveTo(-18, -25).lineTo(-4, -24).stroke({ width: 3.5, color: ink, cap: 'round' });
+        b.moveTo(4, -29).quadraticCurveTo(12, -34, 19, -29).stroke({ width: 3.5, color: ink, cap: 'round' });
+        m.moveTo(-8, 4).quadraticCurveTo(2, 7, 10, -1).stroke({ width: 3, color: ink, cap: 'round' });
+        break;
+      case 'sad':
+        b.moveTo(-18, -22).lineTo(-5, -27).stroke({ width: 3.5, color: ink, cap: 'round' });
+        b.moveTo(18, -22).lineTo(5, -27).stroke({ width: 3.5, color: ink, cap: 'round' });
+        m.arc(0, 11, 7, 1.2 * Math.PI, 1.8 * Math.PI).stroke({ width: 3, color: ink, cap: 'round' });
+        m.ellipse(-15, 0, 2.6, 4).fill({ color: 0x5ecbff, alpha: 0.9 });
+        break;
+      case 'happy':
+        // Big open grin.
+        m.moveTo(-9, 0).quadraticCurveTo(0, 16, 9, 0).closePath().fill(ink);
+        m.ellipse(0, 6, 4, 2).fill(0xff7a9c);
+        break;
+      default:
+        m.arc(0, 2, 7, 0.15 * Math.PI, 0.85 * Math.PI).stroke({ width: 3, color: ink });
+    }
   }
 }
 
@@ -326,6 +383,7 @@ export class BoardView {
       this.busy = false;
     }
     if (this.destroyed) return;
+    if (a.type === 'wall') this.reactToWall(seat, before, after);
     this.drawTints(after);
     for (let i = 0; i < after.n; i++) {
       if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
@@ -481,6 +539,75 @@ export class BoardView {
     });
   }
 
+  /** Pawns blocked by a wall get cross, the one who placed it looks smug. */
+  private reactToWall(by: number, before: GameState, after: GameState) {
+    const hit = wallImpact(before, after, by).filter((h) => h.added >= ANNOY_MIN_STEPS);
+    if (!hit.length) return;
+    for (const h of hit) this.react(h.seat, 'angry');
+    window.setTimeout(() => { if (!this.destroyed) this.react(by, 'smirk'); }, 250);
+    if (hit.length) sfx.grumble();
+  }
+
+  /** A pawn pulls a face, with a little body language to go with it. */
+  react(seat: number, mood: Mood, ms = 1700) {
+    const p = this.pawns[seat];
+    if (!p || !p.root.visible || this.destroyed) return;
+    p.setMood(mood, ms);
+    const x = p.root.x, y = p.root.y;
+    gsap.killTweensOf(p, 'sway');
+    switch (mood) {
+      case 'angry': {
+        // Shake with rage, puffs of steam from the head.
+        gsap.timeline().to(p, { sway: 5, duration: 0.04, yoyo: true, repeat: 9 }).to(p, { sway: 0, duration: 0.05 });
+        gsap.fromTo(p.body.scale, { x: 1.15, y: 0.88 }, { x: 1, y: 1, duration: 0.5, ease: 'elastic.out(1.2, 0.4)' });
+        for (let i = 0; i < 6; i++) {
+          window.setTimeout(() => {
+            if (this.destroyed) return;
+            const side = i % 2 ? 1 : -1;
+            this.fx.spawn({
+              x: x + side * 20, y: y - 52, vx: side * (40 + Math.random() * 40), vy: -90 - Math.random() * 40,
+              size: 10 + Math.random() * 6, color: 0xffffff, life: 0.6, gravity: -60, shape: 'circle', drag: 1.5,
+            });
+          }, i * 90);
+        }
+        break;
+      }
+      case 'smirk':
+        gsap.timeline()
+          .to(p.body.scale, { x: 1.08, y: 0.94, duration: 0.12 })
+          .to(p.body.scale, { x: 1, y: 1, duration: 0.4, ease: 'elastic.out(1.2, 0.4)' });
+        gsap.timeline().to(p, { sway: -4, duration: 0.18 }).to(p, { sway: 0, duration: 0.3, ease: 'back.out(3)' });
+        this.fx.spawn({ x: x + 26, y: y - 50, vx: 30, vy: -40, size: 14, color: 0xffe14d, life: 0.6, gravity: 0, shape: 'star' });
+        break;
+      case 'sad':
+        gsap.fromTo(p.body.scale, { x: 1.06, y: 0.9 }, { x: 1, y: 1, duration: 0.8, ease: 'power2.out' });
+        break;
+      case 'happy':
+        if (!p.hopping) {
+          gsap.timeline().to(p, { lift: 24, duration: 0.14, ease: 'power2.out' }).to(p, { lift: 0, duration: 0.25, ease: 'bounce.out' });
+        }
+        break;
+    }
+  }
+
+  /** The sender's pawn bounces when they emote; a combo makes it jump and sparkle. */
+  emoteHop(seat: number, combo = false) {
+    const p = this.pawns[seat];
+    if (!p || !p.root.visible || p.hopping || this.destroyed) return;
+    const h = combo ? 60 : 22;
+    gsap.timeline()
+      .to(p.body.scale, { x: 1.15, y: 0.85, duration: 0.06 })
+      .to(p, { lift: h, duration: combo ? 0.22 : 0.13, ease: 'power2.out' })
+      .to(p.body.scale, { x: 0.9, y: 1.12, duration: 0.12 }, '<')
+      .to(p, { lift: 0, duration: combo ? 0.35 : 0.25, ease: 'bounce.out' })
+      .to(p.body.scale, { x: 1, y: 1, duration: 0.3, ease: 'elastic.out(1.2, 0.4)' }, '<');
+    if (combo) {
+      gsap.to(p.body, { rotation: `+=${Math.PI * 2}`, duration: 0.5, ease: 'power2.inOut' });
+      this.sparkle(p.root.x, p.root.y - 20, SEAT_COLORS[seat], 18);
+      this.punch(0.03);
+    }
+  }
+
   /** Convert a board-space direction to the screen direction for eye tracking. */
   private screenDir(dx: number, dy: number): [number, number] {
     const r = this.viewRotation;
@@ -534,19 +661,15 @@ export class BoardView {
     gsap.to(p.root.scale, { x: 0, y: 0, duration: 0.3, ease: 'back.in', onComplete: () => { p.root.visible = false; } });
   }
 
-  /** Confetti across the whole screen and a victory dance. */
+  /** Confetti across the whole screen and the winner's victory dance. */
   celebrate(winner: number) {
     const p = this.pawns[winner];
     if (p) {
-      gsap.timeline({ repeat: 5 })
-        .to(p, { lift: 60, duration: 0.25, ease: 'power2.out' })
-        .to(p.body.scale, { x: 0.85, y: 1.2, duration: 0.25 }, '<')
-        .to(p, { lift: 0, duration: 0.22, ease: 'bounce.out' })
-        .to(p.body.scale, { x: 1.2, y: 0.85, duration: 0.1 })
-        .to(p.body.scale, { x: 1, y: 1, duration: 0.1 });
-      gsap.to(p.body, { rotation: `+=${Math.PI * 4}`, duration: 1.2, ease: 'power2.inOut', delay: 0.3 });
+      this.dance(p, this.looks[winner]?.dance ?? 'classic');
       this.sparkle(p.root.x, p.root.y, SEAT_COLORS[winner], 40);
     }
+    // Everyone else is a bit gutted.
+    for (const o of this.pawns) if (o !== p && o.root.visible) o.setMood('sad', 4000);
     this.punch(0.06);
     const w = this.app.screen.width, h = this.app.screen.height;
     const burst = (delay: number) => window.setTimeout(() => {
@@ -563,6 +686,124 @@ export class BoardView {
       }
     }, delay);
     burst(0); burst(600); burst(1300);
+  }
+
+  /** Victory dances (catalog in shared/cosmetics.ts; previews in wardrobe.css). */
+  private dance(p: PawnSprite, id: string) {
+    const r0 = -this.viewRotation;
+    const col = SEAT_COLORS[p.seat];
+    p.hopping = true;
+    p.setMood('happy', 6000);
+    const done = () => {
+      p.hopping = false;
+      p.sway = 0;
+      p.lift = 0;
+      p.body.rotation = r0;
+      p.body.scale.set(1);
+    };
+    const tl = gsap.timeline({ onComplete: done });
+    switch (id) {
+      case 'wiggle':
+        for (let i = 0; i < 8; i++) {
+          const d = i % 2 ? -1 : 1;
+          tl.to(p, { sway: 16 * d, lift: 14, duration: 0.16, ease: 'sine.inOut' })
+            .to(p.body, { rotation: r0 + 0.35 * d, duration: 0.16, ease: 'sine.inOut' }, '<')
+            .to(p, { lift: 0, duration: 0.12, ease: 'power2.in' });
+        }
+        tl.to(p, { sway: 0, duration: 0.15 }).to(p.body, { rotation: r0, duration: 0.15 }, '<');
+        break;
+      case 'jelly':
+        for (let i = 0; i < 6; i++) {
+          tl.to(p.body.scale, { x: 1.45, y: 0.6, duration: 0.14, ease: 'power2.out' })
+            .to(p.body.scale, { x: 0.7, y: 1.4, duration: 0.14, ease: 'power2.inOut' })
+            .to(p, { lift: 30, duration: 0.14, ease: 'power2.out' }, '<')
+            .to(p, { lift: 0, duration: 0.16, ease: 'bounce.out' });
+        }
+        tl.to(p.body.scale, { x: 1, y: 1, duration: 0.5, ease: 'elastic.out(1.4, 0.3)' });
+        break;
+      case 'flip':
+        for (let i = 0; i < 3; i++) {
+          tl.to(p.body.scale, { x: 1.25, y: 0.75, duration: 0.1 })
+            .to(p, { lift: 120, duration: 0.3, ease: 'power2.out' })
+            .to(p.body.scale, { x: 0.9, y: 1.1, duration: 0.1 }, '<')
+            .to(p.body, { rotation: `-=${Math.PI * 2}`, duration: 0.55, ease: 'power1.inOut' }, '<')
+            .to(p, { lift: 0, duration: 0.25, ease: 'power2.in' }, '-=0.25')
+            .add(() => { sfx.land(); this.dust(p.root.x, p.root.y + 18, col, 10); });
+        }
+        break;
+      case 'disco': {
+        const rainbow = [0xff5a5f, 0xffc93c, 0x59d86b, 0x3ec1ff, 0x8f63ff, 0xff6fcf];
+        for (let i = 0; i < 10; i++) {
+          const d = i % 2 ? -1 : 1;
+          tl.to(p, { sway: 12 * d, lift: 18, duration: 0.15, ease: 'power1.out' })
+            .to(p.body, { rotation: r0 + 0.25 * d, duration: 0.15 }, '<')
+            .add(() => {
+              for (let k = 0; k < 6; k++) {
+                const a = Math.random() * Math.PI * 2;
+                this.fx.spawn({
+                  x: p.root.x, y: p.root.y - 70, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220,
+                  size: 9, color: rainbow[(i + k) % rainbow.length], life: 0.6, gravity: 0, shape: 'star',
+                });
+              }
+            })
+            .to(p, { lift: 0, duration: 0.12 });
+        }
+        tl.to(p, { sway: 0, duration: 0.1 }).to(p.body, { rotation: r0, duration: 0.1 }, '<');
+        break;
+      }
+      case 'tornado': {
+        let n = 0;
+        tl.to(p, { lift: 90, duration: 1.4, ease: 'power2.inOut' })
+          .to(p.body, {
+            rotation: r0 + Math.PI * 12, duration: 1.8, ease: 'power2.inOut',
+            onUpdate: () => {
+              if (n++ % 2) return;
+              const a = n * 0.7;
+              this.fx.spawn({
+                x: p.root.x + Math.cos(a) * 44, y: p.root.y - p.lift + Math.sin(a) * 14, vx: -Math.sin(a) * 120, vy: -60,
+                size: 7, color: n % 4 ? 0xffffff : col, life: 0.5, gravity: 0, shape: 'circle',
+              });
+            },
+          }, '<')
+          .to(p.body.scale, { x: 0.7, y: 1.3, duration: 0.9, yoyo: true, repeat: 1 }, '<')
+          .to(p, { lift: 0, duration: 0.35, ease: 'bounce.out' })
+          .add(() => { this.shake(8); this.dust(p.root.x, p.root.y + 18, col, 18); })
+          .set(p.body, { rotation: r0 });
+        break;
+      }
+      case 'rocket': {
+        let n = 0;
+        tl.to(p.body.scale, { x: 1.3, y: 0.65, duration: 0.35, ease: 'power2.in' })
+          .to(p, { sway: 2, duration: 0.03, yoyo: true, repeat: 7 }, '<')
+          .add(() => { sfx.jump(); this.shake(6); })
+          .to(p.body.scale, { x: 0.75, y: 1.35, duration: 0.15 })
+          .to(p, {
+            lift: 260, duration: 0.7, ease: 'power3.out',
+            onUpdate: () => {
+              for (let k = 0; k < 2; k++) {
+                this.fx.spawn({
+                  x: p.root.x + (Math.random() - 0.5) * 24, y: p.root.y - p.lift + 30, vx: (Math.random() - 0.5) * 80,
+                  vy: 160 + Math.random() * 120, size: 10 + Math.random() * 8,
+                  color: n++ % 3 ? 0xff7b29 : 0xffd23f, life: 0.45, gravity: 0, shape: 'circle',
+                });
+              }
+            },
+          }, '<')
+          .add(() => this.sparkle(p.root.x, p.root.y - 260, col, 30))
+          .to(p, { lift: 0, duration: 0.55, ease: 'bounce.out', delay: 0.15 })
+          .to(p.body.scale, { x: 1, y: 1, duration: 0.4, ease: 'elastic.out(1.2, 0.4)' });
+        break;
+      }
+      default:
+        // Happy Hop: the original bounce and spin.
+        tl.add(gsap.timeline({ repeat: 5 })
+          .to(p, { lift: 60, duration: 0.25, ease: 'power2.out' })
+          .to(p.body.scale, { x: 0.85, y: 1.2, duration: 0.25 }, '<')
+          .to(p, { lift: 0, duration: 0.22, ease: 'bounce.out' })
+          .to(p.body.scale, { x: 1.2, y: 0.85, duration: 0.1 })
+          .to(p.body.scale, { x: 1, y: 1, duration: 0.1 }));
+        tl.to(p.body, { rotation: `+=${Math.PI * 4}`, duration: 1.2, ease: 'power2.inOut' }, 0.3);
+    }
   }
 
   /** Screen position (CSS px, relative to the canvas) of a seat's pawn. */
@@ -832,8 +1073,8 @@ export class BoardView {
       // Lift and bob are along the screen's up direction, so undo the board rotation.
       const up = -(p.lift + Math.max(0, bob));
       const r = this.viewRotation;
-      p.body.x = Math.sin(r) * up;
-      p.body.y = Math.cos(r) * up;
+      p.body.x = Math.sin(r) * up + Math.cos(r) * p.sway;
+      p.body.y = Math.cos(r) * up - Math.sin(r) * p.sway;
       p.shadow.scale.set(1 - Math.min(0.5, p.lift / 180));
       if (p.aura.visible) {
         p.aura.scale.set(1 + Math.sin(t * 8) * 0.12);
