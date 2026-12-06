@@ -73,7 +73,7 @@ export class GameScreen {
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
           <div class="actions">
-            <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↶<span class="lbl"> Undo</span><span class="ucount"></span></button>
+            <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↩️<span class="lbl"> Undo</span><span class="ucount"></span></button>
             <div class="seg" role="group" aria-label="Action">
               <button data-act="move" class="on">🚶 Move</button>
               <button data-act="wall" class="wall">🧱 Wall <span class="wallcount"></span></button>
@@ -649,7 +649,11 @@ export class GameScreen {
     if (this.tray) { this.tray.remove(); this.tray = null; return; }
     sfx.click();
     const all: Emote[] = [...EMOTES, ...unlockedEmotes(level())];
-    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map((e) => `<button data-e="${e}">${e}</button>`).join('')}</div>`);
+    // Plain-text emotes (like GG) get a smaller font so they fit the tile.
+    const btn = (e: string) => `<button data-e="${e}"${/^[\x20-\x7e]+$/.test(e) ? ' class="txt"' : ''}>${e}</button>`;
+    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${all.map(btn).join('')}</div>`);
+    const anchor = this.q('[data-act=emote]');
+    this.tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
     this.tray.addEventListener('click', (ev) => {
       const b = (ev.target as HTMLElement).closest<HTMLElement>('[data-e]');
       if (!b) return;

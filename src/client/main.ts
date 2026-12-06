@@ -606,7 +606,7 @@ function howTo() {
       <li>Walls are two cells long and can't cross other walls. You can never fully block anyone's path.</li>
       <li>Face to face with another pawn? <b>Jump over it!</b> If a wall or pawn is behind it, hop diagonally.</li>
       <li>2 players get 10 walls each, 4 players get 5. Online turns last 30 seconds.</li>
-      <li><b>Oops?</b> Tap <b>↶ Undo</b> to ask to take back your last move. It only happens if your opponents say OK (bots always do). ${MAX_UNDOS} undos per game.</li>
+      <li><b>Oops?</b> Tap <b>↩️ Undo</b> to ask to take back your last move. It only happens if your opponents say OK (bots always do). ${MAX_UNDOS} undos per game.</li>
     </ol>
     <p class="muted">Desktop: hover a groove to preview a wall, right-click or R to rotate, Ctrl+Z to ask for an undo. Phone: tap 🧱 Wall, tap a spot, tap again to place.</p>`);
 }
