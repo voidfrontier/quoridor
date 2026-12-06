@@ -6,8 +6,8 @@
 //   are queued and flushed once it loads.
 // - The guest id (src/client/guest.ts) is the distinct id, so a player's games line up
 //   with their profile, leaderboard row and server logs.
-// - Events go through the Worker at /qpx (see src/server/posthog-proxy.ts) so ad
-//   blockers don't drop them. Set VITE_POSTHOG_HOST to send them elsewhere.
+// - Events go through PostHog's managed reverse proxy on our own subdomain
+//   (VITE_POSTHOG_HOST), so ad blockers don't drop them and no Worker requests are spent.
 
 import type { PostHogInterface as PostHog } from 'posthog-js';
 import { guest } from './guest';
@@ -50,7 +50,7 @@ export function initAnalytics() {
       .then(({ default: posthog }) => {
         const g = guest();
         posthog.init(KEY, {
-          api_host: env.VITE_POSTHOG_HOST || `${location.origin}/qpx`,
+          api_host: env.VITE_POSTHOG_HOST || 'https://us.i.posthog.com',
           ui_host: UI_HOST,
           defaults: '2026-08-30',
           person_profiles: 'identified_only',

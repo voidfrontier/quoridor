@@ -4,7 +4,6 @@
 import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
 import { leaderboard, profile } from './db';
 import type { Env } from './env';
-import { PROXY_PREFIX, posthogProxy } from './posthog-proxy';
 import type { InitBody } from './room';
 
 export { Room } from './room';
@@ -12,13 +11,12 @@ export { Matchmaker } from './matchmaker';
 export { Presence } from './presence';
 
 export default {
-  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
       if (p === '/api/health') return json({ ok: true });
 
-      if (p === PROXY_PREFIX || p.startsWith(`${PROXY_PREFIX}/`)) return posthogProxy(req, ctx);
 
       if (p === '/api/rooms' && req.method === 'POST') {
         const body = (await req.json().catch(() => ({}))) as { size?: number };

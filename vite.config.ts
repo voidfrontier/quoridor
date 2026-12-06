@@ -11,10 +11,9 @@ export default defineConfig({
   plugins: [seo(), serviceWorker({ template: 'src/sw.template.js', appVersion: pkg.version })],
   build: { outDir: 'dist', emptyOutDir: true, chunkSizeWarningLimit: 1200 },
   server: {
-    // `npm run dev` serves the frontend; API, WebSockets and the analytics proxy go to `wrangler dev`.
+    // `npm run dev` serves the frontend; API and WebSockets go to `wrangler dev`.
     proxy: {
       '/api': { target: 'http://localhost:8787', ws: true },
-      '/qpx': { target: 'http://localhost:8787' },
     },
   },
 });

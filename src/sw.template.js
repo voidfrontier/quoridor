@@ -6,7 +6,7 @@
 // - Hashed /assets/* files are cache first; their names change on every build.
 // - Each build gets its own cache. A new worker waits until the page says it's safe
 //   (not mid-game), then takes over, deletes the old cache and the page reloads.
-// - /sw.js, /api, /qpx and /whatsnew.json are never cached.
+// - /sw.js, /api and /whatsnew.json are never cached.
 /* eslint-disable */
 const VERSION = '__SW_VERSION__';
 const PRECACHE = __SW_PRECACHE__;
@@ -38,7 +38,7 @@ self.addEventListener('activate', (e) => {
 
 function neverCache(url) {
   const p = url.pathname;
-  return p === '/sw.js' || p === '/whatsnew.json' || p.startsWith('/api/') || p.startsWith('/qpx/');
+  return p === '/sw.js' || p === '/whatsnew.json' || p.startsWith('/api/');
 }
 
 async function navigate(req) {
