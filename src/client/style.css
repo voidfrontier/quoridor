@@ -37,6 +37,10 @@ body { background: transparent; }
 #bg {
   position: fixed;
   inset: 0;
+  /* iOS home-screen apps can end the fixed viewport above the home indicator, leaving a bare
+     band there. Reach past it; any overflow is off-screen where the viewport already covers it. */
+  top: calc(-1 * env(safe-area-inset-top, 0px));
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
   background:
     radial-gradient(circle at 15% 20%, rgba(255, 255, 255, .18) 0 60px, transparent 61px),
     radial-gradient(circle at 85% 75%, rgba(255, 255, 255, .14) 0 90px, transparent 91px),
