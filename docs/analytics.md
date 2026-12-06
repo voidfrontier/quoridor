@@ -10,7 +10,7 @@ Build-time variables (Vite), set in `.env.production`:
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `VITE_POSTHOG_KEY` | project key | Public project key. Analytics is off when empty. |
-| `VITE_POSTHOG_HOST` | `<origin>/qpx` | Where events go. Default is the Worker proxy below. |
+| `VITE_POSTHOG_HOST` | `https://us.i.posthog.com` | Where events go. Production uses the managed proxy below. |
 | `VITE_POSTHOG_UI_HOST` | `https://us.posthog.com` | PostHog app URL (toolbar links). |
 | `VITE_POSTHOG_REPLAY_SAMPLE` | `1` | Share of sessions recorded, 0 to 1. |
 | `VITE_POSTHOG_DEV` | unset | `1` sends events from `npm run dev` too. |
@@ -90,18 +90,17 @@ DOM replay cannot see, so canvas capture is on with light settings:
   replay retention. The PostHog project is shared with other apps, so the quota is too.
   Lower `VITE_POSTHOG_REPLAY_SAMPLE` (for example `0.3`) if recordings run out.
   Without a card on file PostHog stops ingesting at the limit rather than billing.
-- Cloudflare Workers free plan: 100,000 requests per day for the whole Worker. Every
-  proxied request (event batches every few seconds, replay chunks while a player is active)
-  counts. An actively playing person sends roughly 20 to 40 requests a minute with replay on.
-  If the Worker gets near the limit, the game API would fail too, so either lower the replay
-  sample rate or switch `VITE_POSTHOG_HOST` to PostHog's free managed reverse proxy
-  (a CNAME on your own domain, set up in PostHog organization settings), which costs no
-  Worker requests.
+- Cloudflare: analytics costs no Workers requests. Until Dec 2026 events went through a
+  Worker proxy at `/qpx`, and session replay alone was about 1,000 requests per player-hour,
+  the largest share of the Workers free plan (100,000 requests/day). It was replaced by the
+  managed proxy below.
 
 ## Proxy
 
-`src/server/posthog-proxy.ts` forwards `/qpx/*` to `us.i.posthog.com`, and `/qpx/static/*`
-and `/qpx/array/*` to `us-assets.i.posthog.com` (cached at the edge), following PostHog's
-Cloudflare Workers guide. It strips cookies and non-PostHog authorization headers and passes
-the player's IP as `X-Forwarded-For` for GeoIP. The path is deliberately not called
-`/analytics` or `/posthog`, which ad blockers match.
+Production sends events to `https://sinyal.gsphomelab.org`, a PostHog **managed reverse
+proxy** (free on PostHog Cloud). It is set up in PostHog under Organization settings > Proxy,
+with a `CNAME sinyal -> <id>.proxy-us.posthog.com` record in Cloudflare DNS for
+gsphomelab.org. The record must stay **DNS only (grey cloud)**: proxied (orange) breaks
+PostHog's certificate. Traffic goes from the browser straight to PostHog's proxy, so it never
+touches our Worker. The subdomain is deliberately neutral; ad blockers match names like
+`analytics`, `tracking` or `posthog`.

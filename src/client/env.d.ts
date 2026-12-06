@@ -5,7 +5,7 @@ declare const __APP_VERSION__: string;
 interface ImportMetaEnv {
   /** PostHog project key (public). Analytics is off when empty. */
   readonly VITE_POSTHOG_KEY?: string;
-  /** Where events are sent. Defaults to the Worker proxy at `<origin>/qpx`. */
+  /** Where events are sent: the PostHog managed proxy. Defaults to PostHog US directly. */
   readonly VITE_POSTHOG_HOST?: string;
   /** PostHog app URL for links from the toolbar. Defaults to https://us.posthog.com. */
   readonly VITE_POSTHOG_UI_HOST?: string;

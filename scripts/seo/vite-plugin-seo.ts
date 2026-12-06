@@ -15,7 +15,6 @@ export function robotsTxt(site: string): string {
     'User-agent: *',
     'Allow: /',
     'Disallow: /api/',
-    'Disallow: /qpx/',
     '',
     `Sitemap: ${site}/sitemap.xml`,
     '',
