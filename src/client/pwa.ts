@@ -154,21 +154,17 @@ function initInstall() {
   });
 }
 
-/** Adds an "Install the app" chip to the menu when the browser allows installing. */
-export function mountInstallChip(parent: HTMLElement) {
+/**
+ * Adds an "Install the app" chip to the menu when the browser allows installing.
+ * Call the returned function when the menu goes away, or the menu stays in memory.
+ */
+export function mountInstallChip(parent: HTMLElement): () => void {
   const chip = el(`
     <div class="install-chip" hidden>
       <button class="install-go" type="button"><span class="emoji">📲</span> Install the app for full-screen play</button>
       <button class="install-x" type="button" aria-label="Hide">✕</button>
     </div>`);
-  let shown = false;
   const sync = () => {
-    // Once the menu has been shown and then left, stop listening.
-    if (chip.isConnected) shown = true;
-    else if (shown) {
-      listeners.delete(sync);
-      return;
-    }
     chip.hidden = !canInstall() || dismissed();
   };
   chip.querySelector('.install-go')!.addEventListener('click', () => {
@@ -185,6 +181,7 @@ export function mountInstallChip(parent: HTMLElement) {
   parent.appendChild(chip);
   listeners.add(sync);
   sync();
+  return () => { listeners.delete(sync); };
 }
 
 async function install() {

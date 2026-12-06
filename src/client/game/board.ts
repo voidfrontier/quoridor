@@ -38,6 +38,20 @@ export interface BoardCallbacks {
   onInvalid(): void;
 }
 
+/** Stops every GSAP tween on a display object, its scale and all its children. */
+function killTweensDeep(node: Container) {
+  gsap.killTweensOf([node, node.scale]);
+  for (const c of node.children) killTweensDeep(c);
+}
+
+/** Empties a layer, stopping tweens (a hint dot pops in after a delay) before destroying. */
+function clearLayer(layer: Container) {
+  for (const c of layer.removeChildren()) {
+    killTweensDeep(c);
+    c.destroy();
+  }
+}
+
 class PawnSprite {
   root = new Container();
   shadow = new Graphics();
@@ -59,6 +73,7 @@ class PawnSprite {
   halfLids = new Graphics();
   mood: Mood | null = null;
   private moodTimer = 0;
+  private blinkTimer = 0;
 
   constructor(readonly seat: number, hat?: string) {
     const col = SEAT_COLORS[seat];
@@ -116,7 +131,7 @@ class PawnSprite {
   blink() {
     if (this.mood === 'smirk') return;
     this.lids.visible = true;
-    window.setTimeout(() => { this.lids.visible = false; }, 110);
+    this.blinkTimer = window.setTimeout(() => { this.lids.visible = false; }, 110);
   }
 
   /** Pull a face for a while, then go back to the usual smile. */
@@ -124,6 +139,15 @@ class PawnSprite {
     window.clearTimeout(this.moodTimer);
     this.drawFace(mood);
     if (mood) this.moodTimer = window.setTimeout(() => this.drawFace(null), ms);
+  }
+
+  /** Destroys the sprite with its tweens and timers, so nothing keeps animating it. */
+  dispose() {
+    window.clearTimeout(this.moodTimer);
+    window.clearTimeout(this.blinkTimer);
+    gsap.killTweensOf(this);
+    killTweensDeep(this.root);
+    this.root.destroy({ children: true });
   }
 
   private drawFace(mood: Mood | null) {
@@ -196,6 +220,9 @@ export class BoardView {
   private busy = false;
   private blinkTimer = 0;
   private danger = new Set<number>();
+  /** Timelines this board started. Killing a target's tweens leaves its timeline (and the
+   * callbacks in it) running, so destroy() kills these as a whole. */
+  private timelines = new Set<gsap.core.Timeline>();
   onDanger: (seat: number, steps: number) => void = () => {};
   onPendingChange: (w: Wall | null) => void = () => {};
 
@@ -247,14 +274,30 @@ export class BoardView {
 
   whenReady() { return this.ready; }
 
+  private timeline(vars?: gsap.TimelineVars): gsap.core.Timeline {
+    if (this.timelines.size > 32) {
+      for (const t of this.timelines) if (t.progress() === 1 && !t.isActive()) this.timelines.delete(t);
+    }
+    const tl = gsap.timeline(vars);
+    this.timelines.add(tl);
+    return tl;
+  }
+
   destroy() {
     this.destroyed = true;
     this.resizeObs?.disconnect();
-    gsap.killTweensOf(this.root);
+    // Tweens outlive the objects they animate: the turn ring's pulse repeats forever and would
+    // keep every finished game's pawns alive (and animated) after the board is gone.
+    for (const t of this.timelines) t.kill();
+    this.timelines.clear();
+    for (const p of this.pawns) p.dispose();
+    this.pawns = [];
+    killTweensDeep(this.root);
     try { this.app.destroy(true, { children: true }); } catch { /* not initialised yet */ }
   }
 
   private layout() {
+    if (this.destroyed) return;
     const w = this.app.screen.width, h = this.app.screen.height;
     const s = Math.min(w, h) / BOARD * 0.98;
     this.root.scale.set(s);
@@ -326,7 +369,7 @@ export class BoardView {
     this.state = s;
     this.drawTints(s);
     // Pawns
-    for (const p of this.pawns) p.root.destroy({ children: true });
+    for (const p of this.pawns) p.dispose();
     this.pawns = [];
     for (let i = 0; i < s.n; i++) {
       const p = new PawnSprite(i, this.looks[i]?.hat);
@@ -338,7 +381,7 @@ export class BoardView {
       this.pawns.push(p);
     }
     // Walls
-    this.wallsLayer.removeChildren().forEach((c) => c.destroy());
+    clearLayer(this.wallsLayer);
     this.wallSprites.clear();
     for (const w of s.walls) this.wallsLayer.addChild(this.makeWall(w, w.by));
     this.danger.clear();
@@ -373,7 +416,7 @@ export class BoardView {
     if (this.destroyed) return;
     this.busy = true;
     this.clearHover();
-    this.hints.removeChildren().forEach((c) => c.destroy());
+    clearLayer(this.hints);
     const before = this.state!;
     this.state = after;
     try {
@@ -403,7 +446,7 @@ export class BoardView {
     this.busy = true;
     this.clearHover();
     this.cancelPending();
-    this.hints.removeChildren().forEach((c) => c.destroy());
+    clearLayer(this.hints);
     this.state = after;
     const kept = new Set(after.walls.map((w) => `${w.x},${w.y},${w.o}`));
     const tasks: Promise<void>[] = [];
@@ -435,7 +478,7 @@ export class BoardView {
     return new Promise((resolve) => {
       p.hopping = true;
       let n = 0;
-      gsap.timeline({
+      this.timeline({
         onComplete: () => {
           p.hopping = false;
           p.body.rotation = -this.viewRotation;
@@ -468,7 +511,7 @@ export class BoardView {
     this.wallSprites.delete(key);
     sfx.wallWhoosh();
     return new Promise((resolve) => {
-      gsap.timeline({
+      this.timeline({
         delay,
         onComplete: () => { g.destroy(); resolve(); },
       })
@@ -491,7 +534,7 @@ export class BoardView {
     if (isJump) sfx.jump(); else sfx.hop();
     return new Promise((resolve) => {
       p.hopping = true;
-      const tl = gsap.timeline({
+      const tl = this.timeline({
         onComplete: () => {
           p.hopping = false;
           sfx.land();
@@ -520,7 +563,7 @@ export class BoardView {
     g.scale.set(2.2);
     sfx.wallWhoosh();
     return new Promise((resolve) => {
-      gsap.timeline({ onComplete: resolve })
+      this.timeline({ onComplete: resolve })
         .to(g, { alpha: 1, duration: 0.1 })
         .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: 'power3.in' }, '<')
         .add(() => {
@@ -558,7 +601,7 @@ export class BoardView {
     switch (mood) {
       case 'angry': {
         // Shake with rage, puffs of steam from the head.
-        gsap.timeline().to(p, { sway: 5, duration: 0.04, yoyo: true, repeat: 9 }).to(p, { sway: 0, duration: 0.05 });
+        this.timeline().to(p, { sway: 5, duration: 0.04, yoyo: true, repeat: 9 }).to(p, { sway: 0, duration: 0.05 });
         gsap.fromTo(p.body.scale, { x: 1.15, y: 0.88 }, { x: 1, y: 1, duration: 0.5, ease: 'elastic.out(1.2, 0.4)' });
         for (let i = 0; i < 6; i++) {
           window.setTimeout(() => {
@@ -573,10 +616,10 @@ export class BoardView {
         break;
       }
       case 'smirk':
-        gsap.timeline()
+        this.timeline()
           .to(p.body.scale, { x: 1.08, y: 0.94, duration: 0.12 })
           .to(p.body.scale, { x: 1, y: 1, duration: 0.4, ease: 'elastic.out(1.2, 0.4)' });
-        gsap.timeline().to(p, { sway: -4, duration: 0.18 }).to(p, { sway: 0, duration: 0.3, ease: 'back.out(3)' });
+        this.timeline().to(p, { sway: -4, duration: 0.18 }).to(p, { sway: 0, duration: 0.3, ease: 'back.out(3)' });
         this.fx.spawn({ x: x + 26, y: y - 50, vx: 30, vy: -40, size: 14, color: 0xffe14d, life: 0.6, gravity: 0, shape: 'star' });
         break;
       case 'sad':
@@ -584,7 +627,7 @@ export class BoardView {
         break;
       case 'happy':
         if (!p.hopping) {
-          gsap.timeline().to(p, { lift: 24, duration: 0.14, ease: 'power2.out' }).to(p, { lift: 0, duration: 0.25, ease: 'bounce.out' });
+          this.timeline().to(p, { lift: 24, duration: 0.14, ease: 'power2.out' }).to(p, { lift: 0, duration: 0.25, ease: 'bounce.out' });
         }
         break;
     }
@@ -595,7 +638,7 @@ export class BoardView {
     const p = this.pawns[seat];
     if (!p || !p.root.visible || p.hopping || this.destroyed) return;
     const h = combo ? 60 : 22;
-    gsap.timeline()
+    this.timeline()
       .to(p.body.scale, { x: 1.15, y: 0.85, duration: 0.06 })
       .to(p, { lift: h, duration: combo ? 0.22 : 0.13, ease: 'power2.out' })
       .to(p.body.scale, { x: 0.9, y: 1.12, duration: 0.12 }, '<')
@@ -616,8 +659,9 @@ export class BoardView {
   }
 
   private shake(intensity: number) {
+    if (this.destroyed) return;
     const ox = this.root.x, oy = this.root.y;
-    const tl = gsap.timeline({ onComplete: () => this.layout() });
+    const tl = this.timeline({ onComplete: () => this.layout() });
     for (let i = 0; i < 6; i++) {
       const k = intensity * (1 - i / 6);
       tl.to(this.root, { x: ox + (Math.random() - 0.5) * k * 2, y: oy + (Math.random() - 0.5) * k * 2, duration: 0.035 });
@@ -627,13 +671,15 @@ export class BoardView {
 
   /** Short zoom punch, used for dramatic moments. */
   punch(amount = 0.04) {
+    if (this.destroyed) return;
     const s = this.root.scale.x;
-    gsap.timeline()
+    this.timeline()
       .to(this.root.scale, { x: s * (1 + amount), y: s * (1 + amount), duration: 0.12, ease: 'power2.out' })
       .to(this.root.scale, { x: s, y: s, duration: 0.4, ease: 'elastic.out(1, 0.5)' });
   }
 
   private dust(x: number, y: number, color: number, n: number) {
+    if (this.destroyed) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 60 + Math.random() * 160;
@@ -645,6 +691,7 @@ export class BoardView {
   }
 
   private sparkle(x: number, y: number, color: number, n: number) {
+    if (this.destroyed) return;
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2;
       const sp = 150 + Math.random() * 250;
@@ -663,6 +710,7 @@ export class BoardView {
 
   /** Confetti across the whole screen and the winner's victory dance. */
   celebrate(winner: number) {
+    if (this.destroyed) return;
     const p = this.pawns[winner];
     if (p) {
       this.dance(p, this.looks[winner]?.dance ?? 'classic');
@@ -701,7 +749,7 @@ export class BoardView {
       p.body.rotation = r0;
       p.body.scale.set(1);
     };
-    const tl = gsap.timeline({ onComplete: done });
+    const tl = this.timeline({ onComplete: done });
     switch (id) {
       case 'wiggle':
         for (let i = 0; i < 8; i++) {
@@ -796,7 +844,7 @@ export class BoardView {
       }
       default:
         // Happy Hop: the original bounce and spin.
-        tl.add(gsap.timeline({ repeat: 5 })
+        tl.add(this.timeline({ repeat: 5 })
           .to(p, { lift: 60, duration: 0.25, ease: 'power2.out' })
           .to(p.body.scale, { x: 0.85, y: 1.2, duration: 0.25 }, '<')
           .to(p, { lift: 0, duration: 0.22, ease: 'bounce.out' })
@@ -867,8 +915,8 @@ export class BoardView {
 
   private refresh() {
     const s = this.state;
-    if (!s) return;
-    this.hints.removeChildren().forEach((c) => c.destroy());
+    if (!s || this.destroyed) return;
+    clearLayer(this.hints);
     this.legal = [];
     for (let i = 0; i < s.n; i++) {
       const p = this.pawns[i];
