@@ -1,6 +1,24 @@
 {
-  "latest": "1.6.0",
+  "latest": "1.7.0",
   "releases": [
+    {
+      "version": "1.7.0",
+      "date": "2026-12-06",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Throw stickers across the board from pawn to pawn"
+        },
+        {
+          "kind": "fix",
+          "text": "Grow the iOS home-screen app to the full screen height"
+        },
+        {
+          "kind": "fix",
+          "text": "Stop leaking board tweens, timers and old menus after leaving a game"
+        }
+      ]
+    },
     {
       "version": "1.6.0",
       "date": "2026-12-06",

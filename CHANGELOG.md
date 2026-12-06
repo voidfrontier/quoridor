@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.7.0](https://github.com/voidfrontier/quoridor/compare/v1.6.0...v1.7.0) (2026-12-06)
+
+### Features
+
+- throw stickers across the board from pawn to pawn ([af013e9](https://github.com/voidfrontier/quoridor/commit/af013e9a3037bdd415356e028aa710ced366c0f7))
+
+### Bug Fixes
+
+- grow the iOS home-screen app to the full screen height ([49b6ed3](https://github.com/voidfrontier/quoridor/commit/49b6ed3b410d0d004616fd81483ac73fb160c1e5))
+- stop leaking board tweens, timers and old menus after leaving a game ([b172b8f](https://github.com/voidfrontier/quoridor/commit/b172b8ffdd1bae54093cfb9eb6521a7892fe9ff2))
+
 ## [1.6.0](https://github.com/voidfrontier/quoridor/compare/v1.5.2...v1.6.0) (2026-12-06)
 
 ### Features
