@@ -1,6 +1,16 @@
 {
-  "latest": "1.5.1",
+  "latest": "1.5.2",
   "releases": [
+    {
+      "version": "1.5.2",
+      "date": "2026-12-06",
+      "items": [
+        {
+          "kind": "fix",
+          "text": "Extend the background under the iOS home indicator"
+        }
+      ]
+    },
     {
       "version": "1.5.1",
       "date": "2026-12-06",

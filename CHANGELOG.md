@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.5.2](https://github.com/voidfrontier/quoridor/compare/v1.5.1...v1.5.2) (2026-12-06)
+
+### Bug Fixes
+
+- extend the background under the iOS home indicator ([365517e](https://github.com/voidfrontier/quoridor/commit/365517e0547c6b38a8502763a8205d2c32adcb49))
+
 ## [1.5.1](https://github.com/voidfrontier/quoridor/compare/v1.5.0...v1.5.1) (2026-12-06)
 
 ### Bug Fixes
