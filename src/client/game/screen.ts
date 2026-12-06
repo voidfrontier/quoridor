@@ -34,6 +34,8 @@ export class GameScreen {
   private board: BoardView;
   private s: Session;
   private queue: Promise<void> = Promise.resolve();
+  /** Set once the screen is gone: queued events and pending timers must not touch it. */
+  private destroyed = false;
   private off: () => void;
   private raf = 0;
   private lastTick = -1;
@@ -118,11 +120,11 @@ export class GameScreen {
       this.onButton(b.dataset.act!);
     });
     window.addEventListener('keydown', this.keyHandler);
-    this.off = this.s.on((e) => { this.queue = this.queue.then(() => this.onEvent(e)); });
+    this.off = this.s.on((e) => { this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e))); });
 
     this.board.setViewSeat(this.s.viewSeat, n);
     this.board.setLooks(this.looks());
-    void this.board.sync(this.s.state).then(() => this.afterChange(true));
+    void this.board.sync(this.s.state).then(() => { if (!this.destroyed) this.afterChange(true); });
     this.renderPlayers();
     this.updateWatchers();
     this.loop();
@@ -137,6 +139,8 @@ export class GameScreen {
   }
 
   destroy() {
+    if (this.destroyed) return;
+    this.destroyed = true;
     this.endMatch('abandoned');
     this.off();
     cancelAnimationFrame(this.raf);
@@ -299,6 +303,7 @@ export class GameScreen {
   }
 
   private afterChange(fresh: boolean) {
+    if (this.destroyed) return;
     const st = this.s.state;
     this.renderPlayers();
     if (st.winner !== null) {
@@ -1024,6 +1029,7 @@ export class GameScreen {
     const hotseat = me === null;
     const watching = this.s.watching;
     window.setTimeout(() => {
+      if (this.destroyed) return;
       this.board.celebrate(w);
       if (iWon || hotseat || this.s.seats[w]?.kind === 'local') sfx.win(); else sfx.lose();
       buzz(iWon ? [60, 40, 60, 40, 120] : 80);

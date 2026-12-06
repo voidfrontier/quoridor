@@ -141,7 +141,7 @@ function menu() {
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
   });
-  mountInstallChip(node);
+  const offInstall = mountInstallChip(node);
   void whatsNewHasUnseen().then((unseen) => {
     if (unseen) node.querySelector('.wn-dot')?.removeAttribute('hidden');
   });
@@ -150,7 +150,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); chip.stop(); });
+  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); });
 }
 
 // ------------------------------------------------------------ live games
