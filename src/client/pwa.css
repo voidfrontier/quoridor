@@ -32,6 +32,20 @@ textarea {
   -webkit-touch-callout: default;
 }
 
+/* iOS home-screen apps with a black-translucent status bar launch with a viewport one status bar
+   short, and WebKit stops drawing fixed content (#bg, #app) at that short edge, leaving a bare
+   strip behind the home indicator (WebKit bug 301108). Making the root as tall as the screen
+   grows the viewport back to full height. min() keeps it from overshooting where the status bar
+   is opaque (top inset 0). */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html {
+    height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+  }
+}
+html.standalone {
+  height: min(100lvh, calc(100% + env(safe-area-inset-top, 0px)));
+}
+
 /* No body background in standalone: <html> already paints the purple under the iOS status bar,
    and a body background would cover #bg and hide the chosen pattern (see style.css). */
 
