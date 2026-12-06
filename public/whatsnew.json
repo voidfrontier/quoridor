@@ -1,6 +1,24 @@
 {
-  "latest": "1.5.2",
+  "latest": "1.6.0",
   "releases": [
+    {
+      "version": "1.6.0",
+      "date": "2026-12-06",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Taunt your friends! Cheeky emotes, throw 🍅 and 💩, emote combos, pawns that pull faces and victory dances in the Wardrobe"
+        },
+        {
+          "kind": "fix",
+          "text": "Fill the iOS home-indicator strip and use an emoji undo icon"
+        },
+        {
+          "kind": "fix",
+          "text": "Centre emotes in the picker on iOS and open it under its button"
+        }
+      ]
+    },
     {
       "version": "1.5.2",
       "date": "2026-12-06",

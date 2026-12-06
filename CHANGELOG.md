@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.6.0](https://github.com/voidfrontier/quoridor/compare/v1.5.2...v1.6.0) (2026-12-06)
+
+### Features
+
+- taunts, throwable stickers, emote combos and victory dances ([6085b24](https://github.com/voidfrontier/quoridor/commit/6085b24f38cea3c90910e02e436527632afe5792))
+
+### Bug Fixes
+
+- fill the iOS home-indicator strip and use an emoji undo icon ([2d31ce4](https://github.com/voidfrontier/quoridor/commit/2d31ce44ebc90f5612d891e28126d555382f0337))
+- centre emotes in the picker on iOS and open it under its button ([d6354cb](https://github.com/voidfrontier/quoridor/commit/d6354cbdcfd9e4d70e3f16bf2a84ffcd11082b7d))
+
 ## [1.5.2](https://github.com/voidfrontier/quoridor/compare/v1.5.1...v1.5.2) (2026-12-06)
 
 ### Bug Fixes
