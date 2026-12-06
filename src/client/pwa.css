@@ -32,10 +32,8 @@ textarea {
   -webkit-touch-callout: default;
 }
 
-/* Keep the status bar area our colour when installed on iOS (black-translucent draws over the page). */
-html.standalone body {
-  background: #6c3cff;
-}
+/* No body background in standalone: <html> already paints the purple under the iOS status bar,
+   and a body background would cover #bg and hide the chosen pattern (see style.css). */
 
 /* Update pill: bottom, within thumb reach and above the home indicator. */
 .update-pill {
