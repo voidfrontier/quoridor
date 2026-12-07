@@ -1,6 +1,9 @@
 // Quoridor bots: easy / medium / hard. Pure functions over GameState so they
 // run the same in the browser (solo, hotseat helpers) and on the server
 // (filling empty seats, taking over for disconnected players, timeouts).
+//
+// 'champion' is the level above hard. Its real brain is shared/brain.ts, which runs in a
+// Web Worker in the browser only (see client/champion.ts). It is never used online.
 
 import {
   type Action, type GameState, type Pos, type Wall, WSIZE,
@@ -8,7 +11,10 @@ import {
   shortestPath,
 } from './rules';
 
-export type BotLevel = 'easy' | 'medium' | 'hard';
+export type BotLevel = 'easy' | 'medium' | 'hard' | 'champion';
+
+/** Levels a room on the server may seat (the champion thinks too hard for Workers CPU limits). */
+export const ONLINE_BOT_LEVELS: readonly BotLevel[] = ['easy', 'medium', 'hard'];
 
 type Rng = () => number;
 
@@ -167,7 +173,7 @@ export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.rand
     return best;
   }
 
-  // hard
+  // hard (and the champion's synchronous stand-in)
   if (s.n === 2) {
     const acts = legalActions(s, seat, true);
     // Order: pawn moves first (cheap and usually good) for better pruning.

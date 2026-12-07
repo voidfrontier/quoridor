@@ -85,6 +85,8 @@ describe('xpForGame', () => {
     expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'medium', won: true }))).toBe(30);
     expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'hard', won: true }))).toBe(50);
     expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'hard', won: false }))).toBe(20);
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'champion', won: true }))).toBe(105);
+    expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'champion', won: false }))).toBe(25);
   });
   it('adds the first win of the day, never for pass & play', () => {
     expect(sum(xpForGame({ ...base, mode: 'bot', botLevel: 'easy', won: true, firstWinToday: true }))).toBe(55);

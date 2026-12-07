@@ -1089,7 +1089,7 @@ export class GameScreen {
     const humansHere = s.seats.filter((x) => x.kind === 'local').length;
     if (humansHere === 0) return null;
     const bots = s.seats.filter((x) => x.kind === 'bot');
-    const rank = { easy: 0, medium: 1, hard: 2 } as const;
+    const rank = { easy: 0, medium: 1, hard: 2, champion: 3 } as const;
     const hardest = bots.map((b) => b.level ?? 'medium').sort((a, b) => rank[b] - rank[a])[0];
     const me = s.viewSeat;
     const mode = s.mode === 'online' ? 'online' : me !== null && bots.length ? 'bot' : 'hotseat';
