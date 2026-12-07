@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.8.0](https://github.com/voidfrontier/quoridor/compare/v1.7.2...v1.8.0) (2026-12-07)
+
+### Features
+
+- ready-made speech bubbles in many tones, said by players and bots ([0296f8e](https://github.com/voidfrontier/quoridor/commit/0296f8e4df1027f456dc4b57280b30ed60fca695))
+- game master mode from a secret localStorage key ([50b87a5](https://github.com/voidfrontier/quoridor/commit/50b87a5b7d9608aaf111e4818914c5a02f279dff))
+- Champion bot level above Hard, with a cocky number-one voice ([c5e6b2f](https://github.com/voidfrontier/quoridor/commit/c5e6b2f962e8ec68c06df8bf887bea83cfbeedc7))
+- open the GM door with 7 quick taps on the version label ([23c6ba8](https://github.com/voidfrontier/quoridor/commit/23c6ba8e1300c0620471ebbee9eea4951c847754))
+
+### Documentation
+
+- sequence diagrams for GM mode ([f3c3a03](https://github.com/voidfrontier/quoridor/commit/f3c3a033d9f80dc0d6ca8f2fb7600ca02770b1a4))
+
 ## [1.7.2](https://github.com/voidfrontier/quoridor/compare/v1.7.1...v1.7.2) (2026-12-06)
 
 ### Performance

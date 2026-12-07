@@ -1,6 +1,28 @@
 {
-  "latest": "1.7.2",
+  "latest": "1.8.0",
   "releases": [
+    {
+      "version": "1.8.0",
+      "date": "2026-12-07",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Quick chat! Pick a ready-made speech bubble from the emote tray: be nice, amazed, bossy, bored, cheeky or grumpy"
+        },
+        {
+          "kind": "new",
+          "text": "Game master mode from a secret localStorage key"
+        },
+        {
+          "kind": "new",
+          "text": "Champion bot level above Hard, with a cocky number-one voice"
+        },
+        {
+          "kind": "new",
+          "text": "Open the GM door with 7 quick taps on the version label"
+        }
+      ]
+    },
     {
       "version": "1.7.1",
       "date": "2026-12-06",
