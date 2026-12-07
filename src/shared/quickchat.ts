@@ -32,7 +32,7 @@ export const TONES: readonly Tone[] = [
   },
   {
     id: 'cocky', label: 'Boss', icon: '😎', color: '#fff1c2', mood: 'smirk',
-    phrases: ['Too easy 😎', 'Calculated.', 'Bow to me 👑', 'Born to win', 'Pro move ✨', 'Watch and learn'],
+    phrases: ['Too easy 😎', 'Calculated.', 'Bow to me 👑', 'Born to win', 'Pro move ✨', 'Watch and learn', 'I’m No. 1 ☝️', 'Still No. 1 👑'],
   },
   {
     id: 'dismiss', label: 'Meh', icon: '🙄', color: '#ece8f5', mood: 'smirk',
@@ -83,11 +83,15 @@ export function moodForPhrase(p: string): Mood | null {
  * - gloat: the bot just placed a nasty wall
  * - walled: someone just sent the bot the long way round
  * - win / lose: the game is over
+ * - lead: the bot just stepped ahead of every human (only the champion brags about that)
  */
-export type BotMoment = 'hello' | 'gloat' | 'walled' | 'win' | 'lose';
+export type BotMoment = 'hello' | 'gloat' | 'walled' | 'win' | 'lose' | 'lead';
 
-/** How a bot talks. 'cocky' is for the top bots that love to rub it in. */
-export type BotVoice = 'friendly' | 'cocky';
+/**
+ * How a bot talks. 'cocky' is for the top bots that love to rub it in; 'champ' is the
+ * Champion level, the number one, who never stops reminding you.
+ */
+export type BotVoice = 'friendly' | 'cocky' | 'champ';
 
 const BOT_LINES: Record<BotVoice, Record<BotMoment, readonly string[]>> = {
   friendly: {
@@ -96,6 +100,7 @@ const BOT_LINES: Record<BotVoice, Record<BotMoment, readonly string[]>> = {
     walled: ['Whoa!', 'Nice move!', 'Hmm…', 'Argh!'],
     win: ['Good game!', 'Well played!', 'Rematch?'],
     lose: ['Good game!', 'Well played!', 'Respect 🙏'],
+    lead: ['Catch me!'],
   },
   cocky: {
     hello: ['Watch and learn', 'Too easy 😎', 'Born to win'],
@@ -103,6 +108,15 @@ const BOT_LINES: Record<BotVoice, Record<BotMoment, readonly string[]>> = {
     walled: ['Is that all?', 'Cute move', 'Was that a wall?', 'You wish!'],
     win: ['Too easy 😎', 'Bow to me 👑', 'Calculated.', 'Watch and learn'],
     lose: ['Not fair!', 'You’ll pay!', 'Rematch?', 'Seriously?!'],
+    lead: ['Catch me!', 'Too slow 🐢'],
+  },
+  champ: {
+    hello: ['I’m No. 1 ☝️', 'Bow to me 👑', 'Watch and learn', 'Born to win'],
+    gloat: ['Too easy 😎', 'Calculated.', 'Bow to me 👑', 'I’m No. 1 ☝️', 'Bye bye! 👋', 'Too slow 🐢'],
+    walled: ['Is that all?', 'Cute move', 'Was that a wall?', 'Yawn… 🥱', 'Calculated.'],
+    win: ['Still No. 1 👑', 'I’m No. 1 ☝️', 'Too easy 😎', 'Bow to me 👑'],
+    lose: ['No way!', 'Not fair!', 'You’ll pay!', 'Rematch?'],
+    lead: ['Catch me!', 'Too slow 🐢', 'Not today!', 'I’m No. 1 ☝️', 'Yawn… 🥱', 'Try harder'],
   },
 };
 
@@ -138,6 +152,16 @@ const REPLIES: Record<BotVoice, Record<ToneId, readonly string[]>> = {
     mad: ['Whatever 🙄', 'Too easy 😎'],
     chat: ['Hmm…', 'Watch and learn'],
   },
+  champ: {
+    support: ['Calculated.', 'I’m No. 1 ☝️'],
+    amazed: ['Calculated.', 'Bow to me 👑', 'I’m No. 1 ☝️'],
+    cocky: ['You wish!', 'Cute move', 'Still No. 1 👑'],
+    dismiss: ['Watch and learn', 'Bow to me 👑'],
+    taunt: ['Not today!', 'Too slow 🐢', 'I’m No. 1 ☝️'],
+    oops: ['Too easy 😎', 'Yawn… 🥱'],
+    mad: ['Whatever 🙄', 'Too easy 😎', 'Still No. 1 👑'],
+    chat: ['Hmm…', 'Watch and learn', 'I’m No. 1 ☝️'],
+  },
 };
 
 /** What a bot says back when a player says phrase `p` (null when `p` isn't a phrase). */
@@ -153,11 +177,13 @@ export function botReply(p: string, voice: BotVoice = 'friendly', rand = Math.ra
 export const COCKY_LEVELS: ReadonlySet<string> = new Set<string>([]);
 
 export function voiceFor(level: string | undefined): BotVoice {
+  if (level === 'champion') return 'champ';
   return level && COCKY_LEVELS.has(level) ? 'cocky' : 'friendly';
 }
 
 /** How likely a bot speaks up at each moment (bots shouldn't talk every turn). */
 export const BOT_TALK_ODDS: Record<BotVoice, Record<BotMoment | 'reply', number>> = {
-  friendly: { hello: 0.4, gloat: 0.5, walled: 0.3, win: 0.7, lose: 0.6, reply: 0.6 },
-  cocky: { hello: 0.9, gloat: 0.8, walled: 0.6, win: 1, lose: 0.9, reply: 0.85 },
+  friendly: { hello: 0.4, gloat: 0.5, walled: 0.3, win: 0.7, lose: 0.6, lead: 0, reply: 0.6 },
+  cocky: { hello: 0.9, gloat: 0.8, walled: 0.6, win: 1, lose: 0.9, lead: 0, reply: 0.85 },
+  champ: { hello: 1, gloat: 1, walled: 0.9, win: 1, lose: 1, lead: 0.35, reply: 1 },
 };

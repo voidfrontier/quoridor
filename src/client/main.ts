@@ -515,7 +515,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
         <h2>${kind === 'bot' ? '🤖 Vs Bot' : '📱 Pass &amp; Play'}</h2>
         <p class="muted center">${kind === 'bot' ? 'Practice against the computer.' : 'Share one device and take turns.'}</p>
         ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
-        ${kind === 'bot' ? seg('level', [['easy', '😊 Easy'], ['medium', '😎 Medium'], ['hard', '😈 Hard']], 'medium') : '<div class="seats"></div>'}
+        ${kind === 'bot' ? seg('level', [['easy', '😊 Easy'], ['medium', '😎 Medium'], ['hard', '😈 Hard'], ['champion', '👑 Champ']], 'medium') : '<div class="seats"></div>'}
         <button class="btn green" data-act="go">▶ Play!</button>
       </div>
     </div>`);
@@ -526,7 +526,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
       <div class="seat"><div class="avatar c${i}"></div>
         <input class="text" maxlength="16" data-name="${i}" value="${esc(names[i])}" aria-label="${COLOR_NAMES[i]} name" />
         <select data-type="${i}">
-          ${[['local', '🙂 Human'], ['easy', '🤖 Easy'], ['medium', '🤖 Medium'], ['hard', '🤖 Hard']]
+          ${[['local', '🙂 Human'], ['easy', '🤖 Easy'], ['medium', '🤖 Medium'], ['hard', '🤖 Hard'], ['champion', '👑 Champion']]
             .map(([v, l]) => `<option value="${v}" ${types[i] === v ? 'selected' : ''}>${l}</option>`).join('')}
         </select>
       </div>`).join('');
@@ -547,15 +547,18 @@ function localSetup(kind: 'bot' | 'hotseat') {
     if (a === 'back') menu();
     if (a !== 'go') return;
     const botNames = ['Bumble', 'Pip', 'Waffles', 'Noodle'];
+    // The champions are the number one, and their names say so.
+    const champNames = ['Numero Uno', 'The Champ', 'Big Boss', 'Top Dog'];
+    const botName = (i: number, lv: BotLevel) => `${lv === 'champion' ? champNames[i] : botNames[i]} (bot)`;
     const cfg: LocalSeatConfig[] = Array.from({ length: size }, (_, i) => {
       if (kind === 'bot') {
         return i === 0 ? { kind: 'local', name: guest().name, cos: equipped() }
-          : { kind: 'bot', level, name: `${botNames[i]} (bot)` };
+          : { kind: 'bot', level, name: botName(i, level) };
       }
       const t = types[i];
       // Seat 1 is this device's owner; the others are friends on the same phone.
       return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16), cos: i === 0 ? equipped() : undefined }
-        : { kind: 'bot', level: t as BotLevel, name: `${botNames[i]} (bot)` };
+        : { kind: 'bot', level: t as BotLevel, name: botName(i, t as BotLevel) };
     });
     startLocal(kind, size, cfg);
   });

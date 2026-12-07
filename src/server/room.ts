@@ -3,7 +3,7 @@
 // and reconnect windows with alarms, and plays for bots.
 
 import { DurableObject } from 'cloudflare:workers';
-import { type BotLevel, bestPawnMove, chooseAction } from '../shared/bot';
+import { type BotLevel, ONLINE_BOT_LEVELS, bestPawnMove, chooseAction } from '../shared/bot';
 import {
   BOT_NAMES, BOT_THINK_MS, type ClientMsg, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
   RECONNECT_MS, type RoomPhase, type Sticker, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
@@ -374,7 +374,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     if (d.phase !== 'lobby' || seat !== d.hostSeat || d.matchmade) return this.err(ws, 'forbidden', 'Only the host can add bots.');
     if (!Number.isInteger(target) || target < 0 || target >= d.size) return;
-    if (!['easy', 'medium', 'hard'].includes(level)) return;
+    if (!ONLINE_BOT_LEVELS.includes(level)) return;
     const cur = d.seats[target];
     if (cur && !cur.bot) return;
     d.seats[target] = this.makeBot(level);
