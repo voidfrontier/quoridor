@@ -304,7 +304,7 @@ export interface XpGame {
   won: boolean;
   players: number;
   /** Bot difficulty (the hardest bot) for 'bot' games. */
-  botLevel?: 'easy' | 'medium' | 'hard';
+  botLevel?: 'easy' | 'medium' | 'hard' | 'champion';
   /** Rounds played (moves each). Very short games give nothing. */
   rounds: number;
   /** No win was rewarded yet today. */
@@ -325,8 +325,8 @@ export function xpForGame(g: XpGame): XpLine[] {
     if (g.won) lines.push({ label: g.players === 4 ? '4-player win' : 'Win', xp: g.players === 4 ? 50 : 35 });
   } else if (g.mode === 'bot') {
     const lv = g.botLevel ?? 'medium';
-    lines.push({ label: 'Game vs bot', xp: lv === 'hard' ? 20 : lv === 'medium' ? 15 : 10 });
-    if (g.won) lines.push({ label: `Beat ${lv} bot`, xp: lv === 'hard' ? 30 : lv === 'medium' ? 15 : 5 });
+    lines.push({ label: 'Game vs bot', xp: { champion: 25, hard: 20, medium: 15, easy: 10 }[lv] });
+    if (g.won) lines.push({ label: `Beat ${lv} bot`, xp: { champion: 80, hard: 30, medium: 15, easy: 5 }[lv] });
   } else {
     lines.push({ label: 'Pass & Play game', xp: 10 });
   }
