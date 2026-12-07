@@ -11,15 +11,7 @@
         },
         {
           "kind": "new",
-          "text": "Game master mode from a secret localStorage key"
-        },
-        {
-          "kind": "new",
           "text": "Champion bot level above Hard, with a cocky number-one voice"
-        },
-        {
-          "kind": "new",
-          "text": "Open the GM door with 7 quick taps on the version label"
         }
       ]
     },
