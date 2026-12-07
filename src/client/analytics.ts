@@ -120,6 +120,7 @@ export type AnalyticsEvent =
   | 'match_abandoned'
   | 'emote_sent'
   | 'taunt_sent'
+  | 'phrase_sent'
   | 'taunt_offered'
   | 'sticker_thrown'
   | 'spectate_started'

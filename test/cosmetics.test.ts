@@ -6,6 +6,7 @@ import {
 } from '../src/shared/cosmetics';
 import { ALL_EMOTES, EMOTES, UNLOCK_EMOTES } from '../src/shared/protocol';
 import { TAUNTS } from '../src/shared/taunt';
+import { PHRASES } from '../src/shared/quickchat';
 
 describe('levels', () => {
   it('starts at level 1 and follows the curve', () => {
@@ -49,7 +50,7 @@ describe('unlock ladder', () => {
   it('has art for every hat and wall, and unique emotes', () => {
     for (const h of HATS.slice(1)) expect(hatArt(h.id).length).toBeGreaterThan(0);
     for (const w of WALLS) expect(wallArt(w.id).length).toBeGreaterThan(0);
-    expect(new Set(ALL_EMOTES).size).toBe(EMOTES.length + UNLOCK_EMOTES.length + TAUNTS.length);
+    expect(new Set(ALL_EMOTES).size).toBe(EMOTES.length + UNLOCK_EMOTES.length + TAUNTS.length + PHRASES.length);
     expect(EMOTE_ITEMS.every((e) => e.level < 99)).toBe(true);
   });
   it('mirrors paths for symmetric hats', () => {

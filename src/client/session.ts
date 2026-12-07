@@ -14,6 +14,7 @@ import type { Cosmetics } from '../shared/cosmetics';
 import {
   type Sticker, TAUNT_EMOTES, TAUNT_MIN_STEPS, biggestDetour, randomTaunt, wallImpact,
 } from '../shared/taunt';
+import { BOT_TALK_ODDS, type BotMoment, botLine, botReply, isPhrase, voiceFor } from '../shared/quickchat';
 
 export interface SeatInfo {
   name: string;
@@ -126,6 +127,29 @@ export class LocalSession extends Base implements Session {
     this.undosUsed = new Array(n).fill(0);
     this.undoAsked = new Array(n).fill(-1);
     queueMicrotask(() => this.pump());
+    this.botHello();
+  }
+
+  /** One bot says hi when a round starts (now and then). */
+  private botHello() {
+    const bots = this.seats.map((x, i) => (x.kind === 'bot' ? i : -1)).filter((i) => i >= 0);
+    if (bots.length) this.botSay(bots[Math.floor(Math.random() * bots.length)], 'hello', 1200);
+  }
+
+  /**
+   * A bot says a quick-chat line for a moment, if its voice's odds allow and it hasn't
+   * just spoken. Returns whether it will talk.
+   */
+  botSay(seat: number, moment: BotMoment, delay = 700): boolean {
+    const s = this.seats[seat];
+    if (s?.kind !== 'bot') return false;
+    const voice = voiceFor(s.level);
+    const now = Date.now();
+    if (now - this.lastBotTalk < 2500 || Math.random() > BOT_TALK_ODDS[voice][moment]) return false;
+    this.lastBotTalk = now;
+    const line = botLine(moment, voice);
+    window.setTimeout(() => { if (this.alive) this.emit({ k: 'emote', seat, e: line }); }, delay);
+    return true;
   }
 
   canAct(seat: number) {
@@ -200,13 +224,34 @@ export class LocalSession extends Base implements Session {
     applyAction(this.state, seat, a);
     if (this.state.winner !== null) this.ended = true;
     this.emit({ k: 'played', seat, a, auto: false, before });
-    // Bots gloat sometimes after a really nasty wall (the same odds as online).
-    if (a.type === 'wall' && this.seats[seat].kind === 'bot' && this.state.winner === null
-        && biggestDetour(wallImpact(before, this.state, seat)) >= TAUNT_MIN_STEPS && Math.random() < 0.5) {
-      this.lastBotTalk = Date.now();
-      this.emit({ k: 'emote', seat, e: randomTaunt() });
-    }
+    if (this.state.winner !== null) this.botGameOver();
+    else if (a.type === 'wall') this.botWallTalk(seat, before);
     this.pump();
+  }
+
+  /** After a wall: a bot that placed a nasty one gloats, a bot that got hit grumbles. */
+  private botWallTalk(by: number, before: GameState) {
+    const hits = wallImpact(before, this.state, by);
+    if (biggestDetour(hits) < TAUNT_MIN_STEPS) return;
+    if (this.seats[by].kind === 'bot') {
+      // Half the time a classic preset taunt, otherwise a line in the bot's own voice.
+      const voice = voiceFor(this.seats[by].level);
+      if (Date.now() - this.lastBotTalk < 2500 || Math.random() > BOT_TALK_ODDS[voice].gloat) return;
+      this.lastBotTalk = Date.now();
+      this.emit({ k: 'emote', seat: by, e: Math.random() < 0.5 ? randomTaunt() : botLine('gloat', voice) });
+      return;
+    }
+    const victim = hits.find((h) => h.added >= TAUNT_MIN_STEPS && this.seats[h.seat].kind === 'bot');
+    if (victim) this.botSay(victim.seat, 'walled', 900);
+  }
+
+  /** When the game ends, the winning bot brags or a losing bot says its piece. */
+  private botGameOver() {
+    const w = this.state.winner!;
+    this.lastBotTalk = 0;
+    if (this.seats[w].kind === 'bot') { this.botSay(w, 'win', 1100); return; }
+    const losers = this.seats.map((x, i) => (x.kind === 'bot' && i !== w ? i : -1)).filter((i) => i >= 0);
+    if (losers.length) this.botSay(losers[Math.floor(Math.random() * losers.length)], 'lose', 1100);
   }
 
   /** Let bots move after a short "thinking" pause. */
@@ -228,7 +273,7 @@ export class LocalSession extends Base implements Session {
   emote(e: Emote, as?: number) {
     const seat = as ?? this.sender();
     this.emit({ k: 'emote', seat, e });
-    this.botAnswer(seat, 'emote');
+    if (this.seats[seat]?.kind !== 'bot') this.botAnswer(seat, 'emote', undefined, isPhrase(e) ? e : undefined);
   }
 
   throwAt(s: Sticker, to: number, as?: number) {
@@ -239,18 +284,22 @@ export class LocalSession extends Base implements Session {
   }
 
   /** Bots talk back now and then: an emote for an emote, a sticker for a sticker. */
-  private botAnswer(from: number, what: 'emote' | 'throw', hit?: number) {
+  private botAnswer(from: number, what: 'emote' | 'throw', hit?: number, said?: string) {
     const now = Date.now();
     if (now - this.lastBotTalk < 4000) return;
     const bots = this.seats.map((x, i) => (x.kind === 'bot' && !this.state.out[i] ? i : -1)).filter((i) => i >= 0);
     const bot = hit ?? bots[Math.floor(Math.random() * bots.length)];
     if (bot === undefined || this.seats[bot]?.kind !== 'bot') return;
-    if (Math.random() > (what === 'throw' ? 0.5 : 0.3)) return;
+    const voice = voiceFor(this.seats[bot].level);
+    // Bots answer a phrase more often than an emote: someone talked to them.
+    const reply = said !== undefined ? botReply(said, voice) : null;
+    const odds = what === 'throw' ? 0.5 : reply ? BOT_TALK_ODDS[voice].reply : 0.3;
+    if (Math.random() > odds) return;
     this.lastBotTalk = now;
     window.setTimeout(() => {
       if (!this.alive) return;
       if (what === 'throw') this.emit({ k: 'throw', seat: bot, s: Math.random() < 0.5 ? '🍅' : '💩', to: from });
-      else this.emit({ k: 'emote', seat: bot, e: TAUNT_EMOTES[Math.floor(Math.random() * TAUNT_EMOTES.length)] });
+      else this.emit({ k: 'emote', seat: bot, e: reply ?? TAUNT_EMOTES[Math.floor(Math.random() * TAUNT_EMOTES.length)] });
     }, 900 + Math.random() * 700);
   }
 
@@ -267,6 +316,7 @@ export class LocalSession extends Base implements Session {
     this.undoAsked.fill(-1);
     this.emit({ k: 'sync' });
     this.pump();
+    this.botHello();
   }
 
   rematchVotes() { return []; }
