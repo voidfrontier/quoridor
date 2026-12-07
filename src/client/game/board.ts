@@ -187,6 +187,11 @@ class PawnSprite {
   }
 }
 
+/** Frame rate while only the idle loops (bob, blink, ring pulse) are running. */
+const IDLE_FPS = 24;
+/** gsap `data` tag for tweens that loop forever and may run at IDLE_FPS. */
+const IDLE = 'idle';
+
 export class BoardView {
   app = new Application();
   private root = new Container();
@@ -223,6 +228,8 @@ export class BoardView {
   /** Timelines this board started. Killing a target's tweens leaves its timeline (and the
    * callbacks in it) running, so destroy() kills these as a whole. */
   private timelines = new Set<gsap.core.Timeline>();
+  /** performance.now() until which the board renders at full rate (see tick). */
+  private busyUntil = 0;
   onDanger: (seat: number, steps: number) => void = () => {};
   onPendingChange: (w: Wall | null) => void = () => {};
 
@@ -296,8 +303,15 @@ export class BoardView {
     try { this.app.destroy(true, { children: true }); } catch { /* not initialised yet */ }
   }
 
+  /** Render at full rate for a moment: something on the board just changed. */
+  private wake(ms = 600) {
+    this.busyUntil = Math.max(this.busyUntil, performance.now() + ms);
+    if (!this.destroyed && this.app.ticker) this.app.ticker.maxFPS = 0;
+  }
+
   private layout() {
     if (this.destroyed) return;
+    this.wake();
     const w = this.app.screen.width, h = this.app.screen.height;
     const s = Math.min(w, h) / BOARD * 0.98;
     this.root.scale.set(s);
@@ -956,6 +970,7 @@ export class BoardView {
   }
 
   private refresh() {
+    this.wake();
     const s = this.state;
     if (!s || this.destroyed) return;
     clearLayer(this.hints);
@@ -967,7 +982,7 @@ export class BoardView {
       if (p.ring.visible) {
         gsap.killTweensOf(p.ring.scale);
         p.ring.scale.set(1);
-        gsap.to(p.ring.scale, { x: 1.18, y: 1.18, duration: 0.6, yoyo: true, repeat: -1, ease: 'sine.inOut' });
+        gsap.to(p.ring.scale, { x: 1.18, y: 1.18, duration: 0.6, yoyo: true, repeat: -1, ease: 'sine.inOut', data: IDLE });
       }
     }
     // Danger: someone is 1-2 steps from their goal.
@@ -1041,6 +1056,7 @@ export class BoardView {
   }
 
   private onPointerMove(e: FederatedPointerEvent) {
+    this.wake();
     if (!this.canInteract() || this.pending) return;
     if (e.pointerType === 'touch' && !this.wallMode) return;
     const p = this.boardPoint(e);
@@ -1077,6 +1093,7 @@ export class BoardView {
   }
 
   private onPointerDown(e: FederatedPointerEvent) {
+    this.wake();
     if (!this.canInteract()) return;
     if (e.button === 2) return;
     const p = this.boardPoint(e);
@@ -1184,5 +1201,22 @@ export class BoardView {
     }
     this.fx.update(dt);
     this.screenFx.update(dt);
+    this.pace();
+  }
+
+  /**
+   * The board never truly stands still (pawns bob, blink and the turn ring pulses), so the
+   * ticker used to redraw it at the screen's full rate for the whole game, which keeps a
+   * phone's GPU busy and warm. Those idle loops look the same at a lower rate, so drop to
+   * IDLE_FPS whenever nothing else moves: no tween (running or about to start) but the idle
+   * ones, no particles, no hop, no fire aura, and no recent input or state change.
+   */
+  private pace() {
+    const now = performance.now();
+    const moving = this.fx.count > 0 || this.screenFx.count > 0
+      || this.pawns.some((p) => p.hopping || p.aura.visible)
+      || gsap.globalTimeline.getChildren(false, true, true).some((t) => t.data !== IDLE && !t.paused() && t.progress() < 1);
+    if (moving) this.busyUntil = Math.max(this.busyUntil, now + 300);
+    this.app.ticker.maxFPS = now < this.busyUntil ? 0 : IDLE_FPS;
   }
 }

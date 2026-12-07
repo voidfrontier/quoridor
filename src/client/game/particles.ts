@@ -17,6 +17,7 @@ const MAX = 600;
 export class Particles {
   layer = new Container();
   private live: Live[] = [];
+  get count() { return this.live.length; }
 
   spawn(p: ParticleSpec) {
     if (this.live.length >= MAX) {
