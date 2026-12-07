@@ -59,6 +59,21 @@ export async function initGm(): Promise<void> {
 }
 
 export function isGm(): boolean { return gmSecret !== null; }
+
+/** Saves `value` as the GM key if it is the secret. Returns whether it was. */
+export async function activateGm(value: string): Promise<boolean> {
+  if (!(await isGmSecret(value))) return false;
+  gmSecret = value.trim();
+  try { localStorage.setItem(GM_STORAGE_KEY, gmSecret); } catch { /* private mode: GM for this visit only */ }
+  for (const l of listeners) l();
+  return true;
+}
+
+export function deactivateGm() {
+  gmSecret = null;
+  try { localStorage.removeItem(GM_STORAGE_KEY); } catch { /* private mode */ }
+  for (const l of listeners) l();
+}
 /** The secret, sent with online connections so the room can check it too. */
 export function gmProof(): string | null { return gmSecret; }
 

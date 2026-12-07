@@ -17,3 +17,34 @@ export async function isGmSecret(value: string | null | undefined): Promise<bool
   if (!value || value.length > 200) return false;
   try { return (await sha256Hex(value.trim())) === GM_HASH; } catch { return false; }
 }
+
+/** Taps on the version label that open the GM popup, and how fast they must come. */
+export const GM_TAPS = 7;
+export const GM_TAP_WINDOW_MS = 3000;
+
+/** Counts quick taps; returns how many taps are in the current run (resets after a hit or a pause). */
+export function tapCounter(need = GM_TAPS, windowMs = GM_TAP_WINDOW_MS) {
+  let times: number[] = [];
+  return (now: number): number => {
+    times = times.filter((t) => now - t < windowMs);
+    times.push(now);
+    const n = times.length;
+    if (n >= need) times = [];
+    return n;
+  };
+}
+
+/** Wrong guesses allowed before a pause, and how long the pause lasts. */
+export const GM_MAX_MISSES = 5;
+export const GM_LOCK_MS = 30_000;
+
+export function guessLimiter(maxMisses = GM_MAX_MISSES, lockMs = GM_LOCK_MS) {
+  let misses = 0;
+  let lockedUntil = 0;
+  return {
+    /** Milliseconds left before another guess is allowed (0 = go ahead). */
+    wait: (now: number) => Math.max(0, lockedUntil - now),
+    miss(now: number) { if (++misses >= maxMisses) { misses = 0; lockedUntil = now + lockMs; } },
+    reset() { misses = 0; lockedUntil = 0; },
+  };
+}

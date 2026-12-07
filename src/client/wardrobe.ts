@@ -288,7 +288,7 @@ function levelUpFx(slot: HTMLElement, lv: number) {
 
 // --------------------------------------------------------- unlock reveal
 
-function confetti(host: HTMLElement, n = 36) {
+export function confetti(host: HTMLElement, n = 36) {
   if (reduced()) return;
   const colors = [...COLORS, '#8f63ff', '#ff6fcf'];
   for (let i = 0; i < n; i++) {

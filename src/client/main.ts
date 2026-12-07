@@ -19,6 +19,8 @@ import { mountInstallChip, initPwa } from './pwa';
 import { onPresence, presencePill, setPresence, startPresence } from './presence';
 import { liveScreen } from './live';
 import { mountVersionLabel } from './version';
+import { openGmDoor, wiggle } from './gm';
+import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
 import { equipped, initGm, isGm, level as xpLevel, onProgress } from './progress';
@@ -28,8 +30,17 @@ import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource
 initBackground();
 const app = document.getElementById('app')!;
 // On the menu the version label doubles as a What's New shortcut (version.css enables taps there).
-mountVersionLabel().addEventListener('click', () => {
-  if (app.querySelector('.screen.menu')) void showWhatsNew('version');
+// Seven quick taps open the GM door instead, so What's New waits a moment for a second tap.
+const versionLabel = mountVersionLabel();
+const countTap = tapCounter();
+let whatsNewTimer = 0;
+versionLabel.addEventListener('click', () => {
+  if (!app.querySelector('.screen.menu')) return;
+  clearTimeout(whatsNewTimer);
+  const n = countTap(Date.now());
+  if (n >= GM_TAPS) { openGmDoor(); return; }
+  if (n >= 4) wiggle(versionLabel);
+  if (n === 1) whatsNewTimer = window.setTimeout(() => void showWhatsNew('version'), 500);
 });
 let cleanup: (() => void) | null = null;
 
