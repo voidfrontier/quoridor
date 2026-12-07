@@ -2,9 +2,10 @@
 // (hotseat and/or bots, all in the browser) or an online room.
 
 import { type BotLevel, chooseAction } from '../shared/bot';
+import { championMove } from './champion';
 import type { Emote, RoomView, ServerMsg } from '../shared/protocol';
 import {
-  type Action, type GameState, type PlayerCount, applyAction, cloneState, newGame, validate,
+  type Action, type GameState, type PlayerCount, applyAction, cloneState, distances, newGame, validate,
 } from '../shared/rules';
 import {
   type UndoEntry, MAX_UNDOS, historyLimit, undoRefusal, undoSeat, undoTarget, undoVoters,
@@ -108,6 +109,8 @@ export class LocalSession extends Base implements Session {
   readonly watching = false;
   readonly spectators = 0;
   private botTimer: number | null = null;
+  /** Bumped to drop a champion move still being worked out. */
+  private champJob = 0;
   private round = 0;
   private alive = true;
   undo: UndoPending | null = null;
@@ -207,6 +210,7 @@ export class LocalSession extends Base implements Session {
   private stopBot() {
     if (this.botTimer !== null) clearTimeout(this.botTimer);
     this.botTimer = null;
+    this.champJob++;
   }
 
   act(a: Action) {
@@ -232,7 +236,9 @@ export class LocalSession extends Base implements Session {
   /** After a wall: a bot that placed a nasty one gloats, a bot that got hit grumbles. */
   private botWallTalk(by: number, before: GameState) {
     const hits = wallImpact(before, this.state, by);
-    if (biggestDetour(hits) < TAUNT_MIN_STEPS) return;
+    // The champion brags about smaller detours too.
+    const champ = this.seats[by].level === 'champion';
+    if (biggestDetour(hits) < (champ ? 2 : TAUNT_MIN_STEPS)) return;
     if (this.seats[by].kind === 'bot') {
       // Half the time a classic preset taunt, otherwise a line in the bot's own voice.
       const voice = voiceFor(this.seats[by].level);
@@ -245,11 +251,27 @@ export class LocalSession extends Base implements Session {
     if (victim) this.botSay(victim.seat, 'walled', 900);
   }
 
+  /** The champion likes to remind everyone when it has pulled ahead of the humans. */
+  private champBanter(seat: number) {
+    if (this.ended) return;
+    const d = distances(this.state);
+    const humans = this.seats.map((x, i) => (x.kind === 'local' && !this.state.out[i] ? i : -1)).filter((i) => i >= 0);
+    if (humans.length && humans.every((h) => d[seat] < d[h])) this.botSay(seat, 'lead', 500);
+  }
+
   /** When the game ends, the winning bot brags or a losing bot says its piece. */
   private botGameOver() {
     const w = this.state.winner!;
     this.lastBotTalk = 0;
-    if (this.seats[w].kind === 'bot') { this.botSay(w, 'win', 1100); return; }
+    if (this.seats[w].kind === 'bot') {
+      this.botSay(w, 'win', 1100);
+      // The champion's victory lap: a tomato for the human it just beat.
+      const human = this.seats.findIndex((x) => x.kind === 'local');
+      if (this.seats[w].level === 'champion' && human >= 0) {
+        window.setTimeout(() => { if (this.alive) this.emit({ k: 'throw', seat: w, s: '🍅', to: human }); }, 2600);
+      }
+      return;
+    }
     const losers = this.seats.map((x, i) => (x.kind === 'bot' && i !== w ? i : -1)).filter((i) => i >= 0);
     if (losers.length) this.botSay(losers[Math.floor(Math.random() * losers.length)], 'lose', 1100);
   }
@@ -260,12 +282,31 @@ export class LocalSession extends Base implements Session {
     const seat = this.state.turn;
     const s = this.seats[seat];
     if (s.kind !== 'bot') return;
+    if (s.level === 'champion') { this.pumpChampion(seat); return; }
     this.botTimer = window.setTimeout(() => {
       this.botTimer = null;
       if (!this.alive || this.ended || this.undo || this.state.turn !== seat) return;
       const a = chooseAction(this.state, s.level ?? 'medium');
       this.apply(seat, a);
     }, 650 + Math.random() * 500);
+  }
+
+  /** The champion thinks in a worker while the usual pause runs; it plays when both are done. */
+  private pumpChampion(seat: number) {
+    const ply = this.state.ply, round = this.round, job = ++this.champJob;
+    const thinking = championMove(cloneState(this.state));
+    this.botTimer = window.setTimeout(() => {
+      void thinking.then((a) => {
+        if (job !== this.champJob) return; // stopped or replaced meanwhile
+        this.botTimer = null;
+        // The board may have moved on meanwhile (undo, rematch, leaving).
+        if (!this.alive || this.ended || this.undo || this.round !== round
+            || this.state.ply !== ply || this.state.turn !== seat) { this.pump(); return; }
+        if (validate(this.state, seat, a)) a = chooseAction(this.state, 'hard');
+        this.apply(seat, a);
+        if (a.type === 'move') this.champBanter(seat);
+      });
+    }, 500 + Math.random() * 300);
   }
 
   sender() { return this.viewSeat ?? this.state.turn; }
@@ -293,7 +334,7 @@ export class LocalSession extends Base implements Session {
     const voice = voiceFor(this.seats[bot].level);
     // Bots answer a phrase more often than an emote: someone talked to them.
     const reply = said !== undefined ? botReply(said, voice) : null;
-    const odds = what === 'throw' ? 0.5 : reply ? BOT_TALK_ODDS[voice].reply : 0.3;
+    const odds = voice === 'champ' ? 1 : what === 'throw' ? 0.5 : reply ? BOT_TALK_ODDS[voice].reply : 0.3;
     if (Math.random() > odds) return;
     this.lastBotTalk = now;
     window.setTimeout(() => {
@@ -304,8 +345,7 @@ export class LocalSession extends Base implements Session {
   }
 
   rematch() {
-    if (this.botTimer !== null) clearTimeout(this.botTimer);
-    this.botTimer = null;
+    this.stopBot();
     this.round++;
     this.state = newGame(this.n);
     this.state.turn = this.round % this.n;
@@ -324,7 +364,7 @@ export class LocalSession extends Base implements Session {
 
   leave() {
     this.alive = false;
-    if (this.botTimer !== null) clearTimeout(this.botTimer);
+    this.stopBot();
   }
 }
 

@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { think } from '../src/shared/brain';
+import { chooseAction } from '../src/shared/bot';
+import { type GameState, applyAction, distances, newGame, validate } from '../src/shared/rules';
+
+/** Deterministic random numbers so the tests always play the same games. */
+function seeded(seed: number) {
+  let x = seed >>> 0;
+  return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 2 ** 32; };
+}
+
+const fast = { budgetMs: 1e9, maxDepth: 2 };
+
+describe('champion bot', () => {
+  it('only plays legal moves, in 2 and 4 player games', () => {
+    for (const n of [2, 4] as const) {
+      const rng = seeded(n);
+      const s: GameState = newGame(n);
+      // Easy bots shake the board up; the champion plays one seat.
+      while (s.winner === null && s.ply < 160) {
+        const a = s.turn === 0 ? think(s, { ...fast, rng }).action : chooseAction(s, 'easy', rng);
+        expect(validate(s, s.turn, a)).toBeNull();
+        applyAction(s, s.turn, a);
+      }
+    }
+  });
+
+  it('takes a win in one', () => {
+    const s = newGame(2);
+    s.pawns[0] = { x: 2, y: 1 };
+    expect(think(s, fast).action).toEqual({ type: 'move', x: 2, y: 0 });
+  });
+
+  it('walls an opponent who is about to win', () => {
+    const s = newGame(2);
+    s.pawns[0] = { x: 4, y: 6 };
+    s.pawns[1] = { x: 1, y: 7 };
+    const a = think(s, fast).action;
+    expect(a.type).toBe('wall');
+    const after = structuredClone(s);
+    applyAction(after, 0, a);
+    expect(distances(after)[1]).toBeGreaterThan(1);
+  });
+
+  it('stays inside its time budget', () => {
+    const s = newGame(2);
+    const t0 = Date.now();
+    think(s, { budgetMs: 150 });
+    expect(Date.now() - t0).toBeLessThan(600);
+  });
+
+  it('beats the hard bot', () => {
+    let wins = 0;
+    for (let g = 0; g < 2; g++) {
+      const s = newGame(2);
+      const rng = seeded(g + 7);
+      const champ = g % 2;
+      while (s.winner === null && s.ply < 300) {
+        const a = s.turn === champ ? think(s, { budgetMs: 1e9, maxDepth: 4, rng }).action : chooseAction(s, 'hard', rng);
+        applyAction(s, s.turn, a);
+      }
+      if (s.winner === champ) wins++;
+    }
+    expect(wins).toBe(2);
+  }, 60_000);
+});
