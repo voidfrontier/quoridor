@@ -4,6 +4,7 @@ import type { Action, GameState, PlayerCount } from './rules';
 import type { BotLevel } from './bot';
 import type { Cosmetics } from './cosmetics';
 import { STICKERS, TAUNTS, TAUNT_EMOTES, type Sticker } from './taunt';
+import { PHRASES } from './quickchat';
 
 export { STICKERS, type Sticker };
 
@@ -26,9 +27,10 @@ export const SPECTATOR_EMOTE_ROOM_MS = 800;
 export const EMOTES = ['👍', '😂', '😮', '😡', '🔥', '👋', '🤯', 'GG', ...TAUNT_EMOTES] as const;
 /** Emotes unlocked with XP (levels in cosmetics.ts). */
 export const UNLOCK_EMOTES = ['🥳', '😎', '🤔', '😭', '💀', '🙏', '👀', '🎉', '💯', '🐢'] as const;
-/** Everything that may travel as an emote: tray emotes plus the preset taunts. */
-export const ALL_EMOTES = [...EMOTES, ...UNLOCK_EMOTES, ...TAUNTS] as const;
-export type Emote = (typeof ALL_EMOTES)[number];
+/** Everything that may travel as an emote: tray emotes, the preset taunts and quick-chat phrases. */
+export const ALL_EMOTES: readonly string[] = [...EMOTES, ...UNLOCK_EMOTES, ...TAUNTS, ...PHRASES];
+/** An emote, taunt or quick-chat phrase (always one of ALL_EMOTES). */
+export type Emote = string;
 
 export const COLORS = ['#ff5a5f', '#3ec1ff', '#59d86b', '#ffc93c'] as const;
 export const COLOR_NAMES = ['Red', 'Blue', 'Green', 'Yellow'] as const;

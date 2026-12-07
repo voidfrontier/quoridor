@@ -13,6 +13,7 @@ import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../share
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
 import { EmoteGate, admit } from '../shared/spectate';
 import { TAUNT_MIN_STEPS, biggestDetour, isSticker, randomTaunt, wallImpact } from '../shared/taunt';
+import { BOT_TALK_ODDS, type BotMoment, botLine, voiceFor } from '../shared/quickchat';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
 } from '../shared/rules';
@@ -98,6 +99,8 @@ const IDLE_MS = 10 * 60_000;
 export class Room extends DurableObject<Env> {
   private data: RoomData | null = null;
   private lastEmote = new Map<string, number>();
+  /** When a bot last spoke, so bots don't chatter every move. */
+  private lastBotTalk = 0;
   private spectatorEmotes = new EmoteGate(SPECTATOR_EMOTE_MS, SPECTATOR_EMOTE_ROOM_MS);
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -593,13 +596,7 @@ export class Room extends DurableObject<Env> {
       const s = d.seats[seat]!;
       if (s.bot && (d.botAt === null || now >= d.botAt)) {
         const a = chooseAction(d.game, s.level);
-        const before = a.type === 'wall' ? cloneState(d.game) : null;
         this.applyAndBroadcast(seat, a, false);
-        // Bots gloat sometimes after a really nasty wall.
-        if (before && d.game && biggestDetour(wallImpact(before, d.game, seat)) >= TAUNT_MIN_STEPS
-            && Math.random() < 0.5) {
-          this.broadcast({ t: 'emote', seat, e: randomTaunt() });
-        }
       } else if (!s.bot && d.turnDeadline && now >= d.turnDeadline) {
         s.timeouts++;
         if (s.timeouts >= MAX_TIMEOUTS) {
@@ -685,6 +682,8 @@ export class Room extends DurableObject<Env> {
     });
     this.scheduleTurn();
     this.broadcastRoom();
+    const bots = d.seats.map((_, i) => (this.realBot(i) ? i : -1)).filter((i) => i >= 0);
+    if (bots.length) this.botSay(bots[Math.floor(Math.random() * bots.length)], 'hello');
   }
 
   private applyAndBroadcast(seat: number, a: Action, auto: boolean) {
@@ -697,6 +696,47 @@ export class Room extends DurableObject<Env> {
     if (d.game!.winner !== null) this.endGame();
     else this.scheduleTurn();
     this.broadcast({ t: 'played', seat, a, auto, room: this.view() });
+    this.botChatter(seat, a, before);
+  }
+
+  /** A real bot (not one standing in for a dropped human) in this seat, or null. */
+  private realBot(seat: number) {
+    const s = this.data!.seats[seat];
+    return s && s.bot && !s.takeover ? s : null;
+  }
+
+  /** A bot says a quick-chat line, if its voice's odds allow and no bot spoke just now. */
+  private botSay(seat: number, moment: BotMoment, line?: string) {
+    const s = this.realBot(seat);
+    if (!s) return;
+    const voice = voiceFor(s.level);
+    const now = Date.now();
+    if (now - this.lastBotTalk < 2500 || Math.random() > BOT_TALK_ODDS[voice][moment]) return;
+    this.lastBotTalk = now;
+    this.broadcast({ t: 'emote', seat, e: line ?? botLine(moment, voice) });
+  }
+
+  /** After a move: bots gloat over nasty walls, grumble when walled in, and brag or sulk at the end. */
+  private botChatter(seat: number, a: Action, before: GameState) {
+    const g = this.data!.game;
+    if (!g) return;
+    if (g.winner !== null) {
+      this.lastBotTalk = 0;
+      if (this.realBot(g.winner)) { this.botSay(g.winner, 'win'); return; }
+      const losers = this.data!.seats.map((_, i) => (i !== g.winner && this.realBot(i) ? i : -1)).filter((i) => i >= 0);
+      if (losers.length) this.botSay(losers[Math.floor(Math.random() * losers.length)], 'lose');
+      return;
+    }
+    if (a.type !== 'wall') return;
+    const hits = wallImpact(before, g, seat);
+    if (biggestDetour(hits) < TAUNT_MIN_STEPS) return;
+    if (this.realBot(seat)) {
+      // Half the time a classic preset taunt, otherwise a line in the bot's own voice.
+      this.botSay(seat, 'gloat', Math.random() < 0.5 ? randomTaunt() : undefined);
+      return;
+    }
+    const victim = hits.find((h) => h.added >= TAUNT_MIN_STEPS && this.realBot(h.seat));
+    if (victim) this.botSay(victim.seat, 'walled');
   }
 
   private forfeitSeat(seat: number) {

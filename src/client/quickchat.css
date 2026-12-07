@@ -1,0 +1,76 @@
+/* Quick chat: the tone tabs and phrase pages in the emote tray, and the speech
+   bubbles over a pawn. Each tone has its own tint and its own way of bouncing. */
+
+/* ---------------------------------------------------------------- the tray */
+
+.emote-tray .tray-tabs {
+  grid-column: 1 / -1; display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+  padding-bottom: 6px; border-bottom: 2px dashed #ece6ff;
+}
+.emote-tray .tray-tabs button {
+  width: auto; height: 42px; border-radius: 12px; font-size: 20px; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 1px; background: var(--tc, #f6f2ff);
+  box-shadow: inset 0 0 0 2px transparent; transition: transform .15s, box-shadow .15s;
+}
+.emote-tray .tray-tabs button small { font-size: 9px; letter-spacing: .3px; text-transform: uppercase; color: var(--ink-soft); }
+.emote-tray .tray-tabs button.on { box-shadow: inset 0 0 0 2px #7b5cff; transform: translateY(-2px); }
+.emote-tray .tray-tabs button.on small { color: #7b5cff; }
+.emote-tray .tray-tabs button[data-tab=emo] { font-size: 22px; }
+
+/* Emote tiles only on the emote page. */
+.emote-tray:not([data-view=emo]) > button.emo { display: none; }
+
+.emote-tray .tray-say {
+  grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  animation: say-page .22s cubic-bezier(.2, 1.6, .4, 1);
+}
+.emote-tray .tray-say[hidden] { display: none; }
+.emote-tray .tray-say button {
+  width: auto; height: auto; min-height: 44px; padding: 6px 8px; font-size: 14px; line-height: 1.15;
+  white-space: normal; text-align: center; background: var(--tc); border-radius: 22px;
+  box-shadow: 0 3px 0 rgba(36, 20, 82, .12);
+}
+.emote-tray .tray-say button:hover { filter: brightness(.97); }
+@keyframes say-page { from { transform: translateY(6px); opacity: 0; } }
+
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .emote-tray.more .tray-say { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ------------------------------------------------------- speech bubbles */
+
+.bubble.say { background: var(--tc, #fff); }
+.bubble.say.txt { font-size: 18px; }
+.bubble.say .be { display: block; transform-origin: 50% 80%; }
+
+/* Each tone moves its words differently. */
+.bubble.tone-support .be { animation: say-nod .5s .15s ease-in-out 2; }
+.bubble.tone-amazed .be { animation: say-wow .55s .1s cubic-bezier(.2, 1.8, .4, 1) both; font-size: 1.12em; }
+.bubble.tone-cocky .be { animation: say-swagger .9s .1s ease-in-out 2; }
+.bubble.tone-dismiss .be { animation: say-meh 1.4s .1s ease-in-out both; font-style: italic; color: var(--ink-soft); }
+.bubble.tone-taunt .be { animation: say-wiggle .35s .1s ease-in-out 4; }
+.bubble.tone-oops .be { animation: say-droop 1.2s .1s ease-in both; }
+.bubble.tone-mad .be { animation: say-shake .09s .1s linear 8; color: #d6303a; }
+.bubble.tone-cocky::before {
+  content: '✨'; position: absolute; right: -14px; top: -14px; font-size: 18px; animation: say-sparkle 1s .2s ease-in-out 2;
+}
+.bubble.tone-amazed::before {
+  content: '❗'; position: absolute; left: -10px; top: -16px; font-size: 18px; transform: rotate(-15deg);
+  animation: say-wow .5s .15s cubic-bezier(.2, 1.8, .4, 1) both;
+}
+
+@keyframes say-nod { 50% { transform: translateY(3px); } }
+@keyframes say-wow { 0% { transform: scale(.4); } 60% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes say-swagger { 0%, 100% { transform: rotate(0); } 30% { transform: rotate(-6deg) scale(1.06); } 70% { transform: rotate(5deg) scale(1.06); } }
+@keyframes say-meh { 0% { opacity: .4; transform: translateX(-4px); } 100% { opacity: 1; transform: none; } }
+@keyframes say-wiggle { 25% { transform: rotate(-7deg); } 75% { transform: rotate(7deg); } }
+@keyframes say-droop { 0% { transform: none; } 60% { transform: translateY(4px) rotate(-3deg) scaleY(.92); } 100% { transform: translateY(2px) rotate(-2deg); } }
+@keyframes say-shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@keyframes say-sparkle { 50% { transform: scale(1.4) rotate(20deg); opacity: .6; } }
+
+/* A watcher's phrase: smaller so their name tag still fits. */
+.bubble.watcher.say .we { font-size: 16px; white-space: normal; text-align: center; line-height: 1.15; }
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble.say .be, .bubble.say::before, .emote-tray .tray-say { animation: none; }
+}

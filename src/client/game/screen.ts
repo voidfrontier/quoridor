@@ -14,10 +14,22 @@ import type { Session, SessionEvent, UndoPending } from '../session';
 import { el, esc, toast } from '../ui';
 import { BoardView } from './board';
 import '../taunt.css';
+import '../quickchat.css';
 import {
   COMBO_AT, ComboTracker, STICKERS, type Sticker, TAUNTS, TAUNT_EMOTES, TAUNT_MIN_STEPS, biggestDetour,
   moodForEmote, randomTaunt, wallImpact,
 } from '../../shared/taunt';
+import { TONES, type ToneId, moodForPhrase, toneOf } from '../../shared/quickchat';
+
+const TRAY_TAB_KEY = 'qp.trayTab';
+/** Which tray page was open last: 'emo' for emotes, or a quick-chat tone. */
+function savedTab(): 'emo' | ToneId {
+  try {
+    const t = localStorage.getItem(TRAY_TAB_KEY);
+    if (t === 'emo' || TONES.some((x) => x.id === t)) return t as 'emo' | ToneId;
+  } catch { /* storage blocked */ }
+  return 'emo';
+}
 
 /** How the match was started, for analytics. */
 export type MatchKind = 'quick' | 'friends' | 'bot' | 'hotseat';
@@ -680,19 +692,45 @@ export class GameScreen {
     const cheeky = new Set<string>(TAUNT_EMOTES);
     // Plain-text emotes (like GG) get a smaller font so they fit the tile.
     const btn = (e: string) => {
-      const cls = [/^[\x20-\x7e]+$/.test(e) ? 'txt' : '', cheeky.has(e) ? 'cheeky' : ''].filter(Boolean).join(' ');
-      return `<button data-e="${e}"${cls ? ` class="${cls}"` : ''}>${e}</button>`;
+      const cls = ['emo', /^[\x20-\x7e]+$/.test(e) ? 'txt' : '', cheeky.has(e) ? 'cheeky' : ''].filter(Boolean).join(' ');
+      return `<button data-e="${e}" class="${cls}">${e}</button>`;
     };
     const canThrow = this.throwTargets().length > 0;
     const throws = canThrow
       ? `<div class="tray-throw"><span class="tt-lbl">Throw</span>${STICKERS.map((x) =>
         `<button data-sticker="${x}" aria-label="Throw ${x === '🍅' ? 'a tomato' : 'a poop'}">${x}</button>`).join('')}</div>`
       : '';
-    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${throws}${all.map(btn).join('')}</div>`);
+    // Tabs: the emote grid, then one page of ready-made speech bubbles per tone.
+    const tabs = `<div class="tray-tabs" role="tablist">
+      <button data-tab="emo" role="tab" aria-label="Emotes">😀</button>
+      ${TONES.map((t) => `<button data-tab="${t.id}" role="tab" aria-label="${t.label}" style="--tc:${t.color}">
+        <span>${t.icon}</span><small>${t.label}</small></button>`).join('')}
+    </div>`;
+    const pages = TONES.map((t) => `<div class="tray-say" data-page="${t.id}" style="--tc:${t.color}">
+      ${t.phrases.map((p) => `<button data-e="${esc(p)}">${esc(p)}</button>`).join('')}</div>`).join('');
+    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${throws}${tabs}${all.map(btn).join('')}${pages}</div>`);
+    const tray = this.tray;
+    const show = (tab: 'emo' | ToneId) => {
+      tray.dataset.view = tab;
+      tray.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => {
+        b.classList.toggle('on', b.dataset.tab === tab);
+        b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+      });
+      tray.querySelectorAll<HTMLElement>('[data-page]').forEach((pg) => { pg.hidden = pg.dataset.page !== tab; });
+      try { localStorage.setItem(TRAY_TAB_KEY, tab); } catch { /* storage blocked */ }
+    };
+    show(savedTab());
     const anchor = this.q('[data-act=emote]');
-    this.tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
-    this.tray.addEventListener('click', (ev) => {
+    tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
+    tray.addEventListener('click', (ev) => {
       const t = ev.target as HTMLElement;
+      const tab = t.closest<HTMLElement>('[data-tab]');
+      if (tab) {
+        ev.stopPropagation();
+        sfx.click();
+        show(tab.dataset.tab as 'emo' | ToneId);
+        return;
+      }
       const st = t.closest<HTMLElement>('[data-sticker]');
       if (st) {
         ev.stopPropagation();
@@ -702,19 +740,19 @@ export class GameScreen {
       }
       const b = t.closest<HTMLElement>('[data-e]');
       if (!b) return;
-      this.sendEmote(b.dataset.e as Emote, 'tray');
+      this.sendEmote(b.dataset.e as Emote, toneOf(b.dataset.e!) ? 'say' : 'tray');
       this.closeTray();
     });
-    this.root.appendChild(this.tray);
+    this.root.appendChild(tray);
   }
 
-  private sendEmote(e: Emote, from: 'tray' | 'taunt', as?: number) {
+  private sendEmote(e: Emote, from: 'tray' | 'taunt' | 'say', as?: number) {
     this.s.emote(e, as);
     this.emotes++;
     this.emotesSent++;
     const me = this.s.viewSeat;
-    track(from === 'taunt' ? 'taunt_sent' : 'emote_sent', {
-      ...this.matchProps(), emote: e, finished: this.s.state.winner !== null,
+    track(from === 'taunt' ? 'taunt_sent' : from === 'say' ? 'phrase_sent' : 'emote_sent', {
+      ...this.matchProps(), emote: e, tone: toneOf(e)?.id, finished: this.s.state.winner !== null,
       spectator: this.s.watching, knocked_out: me !== null && this.s.state.out[me],
     });
   }
@@ -722,8 +760,13 @@ export class GameScreen {
   private showEmote(seat: number, e: string) {
     const n = this.combos.hit(String(seat), e, Date.now());
     const combo = n >= COMBO_AT;
-    const text = /^[\x20-\x7e]/.test(e) || (TAUNTS as readonly string[]).includes(e);
-    if (combo) sfx.combo(n); else if (text || TAUNT_EMOTES.includes(e as never)) sfx.taunt(); else sfx.emote();
+    const tone = toneOf(e);
+    const text = !!tone || /^[\x20-\x7e]/.test(e) || (TAUNTS as readonly string[]).includes(e);
+    const nice = tone?.id === 'support' || tone?.id === 'amazed' || tone?.id === 'chat';
+    if (combo) sfx.combo(n);
+    else if (nice) sfx.emote();
+    else if (text || TAUNT_EMOTES.includes(e as never)) sfx.taunt();
+    else sfx.emote();
     const wrap = this.q('.boardwrap');
     const pos = this.board.pawnScreenPos(seat);
     if (pos) {
@@ -733,7 +776,9 @@ export class GameScreen {
         x.el.remove();
         return false;
       });
-      const b = el(`<div class="bubble ${text ? 'txt' : ''} ${combo ? 'combo' : ''}" style="--bc:${COLORS[seat]}">
+      const say = tone ? `say tone-${tone.id}` : '';
+      const tint = tone ? `;--tc:${tone.color}` : '';
+      const b = el(`<div class="bubble ${text ? 'txt' : ''} ${say} ${combo ? 'combo' : ''}" style="--bc:${COLORS[seat]}${tint}">
         <span class="be">${esc(e)}</span>${combo ? `<b class="bx">x${n} COMBO!</b>` : ''}</div>`);
       // Near the top edge the bubble hangs below the pawn so it isn't cut off.
       const below = pos.y < (combo ? 170 : 100);
@@ -746,10 +791,10 @@ export class GameScreen {
       window.setTimeout(() => {
         b.remove();
         this.bubbles = this.bubbles.filter((x) => x !== item);
-      }, combo ? 2800 : 2300);
+      }, combo ? 2800 : tone ? 2700 : 2300);
     }
     this.board.emoteHop(seat, combo);
-    const mood = moodForEmote(e);
+    const mood = tone ? moodForPhrase(e) : moodForEmote(e);
     if (mood) window.setTimeout(() => this.board.react(seat, mood, 1800), 120);
     if (combo) buzz([20, 30, 20, 30, 50]);
     const card = this.root.querySelector<HTMLElement>(`.pcard[data-seat="${seat}"]`);
@@ -989,7 +1034,7 @@ export class GameScreen {
   private showWatcherEmote(e: string, name: string) {
     sfx.emote();
     const wrap = this.q('.boardwrap');
-    const b = el(`<div class="bubble watcher"><span class="we">${esc(e)}</span><small>${esc(name)}</small></div>`);
+    const b = el(`<div class="bubble watcher ${toneOf(e) ? 'say' : ''}"><span class="we">${esc(e)}</span><small>${esc(name)}</small></div>`);
     b.style.left = `${18 + Math.random() * 64}%`;
     wrap.appendChild(b);
     window.setTimeout(() => b.remove(), 2600);
