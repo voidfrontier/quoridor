@@ -74,3 +74,43 @@
 @media (prefers-reduced-motion: reduce) {
   .bubble.say .be, .bubble.say::before, .emote-tray .tray-say { animation: none; }
 }
+
+/* ------------------------------------------- desktop: always-open side panel */
+
+.emote-tray .tray-throw[hidden] { display: none; }
+
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  /* The panel replaces the 😀 popup, so its button goes. */
+  .game .topbar [data-act=emote] { visibility: hidden; }
+  .game { grid-template-columns: 260px minmax(0, 1fr) 300px; grid-template-rows: auto minmax(0, 1fr) auto; }
+  .game .controls { justify-content: flex-start; min-height: 0; padding-top: 4px; }
+
+  .game .emote-tray.docked {
+    position: relative; inset: auto; transform: none; animation: none; z-index: 1;
+    width: 100%; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+    grid-template-columns: repeat(5, minmax(0, 1fr)); align-content: start; margin-top: 4px;
+    scrollbar-width: thin; scrollbar-color: #d9cfff transparent;
+  }
+  .emote-tray.docked > button.emo,
+  .emote-tray.docked .tray-throw button { width: auto; height: auto; aspect-ratio: 1; font-size: 26px; }
+  .emote-tray.docked .tray-throw button { width: 48px; }
+  .emote-tray.docked > button.emo.txt { font-size: 15px; }
+  .emote-tray.docked .tray-say { grid-template-columns: 1fr 1fr; }
+  .emote-tray.docked button { transition: transform .12s, opacity .2s, filter .2s; }
+  .emote-tray.docked button:hover { transform: translateY(-2px) scale(1.06); }
+  .emote-tray.docked .tray-say button:hover { transform: translateY(-2px); }
+  .emote-tray.docked button:active { transform: scale(.9); }
+
+  /* Cooldown: tiles fade while the room's rate limit runs, and a bar refills along the top. */
+  .emote-tray.docked .tray-cd {
+    position: absolute; left: 14px; right: 14px; top: 3px; height: 3px; border-radius: 3px;
+    background: #7b5cff; transform: scaleX(0); transform-origin: left; pointer-events: none;
+  }
+  .emote-tray.docked .tray-cd.run { animation: tray-cd var(--cd, 1.2s) linear both; }
+  .emote-tray.docked.cool > button.emo,
+  .emote-tray.docked.cool .tray-say button,
+  .emote-tray.docked.cool .tray-throw button { opacity: .45; filter: saturate(.4); cursor: progress; transform: none; }
+  .emote-tray.docked.nudge { animation: tray-nudge .3s ease-in-out; }
+}
+@keyframes tray-cd { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@keyframes tray-nudge { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
