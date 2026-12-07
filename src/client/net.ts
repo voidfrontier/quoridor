@@ -4,7 +4,7 @@ import { type ClientMsg, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg 
 import type { PlayerCount } from '../shared/rules';
 import type { LiveList } from '../shared/live';
 import { guest } from './guest';
-import { equipped } from './progress';
+import { equipped, gmProof } from './progress';
 import { encodeCosmetics } from '../shared/cosmetics';
 
 function wsUrl(path: string): string {
@@ -35,6 +35,8 @@ export class RoomConnection {
     const g = guest();
     const q = new URLSearchParams({ pid: g.id, name: g.name, cos: encodeCosmetics(equipped()) });
     if (this.watch) q.set('watch', '1');
+    const gm = gmProof();
+    if (gm) q.set('gm', gm);
     const ws = new WebSocket(wsUrl(`/api/rooms/${this.code}/ws?${q}`));
     this.ws = ws;
     ws.onopen = () => {

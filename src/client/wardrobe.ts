@@ -12,7 +12,7 @@ import { track } from './analytics';
 import { buzz, sfx } from './audio';
 import { pawnSvg, wallSvg } from './game/looks';
 import {
-  type XpResult, equip, equipped, freshCount, isFresh, level, markSeen, onProgress, xp,
+  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, xp,
 } from './progress';
 import { el, esc, toast } from './ui';
 
@@ -38,10 +38,10 @@ export function profileChip(): { node: HTMLElement; stop: () => void } {
     </button>`);
   const render = () => {
     const p = levelProgress(xp());
-    node.querySelector('.xc-lv')!.textContent = `Lv ${p.level}`;
-    node.querySelector<HTMLElement>('.xc-bar i')!.style.width = `${Math.round((p.into / p.need) * 100)}%`;
-    const next = nextUnlock(p.level);
-    node.querySelector('.xc-num')!.textContent = next
+    node.querySelector('.xc-lv')!.textContent = isGm() ? '👑 GM' : `Lv ${p.level}`;
+    node.querySelector<HTMLElement>('.xc-bar i')!.style.width = isGm() ? '100%' : `${Math.round((p.into / p.need) * 100)}%`;
+    const next = isGm() ? null : nextUnlock(p.level);
+    node.querySelector('.xc-num')!.textContent = isGm() ? 'Game Master · all unlocked' : next
       ? `${p.into} / ${p.need} XP · next: ${next.kind === 'emote' ? next.id : next.name}`
       : `${p.into} / ${p.need} XP · everything unlocked!`;
     const fresh = freshCount();
@@ -99,13 +99,15 @@ export function openWardrobe(onClose?: () => void) {
 
   const renderLevel = () => {
     const p = levelProgress(xp());
-    const next = nextUnlock(p.level);
+    const gm = isGm();
+    const next = gm ? null : nextUnlock(p.level);
     node.querySelector('.wd-level')!.innerHTML = `
-      <div class="wd-lvrow"><span class="lvbadge">Lv ${p.level}</span>
-        <span class="xpbar"><i style="width:${Math.round((p.into / p.need) * 100)}%"></i></span>
-        <span class="muted">${p.into}/${p.need}</span></div>
+      <div class="wd-lvrow"><span class="lvbadge">${gm ? '👑 GM' : `Lv ${p.level}`}</span>
+        <span class="xpbar"><i style="width:${gm ? 100 : Math.round((p.into / p.need) * 100)}%"></i></span>
+        <span class="muted">${gm ? '∞' : `${p.into}/${p.need}`}</span></div>
       <div class="muted center wd-next">${next
         ? `Next unlock at <b>Lv ${next.level}</b>: ${next.kind === 'emote' ? next.id : esc(next.name)}`
+        : gm ? 'Game Master: everything is unlocked for you. 👑'
         : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
   };
 

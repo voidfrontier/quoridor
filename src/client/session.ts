@@ -26,6 +26,8 @@ export interface SeatInfo {
   timeouts: number;
   /** Hat and wall style (undefined: classic). */
   cos?: Cosmetics;
+  /** Game master: gets a GM tag. */
+  gm?: boolean;
 }
 
 export type SessionEvent =
@@ -96,7 +98,7 @@ abstract class Base {
   protected emit(e: SessionEvent) { for (const cb of this.cbs) cb(e); }
 }
 
-export interface LocalSeatConfig { kind: 'local' | 'bot'; level?: BotLevel; name: string; cos?: Cosmetics }
+export interface LocalSeatConfig { kind: 'local' | 'bot'; level?: BotLevel; name: string; cos?: Cosmetics; gm?: boolean }
 
 export class LocalSession extends Base implements Session {
   readonly mode = 'local' as const;
@@ -119,7 +121,7 @@ export class LocalSession extends Base implements Session {
   constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[]) {
     super();
     this.seats = cfg.map((c) => ({
-      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, cos: c.cos,
+      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, cos: c.cos, gm: c.gm,
     }));
     const humans = cfg.map((c, i) => (c.kind === 'local' ? i : -1)).filter((i) => i >= 0);
     this.viewSeat = humans.length === 1 ? humans[0] : null;
@@ -362,6 +364,7 @@ export class OnlineSession extends Base implements Session {
       takeover: s.takeover,
       timeouts: s.timeouts,
       cos: s.cos,
+      gm: s.gm,
     }));
     this.turnDeadline = room.turnDeadline ? room.turnDeadline - this.conn.clockOffset : null;
     this.ended = room.phase === 'ended';

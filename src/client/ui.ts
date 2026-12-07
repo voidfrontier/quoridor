@@ -6,6 +6,9 @@ export function el<T extends HTMLElement = HTMLElement>(html: string): T {
   return t.content.firstElementChild as T;
 }
 
+/** Tag on a game master's player card. */
+export const GM_TAG = '<span class="tag gm" title="Game Master">👑 GM</span>';
+
 export function esc(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 }

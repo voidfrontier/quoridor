@@ -11,7 +11,7 @@ import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import type { Session, SessionEvent, UndoPending } from '../session';
-import { el, esc, toast } from '../ui';
+import { GM_TAG, el, esc, toast } from '../ui';
 import { BoardView } from './board';
 import '../taunt.css';
 import '../quickchat.css';
@@ -443,6 +443,7 @@ export class GameScreen {
     const wrap = this.q('.players');
     wrap.innerHTML = this.s.seats.map((seat, i) => {
       const tags: string[] = [];
+      if (seat.gm) tags.push(GM_TAG);
       if (i === this.s.viewSeat) tags.push('<span class="tag host">YOU</span>');
       if (seat.kind === 'bot') tags.push(`<span class="tag bot">BOT${seat.level ? ' · ' + seat.level : ''}</span>`);
       if (seat.takeover) tags.push('<span class="tag bot">BOT TAKEOVER</span>');

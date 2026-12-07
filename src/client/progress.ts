@@ -3,8 +3,9 @@
 
 import {
   type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
-  cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
+  MAX_UNLOCK_LEVEL, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
+import { GM_STORAGE_KEY, isGmSecret } from '../shared/gm';
 
 const KEY = 'qp.progress';
 
@@ -44,13 +45,31 @@ function save() {
 
 export function onProgress(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
 
+// ------------------------------------------------------------------- GM
+
+let gmSecret: string | null = null;
+
+/** Reads the GM key once at startup; a match unlocks everything. */
+export async function initGm(): Promise<void> {
+  let v: string | null = null;
+  try { v = localStorage.getItem(GM_STORAGE_KEY); } catch { /* private mode */ }
+  if (!(await isGmSecret(v))) return;
+  gmSecret = v!.trim();
+  for (const l of listeners) l();
+}
+
+export function isGm(): boolean { return gmSecret !== null; }
+/** The secret, sent with online connections so the room can check it too. */
+export function gmProof(): string | null { return gmSecret; }
+
 export function xp(): number { return load().xp; }
-export function level(): number { return levelFor(load().xp); }
+/** Level used for unlocks: a GM has everything. */
+export function level(): number { return isGm() ? Math.max(MAX_UNLOCK_LEVEL, levelFor(load().xp)) : levelFor(load().xp); }
 
 /** What this player wears, falling back to classic for anything not unlocked. */
 export function equipped(): Cosmetics {
   const s = load();
-  const lv = levelFor(s.xp);
+  const lv = level();
   const hat = HATS.find((h) => h.id === s.hat);
   const wall = WALLS.find((w) => w.id === s.wall);
   const dance = DANCES.find((d) => d.id === s.dance);
@@ -107,7 +126,7 @@ export function awardGame(game: Omit<XpGame, 'firstWinToday'>): XpResult {
   s.xp = before + gained;
   if (lines.some((l) => l.label === 'First win today')) s.winDay = day;
   const levelAfter = levelFor(s.xp);
-  const unlocked = unlocksBetween(levelBefore, levelAfter);
+  const unlocked = isGm() ? [] : unlocksBetween(levelBefore, levelAfter);
   for (const u of unlocked) if (!s.fresh.includes(freshKey(u))) s.fresh.push(freshKey(u));
   if (gained) save();
   return { lines, gained, before, after: s.xp, levelBefore, levelAfter, unlocked };
