@@ -214,6 +214,13 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 .tag.host { background: var(--sun); }
 .tag.bot { background: #c9f2ff; }
 .tag.off { background: #ffd1d3; }
+.tag.gm {
+  background: linear-gradient(135deg, #ffd84d, #ff8a3d 55%, #ff4fa3); color: #fff;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, .25); box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(255, 120, 60, .5);
+  animation: gm-shine 2.4s ease-in-out infinite;
+}
+@keyframes gm-shine { 50% { filter: brightness(1.15) saturate(1.2); } }
+@media (prefers-reduced-motion: reduce) { .tag.gm { animation: none; } }
 
 .code-big {
   font-size: 52px; font-weight: 700; letter-spacing: 10px; text-align: center; color: #6c3cff;

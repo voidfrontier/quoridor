@@ -1,0 +1,12 @@
+.gm-door { z-index: 200; }
+.gm-door .card { position: relative; overflow: visible; }
+.gm-crown { font-size: 44px; line-height: 1; margin-bottom: 4px; }
+.gm-crown.big { font-size: 72px; animation: hop .7s ease-in-out infinite; }
+.gm-form { display: flex; flex-direction: column; gap: 10px; }
+.gm-form input.text { text-align: center; font-size: 17px; }
+.gm-msg { min-height: 1.2em; font-weight: 700; }
+.gm-shake { animation: gm-shake .4s; }
+@keyframes gm-shake { 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+#app-version.gm-wiggle { animation: gm-wiggle .35s; }
+@keyframes gm-wiggle { 30% { transform: rotate(-8deg) scale(1.15); } 70% { transform: rotate(6deg) scale(1.1); } }
+@media (prefers-reduced-motion: reduce) { .gm-shake, #app-version.gm-wiggle, .gm-crown.big { animation: none; } }

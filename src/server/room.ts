@@ -11,6 +11,7 @@ import {
 } from '../shared/protocol';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
+import { isGmSecret } from '../shared/gm';
 import { EmoteGate, admit } from '../shared/spectate';
 import { TAUNT_MIN_STEPS, biggestDetour, isSticker, randomTaunt, wallImpact } from '../shared/taunt';
 import { BOT_TALK_ODDS, type BotMoment, botLine, voiceFor } from '../shared/quickchat';
@@ -41,6 +42,8 @@ interface Seat {
   undoAsked?: number;
   /** Hat and wall style, from the player's latest connection. Missing in older rooms. */
   cos?: Cosmetics;
+  /** Sent the GM secret on their latest connection. */
+  gm?: boolean;
 }
 
 /** A recent action and the game before it, so it can be taken back. */
@@ -165,6 +168,7 @@ export class Room extends DurableObject<Env> {
     const watch = url.searchParams.get('watch') === '1';
     // Cosmetics are only checked to exist: unlocks live in the player's browser.
     const cos = decodeCosmetics(url.searchParams.get('cos'));
+    const gm = await isGmSecret(url.searchParams.get('gm'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
     const pair = new WebSocketPair();
@@ -188,7 +192,7 @@ export class Room extends DurableObject<Env> {
     const canSeat = d.phase === 'lobby' && d.seats.includes(null)
       && (!d.matchmade || d.reserved.some((r) => r.pid === pid));
     const admission = admit({ seated, canSeat, watch, watchers: this.watcherCount() });
-    const seat = admission === 'seat' ? this.seatFor(pid, name, cos) : -1;
+    const seat = admission === 'seat' ? this.seatFor(pid, name, cos, gm) : -1;
     const spectator = seat < 0;
 
     this.ctx.acceptWebSocket(server, spectator ? [pid, SPEC_TAG] : [pid]);
@@ -224,7 +228,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Finds or assigns a seat for this player. Returns -1 if none. */
-  private seatFor(pid: string, name: string, cos: Cosmetics): number {
+  private seatFor(pid: string, name: string, cos: Cosmetics, gm: boolean): number {
     const d = this.data!;
     const existing = d.seats.findIndex((s) => s?.pid === pid);
     if (existing >= 0) {
@@ -234,6 +238,7 @@ export class Room extends DurableObject<Env> {
       s.disconnectedAt = null;
       s.name = name;
       s.cos = cos;
+      s.gm = gm || undefined;
       if (s.takeover) { s.takeover = false; s.bot = false; this.scheduleTurn(); }
       return existing;
     }
@@ -243,7 +248,7 @@ export class Room extends DurableObject<Env> {
     if (free < 0) return -1;
     d.seats[free] = {
       pid, name, bot: false, level: 'medium', takeover: false, connected: true,
-      timeouts: 0, disconnectedAt: null, left: false, cos,
+      timeouts: 0, disconnectedAt: null, left: false, cos, gm: gm || undefined,
     };
     if (!d.seats.some((s, i) => i !== free && s && !s.bot)) d.hostSeat = free;
     return free;
@@ -892,6 +897,7 @@ export class Room extends DurableObject<Env> {
         connected: s.bot ? true : s.connected, takeover: s.takeover,
         timeouts: s.timeouts, empty: false, undosLeft: Math.max(0, MAX_UNDOS - (s.undos ?? 0)),
         cos: s.pid && s.cos ? s.cos : undefined,
+        gm: s.gm && !s.bot ? true : undefined,
       } : {
         name: d.matchmade ? (d.reserved[i]?.name ?? 'Waiting…') : 'Open seat',
         bot: false, connected: false, takeover: false, timeouts: 0, empty: true, undosLeft: 0,

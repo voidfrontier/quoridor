@@ -14,22 +14,33 @@ import {
   MatchQueue, RoomConnection, createRoom, fetchLeaderboard, fetchProfile, roomInfo,
 } from './net';
 import { type LocalSeatConfig, LocalSession, OnlineSession } from './session';
-import { el, esc, toast } from './ui';
+import { GM_TAG, el, esc, toast } from './ui';
 import { mountInstallChip, initPwa } from './pwa';
 import { onPresence, presencePill, setPresence, startPresence } from './presence';
 import { liveScreen } from './live';
 import { mountVersionLabel } from './version';
+import { openGmDoor, wiggle } from './gm';
+import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
-import { equipped, level as xpLevel, onProgress } from './progress';
+import { equipped, initGm, isGm, level as xpLevel, onProgress } from './progress';
 import { pawnSvg } from './game/looks';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
 initBackground();
 const app = document.getElementById('app')!;
 // On the menu the version label doubles as a What's New shortcut (version.css enables taps there).
-mountVersionLabel().addEventListener('click', () => {
-  if (app.querySelector('.screen.menu')) void showWhatsNew('version');
+// Seven quick taps open the GM door instead, so What's New waits a moment for a second tap.
+const versionLabel = mountVersionLabel();
+const countTap = tapCounter();
+let whatsNewTimer = 0;
+versionLabel.addEventListener('click', () => {
+  if (!app.querySelector('.screen.menu')) return;
+  clearTimeout(whatsNewTimer);
+  const n = countTap(Date.now());
+  if (n >= GM_TAPS) { openGmDoor(); return; }
+  if (n >= 4) wiggle(versionLabel);
+  if (n === 1) whatsNewTimer = window.setTimeout(() => void showWhatsNew('version'), 500);
 });
 let cleanup: (() => void) | null = null;
 
@@ -271,7 +282,7 @@ function matchmaking(size: PlayerCount) {
       track('matchmaking_bot_fallback', { players: size, wait_s: waited() });
     }
     if (a === 'bot') startLocal('bot', 2, [
-      { kind: 'local', name: guest().name, cos: equipped() },
+      { kind: 'local', name: guest().name, cos: equipped(), gm: isGm() },
       { kind: 'bot', level: 'medium', name: 'Bumble (bot)' },
     ]);
   });
@@ -433,6 +444,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
     const link = `${location.origin}/?room=${room.code}`;
     const seats = room.seats.map((s, i) => {
       const tags: string[] = [];
+      if (s.gm && !s.empty) tags.push(GM_TAG);
       if (i === room.hostSeat && !s.empty && !s.bot) tags.push('<span class="tag host">HOST</span>');
       if (s.bot) tags.push(`<span class="tag bot">BOT · ${s.level}</span>`);
       const controls = isHost && !room.matchmade && i !== seat
@@ -552,12 +564,12 @@ function localSetup(kind: 'bot' | 'hotseat') {
     const botName = (i: number, lv: BotLevel) => `${lv === 'champion' ? champNames[i] : botNames[i]} (bot)`;
     const cfg: LocalSeatConfig[] = Array.from({ length: size }, (_, i) => {
       if (kind === 'bot') {
-        return i === 0 ? { kind: 'local', name: guest().name, cos: equipped() }
+        return i === 0 ? { kind: 'local', name: guest().name, cos: equipped(), gm: isGm() }
           : { kind: 'bot', level, name: botName(i, level) };
       }
       const t = types[i];
       // Seat 1 is this device's owner; the others are friends on the same phone.
-      return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16), cos: i === 0 ? equipped() : undefined }
+      return t === 'local' ? { kind: 'local', name: (names[i] || COLOR_NAMES[i]).slice(0, 16), cos: i === 0 ? equipped() : undefined, gm: i === 0 && isGm() }
         : { kind: 'bot', level: t as BotLevel, name: botName(i, t as BotLevel) };
     });
     startLocal(kind, size, cfg);
@@ -621,12 +633,14 @@ const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
 registerProps({ level: xpLevel() });
 onProgress(() => registerProps({ level: xpLevel() }));
+const gmChecked = initGm();
 initPwa();
 startPresence();
 if (isValidCode(deepRoom)) {
   const watch = params.get('watch') === '1';
   if (!watch) track('room_joined', { via: 'link' });
-  joinRoom(deepRoom, 'friends', { watch, via: 'link' });
+  // Wait for the GM check so the room hears about it on the first connection.
+  void gmChecked.finally(() => joinRoom(deepRoom, 'friends', { watch, via: 'link' }));
 }
 else {
   menu();

@@ -51,6 +51,8 @@ export interface SeatView {
   undosLeft: number;
   /** Hat and wall style the human in this seat wears (missing for bots and empty seats). */
   cos?: Cosmetics;
+  /** The room checked this player's GM secret. */
+  gm?: boolean;
 }
 
 /** An undo request waiting for the other players' answers. */
