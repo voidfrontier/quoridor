@@ -22,6 +22,11 @@ import {
 import { TONES, type ToneId, moodForPhrase, toneOf } from '../../shared/quickchat';
 
 const TRAY_TAB_KEY = 'qp.trayTab';
+/** The desktop layout (style.css uses the same query): emotes sit in a side panel there. */
+const DESKTOP = matchMedia('(min-width: 900px) and (min-aspect-ratio: 5/4)');
+/** The room's rate limits (room.ts): a player every 1.2 s, a watcher every 3 s. */
+const EMOTE_GAP_MS = 1200;
+const WATCH_GAP_MS = 3000;
 /** Which tray page was open last: 'emo' for emotes, or a quick-chat tone. */
 function savedTab(): 'emo' | ToneId {
   try {
@@ -53,6 +58,11 @@ export class GameScreen {
   private lastTick = -1;
   private overlay: HTMLElement | null = null;
   private tray: HTMLElement | null = null;
+  /** Desktop: the emote + quick chat panel that stays open in the right column. */
+  private docked: HTMLElement | null = null;
+  private dockHandler = () => this.syncDock();
+  private coolUntil = 0;
+  private coolTimer = 0;
   private announcedTurn = -1;
   private tense = false;
   private heartbeat: number | null = null;
@@ -137,6 +147,8 @@ export class GameScreen {
     this.board.setViewSeat(this.s.viewSeat, n);
     this.board.setLooks(this.looks());
     void this.board.sync(this.s.state).then(() => { if (!this.destroyed) this.afterChange(true); });
+    this.syncDock();
+    DESKTOP.addEventListener('change', this.dockHandler);
     this.renderPlayers();
     this.updateWatchers();
     this.loop();
@@ -158,6 +170,8 @@ export class GameScreen {
     cancelAnimationFrame(this.raf);
     if (this.heartbeat !== null) clearInterval(this.heartbeat);
     window.removeEventListener('keydown', this.keyHandler);
+    DESKTOP.removeEventListener('change', this.dockHandler);
+    window.clearTimeout(this.coolTimer);
     this.hideTauntChip();
     this.board.destroy();
     this.root.remove();
@@ -200,6 +214,8 @@ export class GameScreen {
   private beginMatch() {
     this.announcedOut = false;
     this.resigned = false;
+    // A rematch may follow a level-up: rebuild the panel so new emotes show.
+    if (this.docked) this.syncDock();
     // Watchers didn't play: main.ts tracks spectate_started / spectate_ended for them.
     if (this.s.watching) return;
     this.matchStart = Date.now();
@@ -466,6 +482,7 @@ export class GameScreen {
           </svg>
         </div>`;
     }).join('');
+    this.refreshDock();
   }
 
   private updateControls() {
@@ -687,8 +704,53 @@ export class GameScreen {
   }
 
   private toggleTray() {
+    if (this.docked) return; // desktop: the panel is always open
     if (this.tray) { this.tray.remove(); this.tray = null; return; }
     sfx.click();
+    this.tray = this.buildTray(false);
+    const anchor = this.q('[data-act=emote]');
+    this.tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
+    this.root.appendChild(this.tray);
+  }
+
+  /** Desktop gets the tray as an always-open panel in the right column; phones keep the 😀 popup. */
+  private syncDock() {
+    if (this.destroyed) return;
+    if (DESKTOP.matches) {
+      this.closeTray();
+      const old = this.docked;
+      this.docked = this.buildTray(true);
+      if (old) old.replaceWith(this.docked);
+      else this.q('.controls').appendChild(this.docked);
+      if (Date.now() < this.coolUntil) this.docked.classList.add('cool');
+      this.refreshDock();
+    } else if (this.docked) {
+      this.docked.remove();
+      this.docked = null;
+    }
+  }
+
+  /** The throw row in the panel follows who can still be hit. */
+  private refreshDock() {
+    this.docked?.querySelector<HTMLElement>('.tray-throw')?.toggleAttribute('hidden', this.throwTargets().length === 0);
+  }
+
+  /** Online the server drops sends that come too fast, so the panel shows the wait. */
+  private startCooldown() {
+    if (this.s.mode !== 'online') return;
+    const ms = this.s.watching || this.s.sender() < 0 ? WATCH_GAP_MS : EMOTE_GAP_MS;
+    this.coolUntil = Date.now() + ms;
+    const p = this.docked;
+    if (!p) return;
+    p.classList.add('cool');
+    p.style.setProperty('--cd', `${ms}ms`);
+    const bar = p.querySelector<HTMLElement>('.tray-cd');
+    if (bar) { bar.classList.remove('run'); void bar.offsetWidth; bar.classList.add('run'); }
+    window.clearTimeout(this.coolTimer);
+    this.coolTimer = window.setTimeout(() => this.docked?.classList.remove('cool'), ms);
+  }
+
+  private buildTray(docked: boolean): HTMLElement {
     const all: Emote[] = [...EMOTES, ...unlockedEmotes(level())];
     const cheeky = new Set<string>(TAUNT_EMOTES);
     // Plain-text emotes (like GG) get a smaller font so they fit the tile.
@@ -696,8 +758,8 @@ export class GameScreen {
       const cls = ['emo', /^[\x20-\x7e]+$/.test(e) ? 'txt' : '', cheeky.has(e) ? 'cheeky' : ''].filter(Boolean).join(' ');
       return `<button data-e="${e}" class="${cls}">${e}</button>`;
     };
-    const canThrow = this.throwTargets().length > 0;
-    const throws = canThrow
+    // The panel always has the row and hides it when nobody can be hit; the popup is built fresh each time.
+    const throws = docked || this.throwTargets().length > 0
       ? `<div class="tray-throw"><span class="tt-lbl">Throw</span>${STICKERS.map((x) =>
         `<button data-sticker="${x}" aria-label="Throw ${x === '🍅' ? 'a tomato' : 'a poop'}">${x}</button>`).join('')}</div>`
       : '';
@@ -709,8 +771,9 @@ export class GameScreen {
     </div>`;
     const pages = TONES.map((t) => `<div class="tray-say" data-page="${t.id}" style="--tc:${t.color}">
       ${t.phrases.map((p) => `<button data-e="${esc(p)}">${esc(p)}</button>`).join('')}</div>`).join('');
-    this.tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''}">${throws}${tabs}${all.map(btn).join('')}${pages}</div>`);
-    const tray = this.tray;
+    const cd = docked ? '<i class="tray-cd"></i>' : '';
+    const tray = el(`<div class="emote-tray ${all.length > 8 ? 'more' : ''} ${docked ? 'docked' : ''}">${cd}${throws}${tabs}${all.map(btn).join('')}${pages}</div>`);
+    if (docked) tray.setAttribute('aria-label', 'Emotes and quick chat');
     const show = (tab: 'emo' | ToneId) => {
       tray.dataset.view = tab;
       tray.querySelectorAll<HTMLElement>('[data-tab]').forEach((b) => {
@@ -721,8 +784,6 @@ export class GameScreen {
       try { localStorage.setItem(TRAY_TAB_KEY, tab); } catch { /* storage blocked */ }
     };
     show(savedTab());
-    const anchor = this.q('[data-act=emote]');
-    tray.style.setProperty('--tray-top', `${anchor.offsetTop + anchor.offsetHeight + 8}px`);
     tray.addEventListener('click', (ev) => {
       const t = ev.target as HTMLElement;
       const tab = t.closest<HTMLElement>('[data-tab]');
@@ -733,22 +794,31 @@ export class GameScreen {
         return;
       }
       const st = t.closest<HTMLElement>('[data-sticker]');
+      const b = st ? null : t.closest<HTMLElement>('[data-e]');
+      if (!st && !b) return;
+      if (Date.now() < this.coolUntil) {
+        ev.stopPropagation();
+        sfx.invalid();
+        tray.classList.remove('nudge');
+        void tray.offsetWidth;
+        tray.classList.add('nudge');
+        return;
+      }
       if (st) {
         ev.stopPropagation();
         this.closeTray();
         this.startThrow(st.dataset.sticker as Sticker);
         return;
       }
-      const b = t.closest<HTMLElement>('[data-e]');
-      if (!b) return;
-      this.sendEmote(b.dataset.e as Emote, toneOf(b.dataset.e!) ? 'say' : 'tray');
+      this.sendEmote(b!.dataset.e as Emote, toneOf(b!.dataset.e!) ? 'say' : 'tray');
       this.closeTray();
     });
-    this.root.appendChild(tray);
+    return tray;
   }
 
   private sendEmote(e: Emote, from: 'tray' | 'taunt' | 'say', as?: number) {
     this.s.emote(e, as);
+    this.startCooldown();
     this.emotes++;
     this.emotesSent++;
     const me = this.s.viewSeat;
@@ -866,6 +936,7 @@ export class GameScreen {
 
   private throwSticker(sticker: Sticker, to: number) {
     this.s.throwAt(sticker, to);
+    this.startCooldown();
     this.emotes++;
     this.emotesSent++;
     track('sticker_thrown', {
@@ -1007,9 +1078,10 @@ export class GameScreen {
     chip.dataset.taunt = taunt;
     chip.dataset.seat = String(by);
     // Desktop: under the Move/Wall buttons. Phones: at the foot of the board.
-    const side = matchMedia('(min-width: 900px) and (min-aspect-ratio: 5/4)').matches;
+    const side = DESKTOP.matches;
     if (side) chip.classList.add('side');
-    this.q(side ? '.controls' : '.boardwrap').appendChild(chip);
+    if (side) this.q('.controls').insertBefore(chip, this.docked);
+    else this.q('.boardwrap').appendChild(chip);
     this.tauntChip = chip;
     window.setTimeout(() => { if (this.tauntChip === chip) this.hideTauntChip(); }, 5000);
     track('taunt_offered', { ...this.matchProps(), steps: added });

@@ -118,8 +118,8 @@ async function myTurn(p) {
     await B.tap('[data-act=move]');
     await B.touchscreen.tap(...bt(...cell(4, 1)));
     await A.waitForTimeout(1600);
-    await A.click('[data-act=emote]');
-    await A.click('.emote-tray button >> nth=1');
+    // Desktop: emotes sit in the always-open side panel.
+    await A.click('.emote-tray.docked button.emo >> nth=1');
     await B.waitForTimeout(500);
     await shot(B, 'phone-online');
   }
