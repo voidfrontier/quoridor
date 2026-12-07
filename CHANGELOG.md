@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.8.2](https://github.com/voidfrontier/quoridor/compare/v1.8.1...v1.8.2) (2026-12-07)
+
+### Features
+
+- always-open emote and quick chat panel on desktop ([26c051c](https://github.com/voidfrontier/quoridor/commit/26c051c1c3a953ac0a5bac812014e294d37322b0))
+
 ## [1.8.1](https://github.com/voidfrontier/quoridor/compare/v1.8.0...v1.8.1) (2026-12-07)
 
 _Maintenance release._
