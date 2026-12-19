@@ -234,6 +234,7 @@ function matchmaking(size: PlayerCount) {
   const started = Date.now();
   let since = started;
   let waiting = 1;
+  let retrying = false;
   const node = el(`
     <div class="screen">
       <div class="card stack center">
@@ -254,16 +255,17 @@ function matchmaking(size: PlayerCount) {
     if (m.t === 'queued') {
       since = m.since;
       waiting = m.waiting;
+      retrying = !!m.retrying;
     } else if (m.t === 'matched') {
       outcome = 'matched';
       track('matchmaking_matched', { players: size, wait_s: waited(), humans_waiting: waiting });
       sfx.start();
       joinRoom(m.code, 'quick');
     }
-  }, () => {
+  }, (code) => {
     outcome = 'failed';
     track('matchmaking_failed', { players: size, wait_s: waited() });
-    toast('Lost connection to matchmaking.');
+    toast(code === 1013 ? 'Could not start a match. Please try again.' : 'Lost connection to matchmaking.');
     menu();
   });
   const timer = window.setInterval(() => {
@@ -273,9 +275,10 @@ function matchmaking(size: PlayerCount) {
       const fill = Math.max(0, Math.ceil((since + 45_000 - Date.now()) / 1000));
       status.textContent = `${waiting} of 4 players here · bots join in ${fill}s`;
     } else {
-      status.textContent = waiting > 1 ? 'Match found!' : 'Waiting for an opponent…';
+      status.textContent = waiting > 1 ? 'Preparing match…' : 'Waiting for an opponent…';
       if (secs >= 20) node.querySelector<HTMLElement>('[data-act=bot]')!.hidden = false;
     }
+    if (retrying) status.textContent = 'Still in line · retrying room setup…';
   }, 250);
   node.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;

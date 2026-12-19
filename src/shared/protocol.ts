@@ -132,7 +132,7 @@ export type ServerMsg =
   | { t: 'pong'; now: number };
 
 export type MatchServerMsg =
-  | { t: 'queued'; size: PlayerCount; waiting: number; since: number }
+  | { t: 'queued'; size: PlayerCount; waiting: number; since: number; retrying?: boolean }
   | { t: 'matched'; code: string };
 
 /** Unambiguous code alphabet (no 0/O, 1/I/L). */

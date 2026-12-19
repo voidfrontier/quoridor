@@ -86,7 +86,7 @@ export class RoomConnection {
 export class MatchQueue {
   private ws: WebSocket;
   private done = false;
-  constructor(size: PlayerCount, onMsg: (m: MatchServerMsg) => void, onDrop: () => void) {
+  constructor(size: PlayerCount, onMsg: (m: MatchServerMsg) => void, onDrop: (code: number) => void) {
     const g = guest();
     const q = new URLSearchParams({ pid: g.id, name: g.name, size: String(size) });
     this.ws = new WebSocket(wsUrl(`/api/match?${q}`));
@@ -97,7 +97,7 @@ export class MatchQueue {
         onMsg(m);
       } catch { /* ignore */ }
     };
-    this.ws.onclose = () => { if (!this.done) onDrop(); };
+    this.ws.onclose = (e) => { if (!this.done) onDrop(e.code); };
   }
   cancel() {
     this.done = true;
