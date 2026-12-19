@@ -15,7 +15,7 @@ export default {
     await env.DB.prepare('DELETE FROM replays WHERE expires <= ?').bind(Date.now()).run();
   },
 
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
@@ -62,7 +62,10 @@ export default {
         return stub.fetch('https://presence/live');
       }
 
-      if (p === '/api/leaderboard') return json(await leaderboard(env));
+      if (p === '/api/leaderboard') {
+        if (req.method !== 'GET') return json(await leaderboard(env));
+        return await publicLeaderboard(url, env, ctx);
+      }
 
       const replay = p.match(/^\/api\/replays\/([a-f0-9-]{36})$/);
       if (replay && req.method === 'GET') {
@@ -86,6 +89,26 @@ export default {
     }
   },
 } satisfies ExportedHandler<Env>;
+
+// Share only public rankings at the edge. Browser responses remain no-store.
+async function publicLeaderboard(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+  const key = new Request(url.origin + url.pathname);
+  const cache = caches.default;
+  const hit = await cache.match(key).catch(() => undefined);
+  if (hit?.ok) {
+    return new Response(hit.body, {
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+
+  const response = json(await leaderboard(env));
+  const snapshot = response.clone();
+  snapshot.headers.set('cache-control', 'public, max-age=30');
+  ctx.waitUntil(cache.put(key, snapshot).catch(() => {
+    // Cache availability must never prevent reading the leaderboard.
+  }));
+  return response;
+}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {

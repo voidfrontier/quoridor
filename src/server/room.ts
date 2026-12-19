@@ -7,7 +7,7 @@ import { type BotLevel, ONLINE_BOT_LEVELS, bestPawnMove, chooseAction } from '..
 import {
   BOT_NAMES, BOT_THINK_MS, type ClientMsg, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
   RECONNECT_MS, type RoomPhase, type Sticker, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
-  SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
+  ROOM_KEEPALIVE, SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
@@ -119,6 +119,10 @@ export class Room extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    // Answer idle keepalives without waking a hibernating Room.
+    ctx.setWebSocketAutoResponse?.(new WebSocketRequestResponsePair(
+      JSON.stringify(ROOM_KEEPALIVE), JSON.stringify({ t: 'pong' } satisfies ServerMsg),
+    ));
     ctx.blockConcurrencyWhile(async () => {
       this.data = (await ctx.storage.get<RoomData>('room')) ?? null;
     });
