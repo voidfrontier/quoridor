@@ -2,6 +2,8 @@
 import type { Env } from './env';
 
 export interface MatchRecord {
+  resultId: string;
+  endedAt: number;
   code: string;
   size: number;
   matchmade: boolean;
@@ -31,19 +33,11 @@ export function ratingChanges(
 }
 
 export async function recordMatch(env: Env, m: MatchRecord): Promise<void> {
-  if (!env.DB) return;
-  const now = Date.now();
+  const now = m.endedAt;
   const humans = m.seats
     .map((s, seat) => ({ ...s, seat }))
     .filter((s): s is typeof s & { pid: string } => !!s.pid);
 
-  // Make sure every human has a profile, then read ratings.
-  if (humans.length) {
-    await env.DB.batch(humans.map((h) => env.DB.prepare(
-      `INSERT INTO players (id, name, created_at, updated_at) VALUES (?1, ?2, ?3, ?3)
-       ON CONFLICT(id) DO UPDATE SET name = excluded.name, updated_at = excluded.updated_at`,
-    ).bind(h.pid, h.name, now)));
-  }
   const ratings: (number | null)[] = m.seats.map(() => null);
   if (humans.length) {
     const rows = await env.DB.prepare(
@@ -55,30 +49,41 @@ export async function recordMatch(env: Env, m: MatchRecord): Promise<void> {
   }
   const deltas = ratingChanges(ratings, m.winner);
 
-  const res = await env.DB.prepare(
-    `INSERT INTO matches (room_code, size, matchmade, winner_seat, plies, players, started_at, ended_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8) RETURNING id`,
+  const insert = await env.DB.prepare(
+    `INSERT INTO matches (room_code, size, matchmade, winner_seat, plies, players, started_at, ended_at, result_id)
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9) ON CONFLICT(result_id) DO NOTHING`,
   ).bind(
     m.code, m.size, m.matchmade ? 1 : 0, m.winner, m.plies,
     JSON.stringify(m.seats.map((s) => ({ name: s.name, bot: s.bot }))),
-    m.startedAt || now, now,
-  ).first<{ id: number }>();
-  const matchId = res?.id;
-  if (!matchId || !humans.length) return;
+    m.startedAt || now, now, m.resultId,
+  );
 
-  await env.DB.batch(humans.flatMap((h) => {
+  // The history row is the per-player receipt. D1 executes this whole batch
+  // transactionally, so a lost response can safely replay every statement.
+  const statements = [insert];
+  for (const h of humans) {
     const won = m.winner === h.seat ? 1 : 0;
-    return [
+    statements.push(
       env.DB.prepare(
-        `UPDATE players SET rating = MAX(0, rating + ?2), games = games + 1, wins = wins + ?3,
-         updated_at = ?4 WHERE id = ?1`,
-      ).bind(h.pid, deltas[h.seat], won, now),
+        `INSERT INTO players (id, name, rating, games, wins, created_at, updated_at)
+         SELECT ?1, ?2, MAX(0, 1000 + ?3), 1, ?4, ?5, ?5
+         WHERE NOT EXISTS (
+           SELECT 1 FROM match_players
+           WHERE match_id = (SELECT id FROM matches WHERE result_id = ?6) AND player_id = ?1
+         )
+         ON CONFLICT(id) DO UPDATE SET
+           name = CASE WHEN players.updated_at <= ?5 THEN excluded.name ELSE players.name END,
+           rating = MAX(0, players.rating + ?3), games = players.games + 1,
+           wins = players.wins + ?4, updated_at = MAX(players.updated_at, ?5)`,
+      ).bind(h.pid, h.name, deltas[h.seat], won, now, m.resultId),
       env.DB.prepare(
-        `INSERT OR IGNORE INTO match_players (match_id, player_id, seat, won, rating_change)
-         VALUES (?1, ?2, ?3, ?4, ?5)`,
-      ).bind(matchId, h.pid, h.seat, won, deltas[h.seat]),
-    ];
-  }));
+        `INSERT INTO match_players (match_id, player_id, seat, won, rating_change)
+         SELECT id, ?2, ?3, ?4, ?5 FROM matches WHERE result_id = ?1
+         ON CONFLICT(match_id, player_id) DO NOTHING`,
+      ).bind(m.resultId, h.pid, h.seat, won, deltas[h.seat]),
+    );
+  }
+  await env.DB.batch(statements);
 }
 
 export async function leaderboard(env: Env) {

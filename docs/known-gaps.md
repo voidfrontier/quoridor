@@ -10,11 +10,9 @@ Reviewed against v1.8.2. These are static review findings. The runtime scenarios
 
 **Acceptance check** — Advance a fake clock past ten minutes with a player connected in a private lobby and repeat after a game ends. No idle-only alarm should keep firing. Disconnect the last player and verify cleanup still runs even with spectators present. Preserve independent matchmaking join deadlines.
 
-### [ ] 2. Make match recording safe to retry
+### [x] 2. Make match recording safe to retry
 
-[Room.endGame](../src/server/room.ts#L758-L782) sets `recorded` before the background write succeeds and only logs failures. [recordMatch](../src/server/db.ts) inserts the match separately from the batch that updates ratings and player history. A failure between those operations can leave incomplete results. Retrying the entire operation without deduplication could count a game twice.
-
-Persist a pending result with a stable, unique game ID that distinguishes rematches. Make the match and player updates atomic and idempotent. Retry transient failures and mark completion after success.
+[Room](../src/server/room.ts) persists each round before dispatch and retries unacknowledged writes after eviction. [recordMatch](../src/server/db.ts) batches history and rating updates using a unique result ID. Covered by [database regression tests](../test/database.test.mjs).
 
 **Acceptance check** — Simulate failure before the insert, failure before player updates, and a lost acknowledgement after success. Restart the room and retry. Verify one match, one history entry per human, and exactly one application of each rating and game-count change.
 
