@@ -12,6 +12,10 @@ All notable changes to this project are documented here. This file is generated 
 
 - **Room alarms and turn timers** now preserve the active player's remaining time across other players' disconnects, returns and forfeits, and resume the paused clock after an undo vote expires. Empty rooms get a cleanup deadline, occupied rooms avoid repeated idle alarms, and active matches refresh their Live Games listing. ([#40](https://github.com/voidfrontier/quoridor/pull/40), [4f947c9](https://github.com/voidfrontier/quoridor/commit/4f947c981a6c72429268320fd31d88f33b7f7136))
 
+### Performance
+
+- **Online rooms and leaderboard** now use automatic WebSocket keepalive replies and a 30-second edge cache for public rankings to reduce Cloudflare Durable Object work and D1 queries. ([487c8bb](https://github.com/voidfrontier/quoridor/commit/487c8bbb666989bbfd64e247c3142ee5641dee72))
+
 ## [1.9.1](https://github.com/voidfrontier/quoridor/compare/v1.9.0...v1.9.1) (2026-12-19)
 
 ### Features
