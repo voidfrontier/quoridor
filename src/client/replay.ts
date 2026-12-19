@@ -7,8 +7,8 @@ import { el, esc, toast } from './ui';
 import './replay.css';
 
 function panel(title: string, body: string) {
-  const d = el<HTMLDialogElement>(`<dialog class="film" aria-label="${title}">
-    <header><strong>${title}</strong><button aria-label="Close">✕</button></header>${body}</dialog>`);
+  const d = el<HTMLDialogElement>(`<dialog class="film card" aria-label="${title}">
+    <header><h2>🎬 ${title}</h2><button class="btn small ghost" aria-label="Close">✕</button></header>${body}</dialog>`);
   d.querySelector('button')!.onclick = () => d.close();
   d.onkeydown = (e) => e.stopPropagation();
   d.addEventListener('close', () => d.remove());
@@ -17,16 +17,32 @@ function panel(title: string, body: string) {
   return d;
 }
 
+function players(names: string[]) {
+  return names
+    .map((name, i) => `<span class="film-player"><i style="background:${COLORS[i]}"></i>${esc(name)}</span>`)
+    .join('');
+}
+
 export function openLibrary() {
   const items = library();
-  const d = panel('Match replays', '<p>Last 20 completed games on this device</p>');
+  const d = panel(
+    'Match replays',
+    '<p class="muted">Last 20 completed games on this device</p><div class="modal-list"></div>',
+  );
   if (!items.length) d.append('Finish a game to watch it here.');
   for (const item of items) {
-    const button = el<HTMLButtonElement>('<button class="entry"></button>');
-    button.textContent =
-      '▶ ' + item.replay.names.join(' · ') + ' — ' + new Date(item.replay.started).toLocaleString();
+    const date = new Date(item.replay.started).toLocaleString(undefined, {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+    const button = el<HTMLButtonElement>(`<button class="entry btn ghost small">
+      <span><span class="film-players">${players(item.replay.names)}</span>
+      <span class="muted">${esc(date)}</span></span><span aria-hidden="true">▶</span></button>`);
     button.onclick = () => watch(item);
-    d.append(button);
+    d.querySelector('.modal-list')!.append(button);
   }
 }
 
@@ -54,20 +70,20 @@ export function watch({ replay: r, code }: Recording) {
   const d = panel(
     'Match replay',
     `
-    <p>${r.names.map((name, i) => `<span style="color:${COLORS[i]}">${esc(name)}</span>`).join(' · ')}</p>
+    <p class="film-players">${players(r.names)}</p>
     <div class="stage"></div><output></output>
     <input type="range" min="0" max="${n}" value="0" aria-label="Replay timeline">
     <footer>
-      <button title="Previous event" aria-label="Previous event">◀</button>
-      <button class="primary">Play</button>
-      <button title="Next event" aria-label="Next event">▶</button>
-      <select aria-label="Playback speed">${[0.5, 1, 2, 4].map((v) => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${v}×</option>`).join('')}</select>
+      <button class="btn small ghost" title="Previous event" aria-label="Previous event">◀</button>
+      <button class="btn small primary">Play</button>
+      <button class="btn small ghost" title="Next event" aria-label="Next event">▶</button>
+      <select class="btn small ghost" aria-label="Playback speed">${[0.5, 1, 2, 4].map((v) => `<option value="${v}" ${v === 1 ? 'selected' : ''}>${v}×</option>`).join('')}</select>
     </footer>
-    <p><label><input type="checkbox" checked> Reactions</label>
+    <p class="options"><label><input type="checkbox" checked> Reactions</label>
     <label><input type="checkbox" checked> Skip long waits</label></p>
-    <footer><a download="quoridor-${r.started}.json">Download JSON</a>
-    ${code ? '<button>Copy link</button>' : ''}</footer>
-    <p class="note">${code ? 'Anyone with the link can watch for 30 days after the match.' : 'Device only'}</p>`,
+    <footer><a class="btn small ghost" download="quoridor-${r.started}.json">Download JSON</a>
+    ${code ? '<button class="btn small blue">Copy link</button>' : ''}</footer>
+    <p class="note muted">${code ? 'Anyone with the link can watch for 30 days after the match.' : 'Device only'}</p>`,
   );
   const board = new BoardView(d.querySelector('.stage')!, { onAction() {}, onInvalid() {} });
   const [prev, play, next, share] = d.querySelectorAll<HTMLButtonElement>('footer button');
