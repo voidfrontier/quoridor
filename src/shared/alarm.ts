@@ -26,7 +26,7 @@ export interface AlarmRoom {
   lastActive: number;
 }
 
-export function nextAlarmAt(d: AlarmRoom, idleMs: number, now: number): number | null {
+export function nextAlarmAt(d: AlarmRoom, idleMs: number, now: number, occupied = false): number | null {
   const times: number[] = [];
   if (d.joinDeadline) times.push(d.joinDeadline);
   if (d.turnDeadline) times.push(d.turnDeadline);
@@ -38,7 +38,7 @@ export function nextAlarmAt(d: AlarmRoom, idleMs: number, now: number): number |
     for (const s of d.seats) {
       if (s && !s.bot && !s.left && s.disconnectedAt) times.push(s.disconnectedAt + RECONNECT_MS);
     }
-  } else {
+  } else if (!occupied) {
     times.push(d.lastActive + idleMs + 1000);
   }
   if (!times.length) return null;
