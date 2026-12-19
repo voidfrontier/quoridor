@@ -14,7 +14,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Performance
 
-- **Online rooms and leaderboard** now use automatic WebSocket keepalive replies and a 30-second edge cache for public rankings to reduce Cloudflare Durable Object work and D1 queries. ([487c8bb](https://github.com/voidfrontier/quoridor/commit/487c8bbb666989bbfd64e247c3142ee5641dee72))
+- **Online rooms and leaderboard** now use automatic WebSocket keepalive replies and a 30-second edge cache for public rankings to reduce Cloudflare Durable Object work and D1 queries. ([#43](https://github.com/voidfrontier/quoridor/pull/43), [487c8bb](https://github.com/voidfrontier/quoridor/commit/487c8bbb666989bbfd64e247c3142ee5641dee72))
 
 ## [1.9.1](https://github.com/voidfrontier/quoridor/compare/v1.9.0...v1.9.1) (2026-12-19)
 
