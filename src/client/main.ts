@@ -582,7 +582,7 @@ function localSetup(kind: 'bot' | 'hotseat') {
 
 function startLocal(kind: 'bot' | 'hotseat', size: PlayerCount, cfg: LocalSeatConfig[]) {
   setPresence(kind === 'bot' ? 'bot' : 'local', kind === 'bot' ? 1 : cfg.filter((c) => c.kind === 'local').length);
-  const session = new LocalSession(size, cfg);
+  const session = new LocalSession(size, cfg, kind);
   const game = new GameScreen({
     session,
     kind,

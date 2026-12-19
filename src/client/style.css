@@ -63,7 +63,7 @@ body { background: transparent; }
 /* Screens are absolutely positioned, so padding here would not move them: inset the box
    itself to keep every screen clear of the notch / status bar, home indicator and side cutouts.
    #bg stays full-bleed behind it. */
-#app {
+#app, .replay-page {
   position: fixed;
   top: env(safe-area-inset-top, 0px);
   right: env(safe-area-inset-right, 0px);

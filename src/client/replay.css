@@ -1,137 +1,355 @@
-.film.card {
-  width: min(440px, 94vw);
-  max-height: 94dvh;
-  color: var(--ink);
-  border: 0;
-  margin: auto;
-  font: inherit;
-  text-align: center;
-  padding: clamp(12px, 4vw, 20px);
+.replay-page {
+  z-index: 60;
+  outline: none;
 }
-.film:has(.stage) {
-  width: min(540px, 94vw);
+.replay-page .overlay .card {
+  overflow: auto;
+  max-height: 95%;
+  overflow-wrap: anywhere;
 }
-.film::backdrop {
-  background: var(--overlay);
-}
-.film header {
-  display: grid;
-  grid-template-columns: 44px 1fr 44px;
-  align-items: center;
-}
-.film h2 {
-  grid-column: 2;
-  margin: 0;
-  font-size: clamp(20px, 6vw, 26px);
-}
-.film p {
-  margin: 10px 0;
-}
-.film .modal-list {
-  padding: 2px 2px 8px;
-}
-.film .entry {
-  width: 100%;
-  justify-content: space-between;
-  text-align: left;
-  padding: 12px 14px;
-}
-.film .entry + .entry {
-  margin-top: 14px;
-}
-.film .entry .muted {
-  display: block;
-  font-weight: 500;
-  margin-top: 4px;
-}
-.film .film-players,
-.film footer,
-.film .options {
+.replay-page .exports,
+.archive footer,
+.viewer .invite {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  gap: 10px;
   justify-content: center;
-  gap: 6px 12px;
-}
-.film .entry .film-players {
-  justify-content: start;
-}
-.film-player {
-  display: inline-flex;
-  gap: 6px;
   align-items: center;
-  font-weight: 700;
-  overflow-wrap: anywhere;
+  flex-wrap: wrap;
 }
-.film-player i {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  flex: none;
+.archive .screen > header {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  width: min(100%, 740px);
+  color: white;
 }
-.film .stage canvas {
-  position: absolute;
-  inset: 0;
-  display: block;
+.archive h2 {
+  margin: 0;
 }
-.film .stage {
-  position: relative;
-  overflow: hidden;
-  width: min(100%, clamp(220px, 94dvh - 368px, 480px));
-  aspect-ratio: 1;
-  margin: auto;
-  pointer-events: none;
-}
-.film input {
-  accent-color: var(--sky1);
-  cursor: pointer;
-}
-.film input[type='range'] {
-  width: 100%;
-  margin: 6px 0 10px;
-}
-.film output {
-  display: block;
-  font-weight: 700;
-  overflow-wrap: anywhere;
-  margin-top: 6px;
-}
-.film footer {
-  gap: 12px 8px;
-}
-.film .primary {
-  min-width: 90px;
-}
-.film a {
-  text-decoration: none;
-}
-.film .options {
-  margin: 16px 0 12px;
-  font-size: 15px;
+.archive .screen > p {
+  color: white;
   font-weight: 600;
 }
-.film label {
-  display: inline-flex;
+.archive .seg {
+  width: min(100%, 390px);
+  flex-shrink: 0;
+}
+.replay-list {
+  display: grid;
+  gap: 16px;
+  width: min(100%, 740px);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+  padding: 20px 0 32px;
+}
+.replay-list .card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.replay-list header {
+  display: flex;
   align-items: center;
-  gap: 5px;
+  justify-content: space-between;
+  gap: 6px;
+}
+.replay-list strong {
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+.replay-list .tag {
+  flex-shrink: 0;
+}
+.replay-list p {
+  margin: 0;
+}
+.replay-list time {
+  font-size: 13px;
+}
+.replay-list footer {
+  margin-top: auto;
+}
+.replay-list .entry {
+  flex: 1;
+}
+.lineup {
+  padding-top: 6px;
+  display: flex;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+}
+.lineup > span {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.lineup .avatar,
+.lineup .avatar-hat {
+  width: 32px;
+  height: 32px;
+  flex: none;
+}
+.viewer .topbar .roomcode {
+  margin-right: auto;
+}
+.viewer .boardwrap {
+  touch-action: none;
   cursor: pointer;
 }
-.film .note {
-  overflow-wrap: anywhere;
-  margin: 14px 0 0;
+.viewer .boardwrap canvas {
+  pointer-events: none;
 }
-.film .effect {
+.viewer .controls {
+  min-width: 0;
+  min-height: 0;
+}
+.viewer .transport {
+  width: min(100%, 540px);
+  padding: 10px 16px 14px;
+  text-align: center;
+}
+.transport .counter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.counter strong {
+  font-size: 17px;
+}
+.counter span {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+.transport output {
+  display: block;
+  color: var(--ink-soft);
+  font-weight: 600;
+  margin-top: 4px;
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.track {
+  padding: 0 10px;
+  margin: 2px 0 5px;
+}
+.track input {
+  accent-color: var(--sky1);
+  width: 100%;
+  margin: 0;
+  cursor: pointer;
+  display: block;
+  height: 22px;
+}
+.markers {
+  position: relative;
+  height: 30px;
+  margin: 0 8px;
+}
+.markers button {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  color: var(--ink);
+  background: none;
+  border: 0;
+  font-size: 19px;
+  cursor: pointer;
+}
+.markers button:hover {
+  transform: translateX(-50%) scale(1.18);
+}
+.markers small {
+  position: absolute;
+  right: -4px;
+  top: -2px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 10px;
+  color: white;
+  background: var(--ink);
+}
+.transport .buttons {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.transport .buttons .btn.small {
+  flex: 1;
+  padding: 4px;
+  min-width: 0;
+  width: auto;
+  font-size: 16px;
+}
+.transport .buttons .primary {
+  flex: 2;
+}
+.viewer .transport .seg {
+  flex-direction: row;
+  background: color-mix(in srgb, var(--sky1) 10%, var(--paper));
+  box-shadow: none;
+  margin-top: 12px;
+  padding: 4px;
+}
+.viewer .transport .seg button {
+  padding: 6px 0;
+  min-width: 0;
+  font-size: 15px;
+}
+.viewer .transport .exports {
+  display: none;
+}
+.viewer .options label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+.options input {
+  accent-color: var(--sky1);
+  width: 20px;
+  height: 20px;
+}
+.viewer .modal-list {
+  padding: 4px 4px 8px;
+}
+.viewer .modal-list .btn.small {
+  width: 100%;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.viewer .invite {
+  position: absolute;
+  z-index: 55;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  width: min(94%, 400px);
+}
+.invite strong {
+  width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.viewer .effect {
   position: absolute;
   pointer-events: none;
   font-size: 26px;
   z-index: 5;
   text-shadow: 0 2px 6px var(--ink);
+  max-width: 55%;
+  overflow-wrap: anywhere;
 }
-@media (max-width: 380px) {
-  .film footer .btn.small {
-    padding-inline: 9px;
+.viewer .effect.phrase {
+  padding: 6px 12px;
+  font-size: 16px;
+  font-weight: 700;
+  border-radius: 14px;
+  background: var(--paper);
+  text-shadow: none;
+}
+@media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .viewer .game {
+    grid-template-rows: auto minmax(0, 1fr);
   }
-  .film .primary {
-    min-width: 76px;
+  .viewer .game .controls {
+    justify-content: center;
+    padding: 0;
+  }
+  .viewer .transport {
+    padding: 18px 12px;
+    overflow: auto;
+  }
+  .viewer .transport .exports {
+    display: flex;
+    margin-top: 16px;
+  }
+  .viewer .transport .exports .btn.small {
+    width: auto;
+  }
+  .viewer .transport output {
+    white-space: normal;
+    min-height: 44px;
+    overflow-wrap: anywhere;
+    margin-top: 14px;
+  }
+  .viewer .transport .buttons {
+    gap: 4px;
+  }
+  .viewer .transport .buttons .btn.small {
+    font-size: 14px;
+  }
+  .viewer .transport .buttons .primary {
+    min-width: 64px;
+  }
+}
+@media (max-width: 520px) {
+  .viewer .topbar .iconbtn {
+    width: 40px;
+    height: 40px;
+    font-size: 18px;
+  }
+  .viewer .game {
+    gap: 4px;
+  }
+  .viewer .pcard .tag {
+    font-size: 10px;
+    padding: 1px 4px;
+  }
+  .viewer .pcard .pips {
+    gap: 1px;
+  }
+}
+@media (max-height: 700px) {
+  .viewer .transport {
+    padding: 6px 12px;
+  }
+  .viewer .transport .seg {
+    margin-top: 8px;
+  }
+  .viewer .transport .seg button {
+    padding: 3px;
+  }
+  .viewer .transport .buttons .btn.small {
+    min-height: 36px;
+  }
+  .viewer .track {
+    margin: 0;
+  }
+}
+@media (max-height: 490px) and (orientation: landscape) {
+  .viewer .game {
+    grid-template-columns: minmax(105px, 22%) 1fr minmax(198px, 32%);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .viewer .topbar {
+    grid-column: 1/-1;
+  }
+  .viewer .players {
+    grid-template-columns: 1fr;
+    align-content: start;
+    overflow: auto;
+  }
+  .viewer .controls {
+    justify-content: center;
+  }
+  .viewer .transport {
+    overflow: auto;
+  }
+  .viewer .pcard .avatar {
+    width: 24px;
+    height: 24px;
   }
 }

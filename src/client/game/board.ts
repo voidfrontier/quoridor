@@ -223,6 +223,7 @@ export class BoardView {
   /** Timelines this board started. Killing a target's tweens leaves its timeline (and the
    * callbacks in it) running, so destroy() kills these as a whole. */
   private timelines = new Set<gsap.core.Timeline>();
+  private victoryDance?: gsap.core.Timeline;
   onDanger: (seat: number, steps: number) => void = () => {};
   onPendingChange: (w: Wall | null) => void = () => {};
 
@@ -366,6 +367,9 @@ export class BoardView {
   async sync(s: GameState) {
     await this.ready;
     if (this.destroyed) return;
+    // Seeking, replay restarts and rematches replace the winner's sprite.
+    this.victoryDance?.kill();
+    this.victoryDance = undefined;
     this.state = s;
     this.drawTints(s);
     // Pawns
@@ -763,7 +767,7 @@ export class BoardView {
     this.punch(0.06);
     const w = this.app.screen.width, h = this.app.screen.height;
     const burst = (delay: number) => window.setTimeout(() => {
-      if (this.destroyed) return;
+      if (this.destroyed || this.pawns[winner] !== p) return;
       sfx.confettiPop();
       for (let i = 0; i < 90; i++) {
         const fromLeft = i % 2 === 0;
@@ -792,6 +796,7 @@ export class BoardView {
       p.body.scale.set(1);
     };
     const tl = this.timeline({ onComplete: done });
+    this.victoryDance = tl;
     switch (id) {
       case 'wiggle':
         for (let i = 0; i < 8; i++) {

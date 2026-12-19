@@ -241,7 +241,10 @@ export class Room extends DurableObject<Env> {
       s.name = name;
       s.cos = cos;
       s.gm = gm || undefined;
-      if (s.takeover) { s.takeover = false; s.bot = false; this.scheduleTurn(); }
+      if (s.takeover) {
+        append(d.replay, { t: 'control', seat: existing, bot: false });
+        s.takeover = false; s.bot = false; this.scheduleTurn();
+      }
       return existing;
     }
     if (d.phase !== 'lobby') return -1;
@@ -582,9 +585,10 @@ export class Room extends DurableObject<Env> {
 
     if (d.phase === 'playing' && d.game) {
       // Reconnect windows: hand the seat to a bot.
-      d.seats.forEach((s) => {
+      d.seats.forEach((s, seat) => {
         if (s && !s.bot && !s.left && !s.connected && s.disconnectedAt
             && now - s.disconnectedAt >= RECONNECT_MS) {
+          append(d.replay, { t: 'control', seat, bot: true });
           s.takeover = true;
           s.bot = true;
           s.disconnectedAt = null;
@@ -677,7 +681,10 @@ export class Room extends DurableObject<Env> {
     // A different seat opens each round of rematches.
     d.game.turn = d.round % d.size;
     d.round++;
-    d.replay = beginReplay(d.game.turn, d.seats.map(s => s?.name ?? '?'));
+    d.replay = beginReplay(d.game.turn, d.seats.map(s => s?.name ?? '?'), {
+      mode: d.matchmade ? 'quick' : 'friends',
+      seats: d.seats.map(s => ({ cos: s?.cos, bot: !!s?.bot })),
+    });
     d.history = [];
     d.undo = null;
     this.syncLive(true);
