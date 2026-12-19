@@ -10,6 +10,14 @@ The [check workflow](../.github/workflows/ci.yml) runs lint, type checks, unit t
 
 **Acceptance check** — Apply local D1 migrations, build assets, start local Wrangler, wait for readiness, and run `npm run test:e2e` on pull requests. Verify a failed assertion fails the job. Run `npm run test:e2e -- --slow` on a schedule for timeout and takeover coverage.
 
+## Open · Low priority
+
+### [ ] 6. Remove stale Community Replay cards after unpublishing
+
+Observed in production on v1.10.0. Publish a Quick Match, open Community Replays in a second browser, then unpublish in the first browser. The second browser still shows the card. Selecting **Watch** correctly reports that the replay is unavailable. Reopening the Community Replays tab clears the card.
+
+**Acceptance check** — When Watch returns 404, remove the stale card without requiring a manual refresh. Show the empty state if it was the last card. Keep other cards and the publisher's local copy intact.
+
 ## Resolved
 
 ### [x] 1. Avoid repeated idle alarms in occupied rooms
