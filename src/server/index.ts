@@ -11,6 +11,10 @@ export { Matchmaker } from './matchmaker';
 export { Presence } from './presence';
 
 export default {
+  async scheduled(_controller, env) {
+    await env.DB.prepare('DELETE FROM replays WHERE expires <= ?').bind(Date.now()).run();
+  },
+
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     const p = url.pathname;
@@ -59,6 +63,13 @@ export default {
       }
 
       if (p === '/api/leaderboard') return json(await leaderboard(env));
+
+      const replay = p.match(/^\/api\/replays\/([a-f0-9-]{36})$/);
+      if (replay && req.method === 'GET') {
+        const data = await env.DB.prepare('SELECT data FROM replays WHERE code = ? AND expires > ?')
+          .bind(replay[1], Date.now()).first<string>('data');
+        return data ? json(JSON.parse(data)) : json({ error: 'expired' }, 404);
+      }
 
       const pm = p.match(/^\/api\/profile\/([a-zA-Z0-9-]+)$/);
       if (pm) {

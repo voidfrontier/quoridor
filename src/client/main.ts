@@ -8,6 +8,7 @@ import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
 } from './audio';
 import { initAnalytics, registerProps, setPlayerName, track } from './analytics';
+import { openLibrary, openLink } from './replay';
 import { GameScreen, type MatchKind } from './game/screen';
 import { guest, setGuestName } from './guest';
 import {
@@ -108,6 +109,7 @@ function menu() {
           <button class="btn blue" data-act="friends"><span class="emoji">🎉</span> Play with Friends</button>
           <button class="btn green" data-act="bot"><span class="emoji">🤖</span> Vs Bot</button>
           <button class="btn purple" data-act="hotseat"><span class="emoji">📱</span> Pass &amp; Play</button>
+          <button class="btn ghost" data-act="replays">🎬 Replays</button>
           <button class="btn live-btn" data-act="live"><span class="live-dot" aria-hidden="true"></span> Watch Live Games <span class="live-n" hidden></span></button>
         </div>
       </div>
@@ -143,6 +145,7 @@ function menu() {
       case 'bot': return localSetup('bot');
       case 'hotseat': return localSetup('hotseat');
       case 'live': return liveGames();
+      case 'replays': return openLibrary();
       case 'lb': track('leaderboard_opened'); return leaderboard();
       case 'help': track('how_to_play_opened'); return howTo();
       case 'news': return void showWhatsNew('menu');
@@ -644,6 +647,7 @@ if (isValidCode(deepRoom)) {
 }
 else {
   menu();
-  void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
+  if (params.has('replay')) void openLink(params.get('replay')!);
+  else void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
 }
 

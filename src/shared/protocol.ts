@@ -1,6 +1,7 @@
 // Wire protocol between the browser and the Room / Matchmaker Durable Objects.
 
 import type { Action, GameState, PlayerCount } from './rules';
+import type { Replay } from './replay';
 import type { BotLevel } from './bot';
 import type { Cosmetics } from './cosmetics';
 import { STICKERS, TAUNTS, TAUNT_EMOTES, type Sticker } from './taunt';
@@ -114,6 +115,7 @@ export type ClientMsg =
   | { t: 'ping' };
 
 export type ServerMsg =
+  | { t: 'replay'; replay: Replay; code?: string }
   /** seat is -1 for a spectator. */
   | { t: 'welcome'; seat: number; room: RoomView; spectator?: boolean }
   | { t: 'room'; room: RoomView }

@@ -1,0 +1,88 @@
+.film {
+  background: #192341;
+  color: #fff;
+  border: 1px solid #596691;
+  border-radius: 22px;
+  width: min(94vw, 540px);
+  max-height: 94dvh;
+  padding: 16px;
+  margin: auto;
+  font: inherit;
+  text-align: center;
+}
+.film::backdrop {
+  background: #050826db;
+}
+.film header,
+.film footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.film footer {
+  justify-content: center;
+  flex-wrap: wrap;
+}
+.film button,
+.film a,
+.film select {
+  background: #34446f;
+  color: white;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  text-decoration: none;
+}
+.film button:hover,
+.film a:hover,
+.film .primary {
+  background: #555cd6;
+}
+.film button:disabled {
+  opacity: 0.45;
+}
+.film .entry {
+  width: 100%;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+.film .stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.film .stage {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 55dvh);
+  aspect-ratio: 1;
+  margin: auto;
+  pointer-events: none;
+}
+.film input[type='range'] {
+  width: 100%;
+  accent-color: #67edd6;
+  margin: 12px 0;
+}
+.film output {
+  display: block;
+  color: #94f6e1;
+  overflow-wrap: anywhere;
+}
+.film p {
+  margin: 10px 0;
+  font-size: 14px;
+}
+.film .note {
+  overflow-wrap: anywhere;
+}
+.film .effect {
+  position: absolute;
+  pointer-events: none;
+  font-size: 26px;
+  z-index: 5;
+  text-shadow: 0 2px 6px black;
+}

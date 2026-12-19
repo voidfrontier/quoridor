@@ -2,6 +2,8 @@
 // (hotseat and/or bots, all in the browser) or an online room.
 
 import { type BotLevel, chooseAction } from '../shared/bot';
+import { append, beginReplay } from '../shared/replay';
+import { saveRecording, type Recording } from './recordings';
 import { championMove } from './champion';
 import type { Emote, RoomView, ServerMsg } from '../shared/protocol';
 import {
@@ -56,6 +58,7 @@ export interface UndoPending {
 }
 
 export interface Session {
+  recording?: Recording;
   readonly mode: 'local' | 'online';
   state: GameState;
   seats: SeatInfo[];
@@ -94,6 +97,7 @@ export interface Session {
 }
 
 abstract class Base {
+  recording?: Recording;
   private cbs = new Set<(e: SessionEvent) => void>();
   on(cb: (e: SessionEvent) => void) { this.cbs.add(cb); return () => { this.cbs.delete(cb); }; }
   protected emit(e: SessionEvent) { for (const cb of this.cbs) cb(e); }
@@ -131,6 +135,22 @@ export class LocalSession extends Base implements Session {
     this.state = newGame(n);
     this.undosUsed = new Array(n).fill(0);
     this.undoAsked = new Array(n).fill(-1);
+    const start = () => beginReplay(this.state.turn, this.seats.map(s => s.name));
+    let replay = start();
+    this.on(e => {
+      if (e.k === 'sync') {
+        this.recording = undefined;
+        replay = start();
+      } else if (e.k === 'played') {
+        append(replay, { t: 'play', seat: e.seat, a: e.a, auto: e.auto });
+        if (this.ended && !replay.incomplete) this.recording = saveRecording({ replay });
+      } else if (e.k === 'undone') {
+        append(replay, { t: 'undo', seat: e.seat, state: cloneState(this.state) });
+      } else if (!this.ended && (e.k === 'throw' || e.k === 'emote')) {
+        if (e.k === 'throw') append(replay, { ...e, t: 'throw' });
+        else append(replay, { ...e, t: 'emote' });
+      }
+    });
     queueMicrotask(() => this.pump());
     this.botHello();
   }
@@ -408,6 +428,7 @@ export class OnlineSession extends Base implements Session {
     }));
     this.turnDeadline = room.turnDeadline ? room.turnDeadline - this.conn.clockOffset : null;
     this.ended = room.phase === 'ended';
+    if (!this.ended) this.recording = undefined;
     this.spectators = room.spectators ?? 0;
     const u = room.undo ?? null;
     this.undo = u ? { ...u, deadline: u.deadline - this.conn.clockOffset } : null;
@@ -415,6 +436,9 @@ export class OnlineSession extends Base implements Session {
 
   private onMsg(m: ServerMsg) {
     switch (m.t) {
+      case 'replay':
+        this.recording = saveRecording({ replay: m.replay, code: m.code });
+        break;
       case 'welcome':
         this.viewSeat = m.seat >= 0 ? m.seat : null;
         this.watching = m.seat < 0;
