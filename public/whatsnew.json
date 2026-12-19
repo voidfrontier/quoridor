@@ -1,6 +1,32 @@
 {
-  "latest": "1.9.1",
+  "latest": "1.10.0",
   "releases": [
+    {
+      "version": "1.10.0",
+      "date": "2026-12-19",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Publish and watch Community Replays with player nicknames"
+        },
+        {
+          "kind": "improved",
+          "text": "Online rooms use lighter keepalives and the leaderboard refreshes every 30 seconds on demand"
+        },
+        {
+          "kind": "fix",
+          "text": "Turn timers keep their remaining time when other players reconnect or an undo request expires. Active games stay visible in Live Games"
+        },
+        {
+          "kind": "fix",
+          "text": "Quick Match retries temporary room setup failures and keeps your place in line"
+        },
+        {
+          "kind": "fix",
+          "text": "Finished matches and Quick Match replay links recover after temporary database failures without counting wins twice"
+        }
+      ]
+    },
     {
       "version": "1.9.1",
       "date": "2026-12-19",
@@ -186,24 +212,6 @@
         {
           "kind": "fix",
           "text": "Stop the action bar squashing the board on phones"
-        }
-      ]
-    },
-    {
-      "version": "1.0.0",
-      "date": "2026-12-03",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Add game client with PixiJS board, synthesized SFX and all play modes"
-        },
-        {
-          "kind": "new",
-          "text": "Polish lobby, PWA assets and docs"
-        },
-        {
-          "kind": "new",
-          "text": "Add PostHog analytics and session replay"
         }
       ]
     }
