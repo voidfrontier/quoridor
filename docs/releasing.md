@@ -13,6 +13,17 @@
 
 Locally: `npm run lint`, `npm run lint:fix`, `npm run format` (Prettier, not enforced in CI yet).
 
+## Unreleased changelog
+
+For a player-facing PR to `main`, add a single-line bullet under `## Unreleased` at the top of
+`CHANGELOG.md`. Use the appropriate category, such as `### Features`. Link to the feature commit
+using its full SHA in the URL. See the Match Replay entry for PR #37.
+
+When that commit is in the release range, the generator uses the bullet instead of its generated
+summary in both the changelog and GitHub release notes. Unmatched drafts stay above the new version.
+Include a PR link as well. For squash merges, the generator can match that link to the `(#123)` suffix in the commit subject.
+Run `node scripts/release/release.mjs minor --dry-run` to check the preview.
+
 ## Commit messages
 
 | Prefix                                     | Changelog section  | Shown to players in What's New |

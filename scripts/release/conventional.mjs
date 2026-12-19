@@ -80,7 +80,7 @@ export function bumpVersion(version, bump) {
  * Markdown section for one release.
  * @param {{version: string, previousTag: string|null, date: string, commits: ReturnType<typeof parseCommit>[], repoUrl: string|null}} o
  */
-export function renderChangelogSection({ version, previousTag, date, commits, repoUrl }) {
+export function renderChangelogSection({ version, previousTag, date, commits, repoUrl }, overrides = new Map()) {
   const tag = `v${version}`;
   const title = repoUrl && previousTag ? `[${version}](${repoUrl}/compare/${previousTag}...${tag})` : version;
   const lines = [`## ${title} (${date})`, ''];
@@ -106,7 +106,7 @@ export function renderChangelogSection({ version, previousTag, date, commits, re
     if (!items.length) continue;
     lines.push(`### ${s.title}`, '');
     for (const c of items) {
-      lines.push(line(c));
+      lines.push(overrides.get(c.hash) ?? line(c));
       listed.add(c);
     }
     lines.push('');
@@ -115,12 +115,50 @@ export function renderChangelogSection({ version, previousTag, date, commits, re
   const other = commits.filter((c) => !listed.has(c) && !HIDDEN_TYPES.has(c.type));
   if (other.length) {
     lines.push('### Other Changes', '');
-    for (const c of other) lines.push(line(c));
+    for (const c of other) lines.push(overrides.get(c.hash) ?? line(c));
     lines.push('');
   }
 
   if (lines.length === 2) lines.push('_Maintenance release._', '');
   return lines.join('\n');
+}
+
+// A single-line Unreleased bullet can replace the generated entry for its
+// linked commit. Keep unrelated drafts and all previously released notes.
+export function prepareChangelog(existing, options) {
+  const text = existing.replaceAll('\r\n', '\n');
+  const start = text.search(/^## /m);
+  const header = start < 0 ? text.trimEnd() + '\n\n' : text.slice(0, start);
+  const history = start < 0 ? [] : text.slice(start).split(/(?=^## )/m);
+  const overrides = new Map();
+  let drafts = '';
+  if (/^## (?:Unreleased|\[Unreleased\])[ \t]*(?:\n|$)/i.test(history[0] ?? '')) {
+    const visible = options.commits.filter(c => !HIDDEN_TYPES.has(c.type));
+    const blocks = history.shift().split(/(?=^### )/m);
+    const remaining = [];
+    for (const block of blocks) {
+      const lines = block.split('\n').filter(line => {
+        if (!line.startsWith('- ')) return true;
+        const sha = /\/commit\/([a-f0-9]{40})\)/.exec(line)?.[1];
+        const pr = /\/pull\/(\d+)\)/.exec(line)?.[1];
+        // A squash merge replaces the original SHA but keeps the PR number.
+        const commit = visible.find(c => c.hash === sha)
+          ?? (pr && visible.find(c => c.subject.endsWith(`(#${pr})`)));
+        if (!commit) return true;
+        if (overrides.has(commit.hash)) return overrides.get(commit.hash) !== line;
+        overrides.set(commit.hash, line);
+        return false;
+      });
+      const kept = lines.join('\n').trimEnd();
+      if (!/^### [^\n]+$/.test(kept)) remaining.push(kept);
+    }
+    if (remaining.length > 1 || remaining[0].includes('\n')) {
+      drafts = remaining.join('\n\n') + '\n\n';
+    }
+  }
+  const section = renderChangelogSection(options, overrides);
+  const changelog = header + drafts + section + '\n' + history.join('');
+  return { section, changelog: changelog.trimEnd() + '\n' };
 }
 
 const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);

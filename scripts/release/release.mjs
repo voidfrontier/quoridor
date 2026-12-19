@@ -12,7 +12,7 @@ import {
   bumpVersion,
   isReleaseCommit,
   parseCommit,
-  renderChangelogSection,
+  prepareChangelog,
   whatsNewItems,
 } from './conventional.mjs';
 
@@ -106,7 +106,10 @@ if (bump !== 'major' && commits.some((c) => c.breaking)) {
   console.warn(`Warning: there are breaking changes but the bump is "${bump}". Consider "major".`);
 }
 
-const section = renderChangelogSection({ version, previousTag, date, commits, repoUrl: repoUrl() });
+const existing = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, 'utf8') : CHANGELOG_HEADER;
+const { section, changelog } = prepareChangelog(existing, {
+  version, previousTag, date, commits, repoUrl: repoUrl(),
+});
 const notes = section.split('\n').slice(1).join('\n').trim() + '\n';
 const items = whatsNewItems(commits);
 
@@ -125,12 +128,7 @@ execFileSync('npm', ['version', version, '--no-git-tag-version', '--allow-same-v
   stdio: 'ignore',
 });
 
-// CHANGELOG.md: newest release on top, under the header.
-const existing = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, 'utf8') : CHANGELOG_HEADER;
-const bodyStart = existing.indexOf('\n## ');
-const head = bodyStart >= 0 ? existing.slice(0, bodyStart + 1) : existing.trimEnd() + '\n\n';
-const rest = bodyStart >= 0 ? existing.slice(bodyStart + 1) : '';
-writeFileSync(CHANGELOG, `${head}${section}\n${rest}`.trimEnd() + '\n');
+writeFileSync(CHANGELOG, changelog);
 
 // public/whatsnew.json: the client shows entries newer than the last version a player saw.
 const whatsnew = existsSync(WHATSNEW)
