@@ -31,20 +31,27 @@ or that path will answer 403 in production.
 | `/api/live`                                                                                                                                                   | GET                     | Live Games list                                                           |
 | `/api/leaderboard`                                                                                                                                            | GET                     | Leaderboard                                                               |
 | `/api/profile/{id}`                                                                                                                                           | GET                     | Player profile                                                            |
+| `/api/replays/{code}`                                                                                                                                         | GET                     | Unlisted replay from a Share link                                         |
+| `/api/community`                                                                                                                                              | GET                     | Latest public matches. Pagination uses query parameters.                  |
+| `/api/community/{id}`                                                                                                                                         | GET, PUT, DELETE        | GET by public ID. PUT publishes and DELETE unpublishes by replay code.    |
 | `/cdn-cgi/*`, `/.well-known/*`                                                                                                                                | any                     | Cloudflare's own endpoints and certificate validation                     |
 
-HEAD is allowed wherever GET is. The game never sends OPTIONS (everything is same-origin),
-PUT, PATCH or DELETE. Fonts come from Google Fonts and analytics from
+The table lists app requests. The edge permits GET and HEAD on listed paths.
+Only the two POST paths and the community item prefix for PUT and DELETE accept writes.
+The Worker checks IDs and requires a participant key to publish. Only the publisher can unpublish. The same-origin client
+does not need OPTIONS or PATCH. Fonts come from Google Fonts and analytics from
 `sinyal.gsphomelab.org` (DNS only), so neither passes through this rule.
 
 ## Rule 1: block unknown paths (action: Block)
 
 ```
 (http.host eq "sekat.gsphomelab.org" and not (
-  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/live" "/api/leaderboard"}
+  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/live" "/api/leaderboard" "/api/community"}
   or starts_with(http.request.uri.path, "/assets/")
   or starts_with(http.request.uri.path, "/api/rooms/")
   or starts_with(http.request.uri.path, "/api/profile/")
+  or starts_with(http.request.uri.path, "/api/replays/")
+  or starts_with(http.request.uri.path, "/api/community/")
   or starts_with(http.request.uri.path, "/cdn-cgi/")
   or starts_with(http.request.uri.path, "/.well-known/")
 ))
@@ -54,16 +61,25 @@ PUT, PATCH or DELETE. Fonts come from Google Fonts and analytics from
 
 ```
 (http.host eq "sekat.gsphomelab.org" and (
-  not http.request.method in {"GET" "HEAD" "POST"}
+  not http.request.method in {"GET" "HEAD" "POST" "PUT" "DELETE"}
   or (http.request.method eq "POST" and not http.request.uri.path in {"/api/rooms" "/api/presence"})
+  or (http.request.method in {"PUT" "DELETE"} and not starts_with(http.request.uri.path, "/api/community/"))
 ))
 ```
+
+## Verification
+
+Run `npm test -- test/waf.test.mjs` before release. CI runs this as part of the full suite.
+It checks literal API routes and the current Worker regex patterns against the table,
+checks public files and compares the documented rule paths and write restrictions.
+Review computed paths and changes to method handling manually. The test cannot inspect
+the live Cloudflare configuration. See the [release checklist](releasing.md#pre-release-checklist).
 
 ## Gotchas
 
 - **Always keep the `http.host` condition.** Custom rules apply to the whole
   `gsphomelab.org` zone; without it the rule also blocks every other subdomain.
-- **Deep links are fine**: rooms use `/?room=CODE`, and the WAF checks only the path. If a
+- **Deep links are fine**: rooms use `/?room=CODE` and replay links use `/?replay=CODE`, and the WAF checks only the path. If a
   route ever moves into the path (say `/r/CODE`), add it here first. The Worker's
   single-page-app fallback would serve it, but the WAF would block it.
 - **Service worker**: if `/sw.js` is blocked, installed players stay on their cached

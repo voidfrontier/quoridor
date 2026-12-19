@@ -50,6 +50,13 @@ feat: add admin debug overlay
 Whats-New: skip
 ```
 
+## Pre-release checklist
+
+- [ ] Compare new Worker routes, HTTP methods, WebSocket paths and public assets with the [WAF allowlist](cloudflare-waf.md). Check build outputs outside `/assets/` and any paths assembled at runtime.
+- [ ] Update the path table and both Block expressions as needed. Run `npm test -- test/waf.test.mjs` and confirm CI passes on the release commit candidate.
+- [ ] Before deploying, compare both live Cloudflare custom rules with the documented expressions. Apply required changes only for `sekat.gsphomelab.org`. Keep the host guard on both rules and restrict writes to their intended paths.
+- [ ] Preview the release notes and verify the version, migrations and deployment target.
+
 ## Releasing
 
 Actions tab → **Release & Deploy** → **Run workflow** (on `main`) → choose `patch`, `minor` or `major`.
@@ -61,6 +68,11 @@ The workflow:
 2. `scripts/release/release.mjs <bump>` computes the next version from the latest `vX.Y.Z` tag, updates `package.json`, prepends `CHANGELOG.md`, and updates `public/whatsnew.json`.
 3. Builds, finds the `quoridor` D1 database or creates it on the first run (`scripts/release/ensure-d1.mjs`, which fills its id into `wrangler.jsonc` for the deploy only), applies D1 migrations (`npm run db:migrate:remote`) and runs `wrangler deploy` (the Worker version is tagged with the release).
 4. Only after a successful deploy: pushes the `chore(release): vX.Y.Z` commit and tag to `main` and creates the GitHub Release with the same notes.
+
+### After deployment
+
+- [ ] Check the production app and `GET /api/community` for successful responses. Test Quick Match, a Share link and playback. Use a designated test match with consenting participants to publish and unpublish.
+- [ ] For unexpected 403 responses, compare the request path and method with Cloudflare Security Events and the two Block rules. Check Worker authorization separately.
 
 ### One-time setup
 
