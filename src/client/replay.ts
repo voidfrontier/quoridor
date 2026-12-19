@@ -3,7 +3,7 @@ import { BoardView } from './game/board';
 import { sfx, sfxEnabled, setSfx } from './audio';
 import { supported, type Recording } from './recordings';
 import { el, esc, toast } from './ui';
-import { actions, cards, closeSheet, fetchReplay, page, sheet, summary } from './replay-pages';
+import { addShareButton, cards, closeSheet, fetchReplay, page, sheet, summary } from './replay-pages';
 import { showLibrary } from './replay-library';
 import { duration, isReaction, markerGroups, replayIndex, stats, type RecordedEvent } from './replay-model';
 import type { Session } from './session';
@@ -95,7 +95,7 @@ export function watch(item: Recording, session?: Session) {
         <button class="btn ghost small end" aria-label="End">⏭</button>
       </div>
       <nav class="seg">${speeds.map((v) => `<button>${v}×</button>`).join('')}</nav>
-      <div class="exports"></div>
+      <div class="replay-share"></div>
     </section></div>
     </div>`,
   );
@@ -120,7 +120,7 @@ export function watch(item: Recording, session?: Session) {
     perspective = (perspective + 1) % r.names.length;
     rotate();
   };
-  actions(q('.exports'), item);
+  addShareButton(q('.replay-share'), item);
   let i = 0,
     timer = 0,
     celebration = 0,
@@ -195,9 +195,9 @@ export function watch(item: Recording, session?: Session) {
         `<h2>🏆 ${esc(r.names[winner])} wins!</h2>
         <strong>Replay finished</strong>${summary(r)}
         <button class="btn again">▶ Watch again</button>
-        <div class="exports"></div><button class="btn ghost back">← Back</button>`,
+        <div class="replay-share"></div><button class="btn ghost back">← Back</button>`,
       );
-      actions(dialog.querySelector('.exports')!, item);
+      addShareButton(dialog.querySelector('.replay-share')!, item);
       dialog.querySelector<HTMLButtonElement>('.again')!.onclick = restart;
       dialog.querySelector<HTMLButtonElement>('.back')!.onclick = leave;
       dialog.querySelector('[data-dismiss]')!.textContent = 'View final board';
@@ -328,9 +328,9 @@ export function watch(item: Recording, session?: Session) {
     pause();
     const panel = sheet(
       root,
-      '<h2>Replay settings</h2><div class="options"></div><div class="exports"></div>',
+      '<h2>Replay settings</h2><div class="options"></div><div class="replay-share"></div>',
     );
-    actions(panel.querySelector('.exports')!, item);
+    addShareButton(panel.querySelector('.replay-share')!, item);
     for (const key of Object.keys(labels) as (keyof typeof labels)[]) {
       const label = el(`<label><input type="checkbox"> ${labels[key]}</label>`);
       const input = label.querySelector('input')!;

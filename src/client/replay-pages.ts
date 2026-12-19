@@ -54,15 +54,6 @@ export async function fetchReplay(code: string): Promise<Replay> {
   return response.json();
 }
 
-export function download(r: Replay) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(r)], { type: 'application/json' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'quoridor-' + r.started + '.json';
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 export async function share(code: string) {
   if (
     !confirm(
@@ -85,15 +76,15 @@ export async function share(code: string) {
   }
 }
 
-export function actions(parent: HTMLElement, item: Recording) {
-  const save = el<HTMLButtonElement>('<button class="btn small ghost">↓ JSON</button>');
-  save.onclick = () => download(item.replay);
-  if (item.code) {
-    const copy = el<HTMLButtonElement>('<button class="btn small blue">Share link</button>');
-    copy.onclick = () => void share(item.code!);
-    parent.append(copy);
+export function addShareButton(parent: HTMLElement, item: Recording) {
+  const code = item.code;
+  if (!code) {
+    parent.remove();
+    return;
   }
-  parent.append(save);
+  const copy = el<HTMLButtonElement>('<button class="btn small blue">Share link</button>');
+  copy.onclick = () => void share(code);
+  parent.append(copy);
 }
 
 export function avatar(r: Replay, i: number) {

@@ -1,6 +1,6 @@
 import { frames } from '../shared/replay';
 import { library, removeRecording, type Recording } from './recordings';
-import { actions, avatar, closeSheet, page, share, sheet, summary } from './replay-pages';
+import { avatar, page, share, summary } from './replay-pages';
 import { el, esc, toast } from './ui';
 
 const modes = { quick: 'Quick Match', friends: 'Friends', bot: 'Vs Bot', hotseat: 'Pass & Play' };
@@ -13,9 +13,7 @@ export function showLibrary(watch: (item: Recording) => void) {
     <nav class="seg">${['All', 'Online', 'Local'].map((x) => `<button>${x}</button>`).join('')}</nav>
     <div class="replay-list"></div></div>`,
   );
-  const back = () => {
-    if (!closeSheet(root)) close();
-  };
+  const back = close;
   root.querySelector('button')!.onclick = back;
   root.addEventListener('replay-back', back);
   root.onkeydown = (e) => {
@@ -49,27 +47,21 @@ export function showLibrary(watch: (item: Recording) => void) {
         ${summary(r)}<time class="muted">${new Date(r.started).toLocaleString()}</time>
         <footer><button class="btn small entry">▶ Watch</button>
         ${item.code ? '<button class="btn small blue copy">Share</button>' : ''}
-        <button class="btn small ghost more" aria-label="More options">•••</button></footer></article>`);
+        <button class="btn small ghost remove" title="Delete from device" aria-label="Delete from device">🗑️</button></footer></article>`);
       card.querySelector<HTMLButtonElement>('.entry')!.onclick = () => watch(item);
       const copy = card.querySelector<HTMLButtonElement>('.copy');
       if (copy) copy.onclick = () => void share(item.code!);
-      card.querySelector<HTMLButtonElement>('.more')!.onclick = () => {
-        const menu = sheet(
-          root,
-          '<h2>Replay options</h2><div class="exports"></div><button class="btn small red">Delete from device</button>',
-        );
-        actions(menu.querySelector('.exports')!, item);
-        menu.querySelector<HTMLButtonElement>('.red')!.onclick = () => {
-          if (!confirm('Delete this device copy? Existing links will keep working until they expire.'))
-            return;
-          try {
-            removeRecording(item);
-            closeSheet(root);
-            render(filter);
-          } catch {
-            toast('Could not delete this recording.');
-          }
-        };
+      card.querySelector<HTMLButtonElement>('.remove')!.onclick = () => {
+        const message = item.code
+          ? 'Delete this device copy? Existing links will keep working until they expire.'
+          : 'Delete this replay from this device?';
+        if (!confirm(message)) return;
+        try {
+          removeRecording(item);
+          render(filter);
+        } catch {
+          toast('Could not delete this recording.');
+        }
       };
       list.append(card);
     }

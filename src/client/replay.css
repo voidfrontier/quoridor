@@ -7,7 +7,7 @@
   max-height: 95%;
   overflow-wrap: anywhere;
 }
-.replay-page .exports,
+.replay-page .replay-share,
 .archive footer,
 .viewer .invite {
   display: flex;
@@ -206,7 +206,7 @@
   min-width: 0;
   font-size: 15px;
 }
-.viewer .transport .exports {
+.viewer .transport .replay-share {
   display: none;
 }
 .viewer .options label {
@@ -272,11 +272,11 @@
     padding: 18px 12px;
     overflow: auto;
   }
-  .viewer .transport .exports {
+  .viewer .transport .replay-share {
     display: flex;
     margin-top: 16px;
   }
-  .viewer .transport .exports .btn.small {
+  .viewer .transport .replay-share .btn.small {
     width: auto;
   }
   .viewer .transport output {
