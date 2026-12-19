@@ -439,7 +439,7 @@ export class OnlineSession extends Base implements Session {
   private onMsg(m: ServerMsg) {
     switch (m.t) {
       case 'replay':
-        this.recording = saveRecording({ replay: m.replay, code: m.code, seat: this.viewSeat });
+        this.recording = saveRecording({ replay: m.replay, code: m.code, publishKey: m.publishKey, seat: this.viewSeat });
         break;
       case 'welcome':
         this.viewSeat = m.seat >= 0 ? m.seat : null;

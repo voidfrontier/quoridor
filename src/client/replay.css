@@ -23,6 +23,13 @@
   width: min(100%, 740px);
   color: white;
 }
+.overlay .card:has(.result-title) {
+  max-height: 100%;
+  overflow-y: auto;
+}
+.archive .tabs button:last-child {
+  flex: 1.55;
+}
 .archive h2 {
   margin: 0;
 }

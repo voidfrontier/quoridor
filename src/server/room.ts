@@ -89,7 +89,7 @@ interface RoomData {
 
 interface PendingResult {
   match?: MatchRecord;
-  replay?: { code: string; data: Replay; expires: number };
+  replay?: { code: string; data: Replay; expires: number; keys?: string[] };
   attempts: number;
   nextAt: number;
 }
@@ -796,15 +796,17 @@ export class Room extends DurableObject<Env> {
       delete d.replay;
       if (d.game.winner !== null && replay && !replay.incomplete) {
         const code = d.matchmade ? crypto.randomUUID() : undefined;
+        const keys = code ? d.seats.map(() => crypto.randomUUID()) : undefined;
         // Private matches are only delivered to their connected participants.
         for (const ws of this.ctx.getWebSockets()) {
           const att = ws.deserializeAttachment() as Attachment | null;
           if (att && !att.spectator && d.seats.some(s => s?.pid === att.pid)) {
-            this.sendTo(ws, { t: 'replay', replay, code });
+            const publishKey = keys?.[d.seats.findIndex(s => s?.pid === att.pid)];
+            this.sendTo(ws, { t: 'replay', replay, code, publishKey });
           }
         }
         if (code) {
-          job.replay = { code, data: replay, expires: d.lastActive + 30 * 86400000 };
+          job.replay = { code, data: replay, keys, expires: d.lastActive + 30 * 86400000 };
         }
       }
       const game = d.game;
@@ -887,8 +889,8 @@ export class Room extends DurableObject<Env> {
       try {
         if (expires > Date.now()) {
           await this.env.DB.prepare(
-            'INSERT INTO replays (code, expires, data) VALUES (?, ?, ?) ON CONFLICT(code) DO NOTHING',
-          ).bind(code, expires, JSON.stringify(data)).run();
+            'INSERT INTO replays (code, expires, data, publish_keys) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING',
+          ).bind(code, expires, JSON.stringify(data), JSON.stringify(job.replay.keys ?? [])).run();
         }
         delete job.replay;
       } catch (err) {

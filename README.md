@@ -43,7 +43,16 @@ metadata or a share code appear under All with an unknown mode.
   spectator reactions. A round with over 600 recorded events or no winner is skipped. Reactions since the
   last room save may be lost if a room hibernates before its next checkpoint.
 
-Apply D1 migration `0002_replays.sql` before deployment. Only completed Quick Match logs are archived in
+**Community Replays** shows the latest published Quick Matches, 20 at a time. Participants can
+choose **Publish replay** on the results screen or in **My Replays** for new Quick Matches.
+The gallery and viewer show all recorded nicknames. The viewer shows moves and reactions with generic cosmetics.
+The original Share link remains separate. Publishing never extends the 30-day match lifetime.
+
+Only the publishing browser can unpublish using its saved participant key. Deleting the device copy
+or rotating out of the last 20 games leaves a management entry in My Replays. Clearing site data
+loses that access. Older games and recipients of Share links have no publishing key.
+
+Apply all D1 migrations through `0004_community.sql` before deployment. Only completed Quick Match logs are archived in
 D1. The read endpoint checks expiration immediately and a daily cron deletes expired rows. If a D1 write
 fails the device copy still works. There is no automatic upload retry. Monitor database size and room
 storage usage as traffic increases.

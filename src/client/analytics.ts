@@ -106,6 +106,10 @@ export function setPlayerName(name: string) {
 
 /** All custom events in one place, so dashboards and code agree on names. */
 export type AnalyticsEvent =
+  | 'replay_published'
+  | 'public_replay_play_clicked'
+  | 'public_replay_opened'
+  | 'public_replay_completed'
   | 'mode_selected'
   | 'matchmaking_started'
   | 'matchmaking_matched'

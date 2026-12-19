@@ -11,6 +11,7 @@ import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import { watch } from '../replay';
+import { publicationButton } from '../community';
 import type { Session, SessionEvent, UndoPending } from '../session';
 import { GM_TAG, el, esc, toast } from '../ui';
 import { BoardView } from './board';
@@ -1213,6 +1214,8 @@ export class GameScreen {
           </div>
         </div>
       </div>`);
+    const publish = this.s.recording && publicationButton(this.s.recording);
+    if (publish) this.overlay.querySelector('[data-act=replay]')?.after(publish);
     this.overlay.style.opacity = '0';
     const overlay = this.overlay;
     window.setTimeout(() => {
