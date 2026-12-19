@@ -1,4 +1,5 @@
 import { applyAction, cloneState, forfeit, newGame, type Action, type GameState } from './rules';
+import type { Cosmetics } from './cosmetics';
 import type { Emote, Sticker } from './protocol';
 
 export type Reaction =
@@ -7,9 +8,16 @@ type Event =
   | Reaction
   | { t: 'play'; seat: number; a: Action; auto: boolean }
   | { t: 'undo'; seat: number; state: GameState }
+  | { t: 'control'; seat: number; bot: boolean }
   | { t: 'out'; seat: number };
+
+export interface ReplayInfo {
+  mode: 'quick' | 'friends' | 'bot' | 'hotseat';
+  seats: { cos?: Cosmetics; bot: boolean }[];
+}
 export interface Replay {
-  version: 1;
+  version: 1 | 2;
+  info?: ReplayInfo;
   started: number;
   first: number;
   names: string[];
@@ -18,8 +26,8 @@ export interface Replay {
   incomplete?: boolean;
 }
 
-export function beginReplay(first: number, names: string[]): Replay {
-  return { version: 1, started: Date.now(), first, names, events: [], reactions: 0 };
+export function beginReplay(first: number, names: string[], info?: ReplayInfo): Replay {
+  return { version: 2, info, started: Date.now(), first, names, events: [], reactions: 0 };
 }
 
 export function append(r: Replay | undefined, event: Event) {

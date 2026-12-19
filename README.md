@@ -19,10 +19,21 @@ front of your friends, send emotes, and celebrate with confetti.
 
 Choose **Watch replay** after a win or open **Replays** on the main menu. This browser keeps the last 20
 completed recordings across game modes in local storage. Clearing site data removes these copies. Anyone
-using the same browser profile can watch them. Use **Download JSON** to keep an event log.
+using the same browser profile can watch them.
 
-Use the slider or arrows to inspect individual events. Play at 0.5× to 4× speed, hide reactions, or turn
-off **Skip long waits** to preserve pauses. Animations run to completion before the next move.
+The full-screen viewer starts after one second. Tap the board or press Space to pause. Swipe or use
+the arrow keys to step between moves, skipping reactions. Hold Shift to jump five steps. Home and End
+seek to the first and last positions. Use R to rotate, M to toggle effects, and Escape to go back.
+Select a timeline marker to revisit an individual reaction or choose from a group of nearby events.
+
+Settings remember playback speed (0.5× to 4×), reaction visibility, spectator reactions, timeline
+markers and the two-second cap on waits. Disable the cap for original intervals. Move animations
+finish before advancing. The library supports online and local filters and deleting device copies.
+The viewer returns to the library, results screen or main menu depending on how it was opened.
+
+Version 2 saves starting cosmetics, match mode and bot control changes. The viewer seat stays on
+the device. Shared links and older recordings default to Player 1. Older recordings without mode
+metadata or a share code appear under All with an unknown mode.
 
 - Quick Match players can copy an unlisted link. Anyone with it can see player nicknames, moves and
   reactions for 30 days after the game. The local copy remains available after the link expires.

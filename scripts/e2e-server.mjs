@@ -97,6 +97,8 @@ async function privateRoom2p() {
   const end = await a2.wait((m) => m.t === 'room' && m.room.phase === 'ended');
   ok(end.room.game.winner === 0, 'forfeit gives win');
   const saved = await a2.wait(m => m.t === 'replay');
+  ok(saved.replay.version === 2 && saved.replay.info.mode === 'friends'
+    && saved.replay.info.seats[0].cos.hat === 'crown', 'replay preserves starting cosmetics and mode');
   ok(!saved.code && !JSON.stringify(saved).includes(p1), 'private replay has no link or guest ID');
   ok(saved.replay.events.map(e => e.t).join() === 'play,play,emote,emote,throw,out',
     'reconnected player receives only accepted events and forfeit');
@@ -318,6 +320,13 @@ async function timeoutAndTakeover() {
   }
   const botMove = await a.wait((m) => m.t === 'played' && m.seat === 1, 5000);
   ok(!!botMove, 'takeover bot played');
+  const back = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Gone`);
+  await back.wait(m => m.t === 'welcome');
+  back.send({ t: 'leave' });
+  const saved = await a.wait(m => m.t === 'replay');
+  const control = saved.replay.events.filter(e => e.t === 'control' && e.seat === 1);
+  ok(control.length === 2 && control[0].bot && !control[1].bot, 'replay captures bot takeover and return');
+  back.ws.close();
   a.ws.close();
 }
 

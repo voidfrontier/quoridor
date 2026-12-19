@@ -274,7 +274,7 @@ function initBackButton() {
   let ignorePop = false;
   const armed = () => (history.state as { qpBack?: boolean } | null)?.qpBack === true;
   const sync = () => {
-    const needed = !onMainMenu() || !!document.querySelector('body > .overlay');
+    const needed = !!document.querySelector('.replay-page') || !onMainMenu() || !!document.querySelector('body > .overlay');
     if (needed && !armed()) history.pushState({ qpBack: true }, '', location.href);
     // Back on the main menu after using on-screen buttons: drop our entry so one
     // press of Back leaves the app as usual.
@@ -286,6 +286,11 @@ function initBackButton() {
   window.addEventListener('popstate', () => {
     if (ignorePop) {
       ignorePop = false;
+      return;
+    }
+    const replay = document.querySelector<HTMLElement>('.replay-page:not([hidden])');
+    if (replay) {
+      replay.dispatchEvent(new Event('replay-back'));
       return;
     }
     const modal = document.querySelector<HTMLElement>('body > .overlay');

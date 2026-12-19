@@ -125,7 +125,7 @@ export class LocalSession extends Base implements Session {
   private undoAsked: number[];
   private lastBotTalk = 0;
 
-  constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[]) {
+  constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[], mode: 'bot' | 'hotseat') {
     super();
     this.seats = cfg.map((c) => ({
       name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, cos: c.cos, gm: c.gm,
@@ -135,7 +135,9 @@ export class LocalSession extends Base implements Session {
     this.state = newGame(n);
     this.undosUsed = new Array(n).fill(0);
     this.undoAsked = new Array(n).fill(-1);
-    const start = () => beginReplay(this.state.turn, this.seats.map(s => s.name));
+    const start = () => beginReplay(this.state.turn, this.seats.map(s => s.name), {
+      mode, seats: this.seats.map(s => ({ cos: s.cos, bot: s.kind === 'bot' })),
+    });
     let replay = start();
     this.on(e => {
       if (e.k === 'sync') {
@@ -143,7 +145,7 @@ export class LocalSession extends Base implements Session {
         replay = start();
       } else if (e.k === 'played') {
         append(replay, { t: 'play', seat: e.seat, a: e.a, auto: e.auto });
-        if (this.ended && !replay.incomplete) this.recording = saveRecording({ replay });
+        if (this.ended && !replay.incomplete) this.recording = saveRecording({ replay, seat: this.viewSeat });
       } else if (e.k === 'undone') {
         append(replay, { t: 'undo', seat: e.seat, state: cloneState(this.state) });
       } else if (!this.ended && (e.k === 'throw' || e.k === 'emote')) {
@@ -437,7 +439,7 @@ export class OnlineSession extends Base implements Session {
   private onMsg(m: ServerMsg) {
     switch (m.t) {
       case 'replay':
-        this.recording = saveRecording({ replay: m.replay, code: m.code });
+        this.recording = saveRecording({ replay: m.replay, code: m.code, seat: this.viewSeat });
         break;
       case 'welcome':
         this.viewSeat = m.seat >= 0 ? m.seat : null;

@@ -559,7 +559,7 @@ export class GameScreen {
       case 'taunt': this.sendTaunt(); break;
       case 'aim-cancel': this.stopAiming(); break;
       case 'menu': this.confirmLeave(); break;
-      case 'replay': if (this.s.recording) watch(this.s.recording); break;
+      case 'replay': if (this.s.recording) watch(this.s.recording, this.s); break;
       case 'rematch':
         sfx.click();
         this.s.rematch();
