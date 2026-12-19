@@ -1,4 +1,5 @@
 import { type Replay } from '../shared/replay';
+import { track } from './analytics';
 import { BoardView } from './game/board';
 import { sfx, sfxEnabled, setSfx } from './audio';
 import { supported, type Recording } from './recordings';
@@ -186,6 +187,7 @@ export function watch(item: Recording, session?: Session) {
     pause();
     const winner = states[n].winner;
     if (winner == null) return;
+    if (item.community) track('public_replay_completed');
     sfx.win();
     board.celebrate(winner);
     celebration = window.setTimeout(() => {

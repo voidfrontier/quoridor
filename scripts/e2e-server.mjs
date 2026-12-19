@@ -175,6 +175,24 @@ async function matchmaking2p() {
   }
   ok(response.ok && JSON.stringify(await response.json()) === JSON.stringify(saved.replay),
     'Quick Match replay link returns the game delivered to players');
+  if (['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) {
+    const url = BASE + '/api/community';
+    const manage = url + '/' + saved.code;
+    const headers = { Authorization: 'Bearer ' + saved.publishKey };
+    ok((await fetch(manage, { method: 'PUT' })).status === 403, 'share code alone cannot publish');
+    ok((await fetch(manage, { method: 'PUT', headers })).ok, 'participant publishes Quick Match');
+    const { entries } = await (await fetch(url)).json();
+    const entry = entries[0];
+    ok(entry.id !== saved.code && entry.names.includes('Mia') && entry.names.includes('Max'),
+      'latest gallery entry shows player nicknames with a separate public ID');
+    const view = url + '/' + entry.id;
+    const replay = await (await fetch(view)).json();
+    ok(JSON.stringify(replay.names) === JSON.stringify(saved.replay.names)
+      && JSON.stringify(replay.events) === JSON.stringify(saved.replay.events), 'public viewer receives names and moves');
+    ok((await fetch(manage, { method: 'DELETE', headers })).ok, 'publisher can unpublish');
+    ok((await fetch(view)).status === 404 && (await fetch(BASE + '/api/replays/' + saved.code)).ok,
+      'unpublishing removes public access and preserves the original link');
+  }
   ra.ws.close();
 }
 

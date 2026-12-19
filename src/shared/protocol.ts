@@ -118,7 +118,7 @@ export type ClientMsg =
 export const ROOM_KEEPALIVE = { t: 'ping', keepalive: true } as const satisfies ClientMsg;
 
 export type ServerMsg =
-  | { t: 'replay'; replay: Replay; code?: string }
+  | { t: 'replay'; replay: Replay; code?: string; publishKey?: string }
   /** seat is -1 for a spectator. */
   | { t: 'welcome'; seat: number; room: RoomView; spectator?: boolean }
   | { t: 'room'; room: RoomView }

@@ -4,6 +4,7 @@
 import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
 import { leaderboard, profile } from './db';
 import type { Env } from './env';
+import { community } from './community';
 import type { InitBody } from './room';
 
 export { Room } from './room';
@@ -20,6 +21,7 @@ export default {
     const p = url.pathname;
     try {
       if (p === '/api/health') return json({ ok: true });
+      if (p === '/api/community' || p.startsWith('/api/community/')) return await community(req, env.DB);
 
 
       if (p === '/api/rooms' && req.method === 'POST') {

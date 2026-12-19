@@ -20,6 +20,8 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
+- **Community Replays** lets Quick Match players publish matches with player nicknames, watch the latest games, and unpublish from the same browser.
+
 - **Full-screen replays** use the gameplay board with player cards, rotation, move shortcuts and a timeline for emotes and throws. Filter the replay library by online or local matches and revisit older recordings. Quick Match sharing uses links only. Replay downloads have been removed. ([#39](https://github.com/voidfrontier/quoridor/pull/39), [7fc0fca](https://github.com/voidfrontier/quoridor/commit/7fc0fca15a7ac612ddf891e6386cdf3ceb4a25eb))
 
 ## [1.9.0](https://github.com/voidfrontier/quoridor/compare/v1.8.2...v1.9.0) (2026-12-19)

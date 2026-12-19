@@ -3,6 +3,8 @@ import type { Replay } from '../shared/replay';
 export interface Recording {
   replay: Replay;
   code?: string;
+  publishKey?: string;
+  community?: boolean;
   // Private to this browser and never included in shared replay JSON.
   seat?: number | null;
 }
