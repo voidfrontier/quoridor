@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.9.1](https://github.com/voidfrontier/quoridor/compare/v1.9.0...v1.9.1) (2026-12-19)
 
 ### Features
 
