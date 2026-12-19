@@ -112,7 +112,10 @@ export type ClientMsg =
   | { t: 'undoReply'; yes: boolean }
   /** Host, in the lobby of a room-code game: show it in the public Live Games list or not. */
   | { t: 'listed'; on: boolean }
-  | { t: 'ping' };
+  | { t: 'ping'; keepalive?: boolean };
+
+// The runtime matches this exact JSON frame. Plain pings still request server time.
+export const ROOM_KEEPALIVE = { t: 'ping', keepalive: true } as const satisfies ClientMsg;
 
 export type ServerMsg =
   | { t: 'replay'; replay: Replay; code?: string }
@@ -129,7 +132,7 @@ export type ServerMsg =
   | { t: 'undone'; seat: number; room: RoomView }
   /** An undo request failed. by: the seat that said no, or null when time ran out or it was called off. */
   | { t: 'undoNo'; seat: number; by: number | null; reason: 'declined' | 'timeout' | 'cancelled'; room: RoomView }
-  | { t: 'pong'; now: number };
+  | { t: 'pong'; now?: number };
 
 export type MatchServerMsg =
   | { t: 'queued'; size: PlayerCount; waiting: number; since: number; retrying?: boolean }

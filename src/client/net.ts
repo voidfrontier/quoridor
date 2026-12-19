@@ -1,6 +1,6 @@
 // WebSocket clients for rooms and matchmaking, with automatic reconnect.
 
-import { type ClientMsg, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg } from '../shared/protocol';
+import { type ClientMsg, ROOM_KEEPALIVE, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
 import type { LiveList } from '../shared/live';
 import { guest } from './guest';
@@ -42,7 +42,7 @@ export class RoomConnection {
     ws.onopen = () => {
       this.retry = 0;
       this.setOnline(true);
-      this.pingTimer = window.setInterval(() => this.send({ t: 'ping' }), 25_000);
+      this.pingTimer = window.setInterval(() => this.send(ROOM_KEEPALIVE), 25_000);
     };
     ws.onmessage = (ev) => {
       let m: ServerMsg;

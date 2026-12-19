@@ -38,6 +38,10 @@ async function privateRoom2p() {
   const p1 = pid(), p2 = pid();
   const a = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice&cos=crown.neon.rocket`);
   const wa = await a.wait((m) => m.t === 'welcome');
+  a.send({ t: 'ping', keepalive: true });
+  ok(!('now' in await a.wait(m => m.t === 'pong')), 'runtime answers room keepalive');
+  a.send({ t: 'ping' });
+  ok(Number.isFinite((await a.wait(m => m.t === 'pong')).now), 'legacy ping returns server time');
   ok(wa.seat === 0 && wa.room.hostSeat === 0, 'alice seat 0 host');
   ok(wa.room.seats[0].cos?.hat === 'crown' && wa.room.seats[0].cos?.wall === 'neon'
     && wa.room.seats[0].cos?.dance === 'rocket', 'alice cosmetics and dance shown to the room');
