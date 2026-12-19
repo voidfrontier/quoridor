@@ -15,6 +15,28 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Guests only:** a nickname and a random id stored in the browser. Online results feed a simple Elo rating and
   leaderboard.
 
+## Match replays
+
+Choose **Watch replay** after a win or open **Replays** on the main menu. This browser keeps the last 20
+completed recordings across game modes in local storage. Clearing site data removes these copies. Anyone
+using the same browser profile can watch them. Use **Download JSON** to keep an event log.
+
+Use the slider or arrows to inspect individual events. Play at 0.5× to 4× speed, hide reactions, or turn
+off **Skip long waits** to preserve pauses. Animations run to completion before the next move.
+
+- Quick Match players can copy an unlisted link. Anyone with it can see player nicknames, moves and
+  reactions for 30 days after the game. The local copy remains available after the link expires.
+- Private rooms deliver the replay only to connected players at game end. No share link is generated.
+  Pass & Play and Vs Bot record entirely on the device.
+- Recording stops at the winning move or forfeit. The first 120 reactions include bot chatter and anonymous
+  spectator reactions. A round with over 600 recorded events or no winner is skipped. Reactions since the
+  last room save may be lost if a room hibernates before its next checkpoint.
+
+Apply D1 migration `0002_replays.sql` before deployment. Only completed Quick Match logs are archived in
+D1. The read endpoint checks expiration immediately and a daily cron deletes expired rows. If a D1 write
+fails the device copy still works. There is no automatic upload retry. Monitor database size and room
+storage usage as traffic increases.
+
 ## Showcase
 
 <p align="center">

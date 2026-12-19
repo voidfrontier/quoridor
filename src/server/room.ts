@@ -22,6 +22,7 @@ import {
   MAX_UNDOS, UNDO_REPLY_MS, type UndoEntry, historyLimit, resumeTurnMs, undoRefusal,
   undoRefusalText, undoSeat, undoTarget, undoVoters,
 } from '../shared/undo';
+import { append, beginReplay, type Replay } from '../shared/replay';
 import { nextAlarmAt } from '../shared/alarm';
 import { recordMatch } from './db';
 import type { Env } from './env';
@@ -59,6 +60,7 @@ interface PendingUndo {
 }
 
 interface RoomData {
+  replay?: Replay;
   code: string;
   size: PlayerCount;
   phase: RoomPhase;
@@ -533,6 +535,7 @@ export class Room extends DurableObject<Env> {
     const i = undoTarget(history, seat);
     if (i < 0 || !d.game) { this.undoFailed(null, 'cancelled'); return; }
     d.game = history[i].before;
+    append(d.replay, { t: 'undo', seat, state: cloneState(d.game) });
     d.history = history.slice(0, i);
     d.undo = null;
     const s = d.seats[seat]!;
@@ -674,6 +677,7 @@ export class Room extends DurableObject<Env> {
     // A different seat opens each round of rematches.
     d.game.turn = d.round % d.size;
     d.round++;
+    d.replay = beginReplay(d.game.turn, d.seats.map(s => s?.name ?? '?'));
     d.history = [];
     d.undo = null;
     this.syncLive(true);
@@ -694,6 +698,7 @@ export class Room extends DurableObject<Env> {
   private applyAndBroadcast(seat: number, a: Action, auto: boolean) {
     const d = this.data!;
     const before = cloneState(d.game!);
+    append(d.replay, { t: 'play', seat, a, auto });
     applyAction(d.game!, seat, a);
     const history = d.history ?? [];
     history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before });
@@ -749,6 +754,7 @@ export class Room extends DurableObject<Env> {
     // Someone dropping out changes who must agree and what a rewind would bring back.
     if (d.undo) this.undoFailed(null, 'cancelled');
     d.history = [];
+    append(d.replay, { t: 'out', seat });
     forfeit(d.game!, seat);
     if (d.game!.winner !== null) this.endGame();
     else this.scheduleTurn();
@@ -766,6 +772,23 @@ export class Room extends DurableObject<Env> {
     this.syncLive();
     if (!d.recorded && d.game) {
       d.recorded = true;
+      const replay = d.replay;
+      delete d.replay;
+      if (d.game.winner !== null && replay && !replay.incomplete) {
+        const code = d.matchmade ? crypto.randomUUID() : undefined;
+        // Private matches are only delivered to their connected participants.
+        for (const ws of this.ctx.getWebSockets()) {
+          const att = ws.deserializeAttachment() as Attachment | null;
+          if (att && !att.spectator && d.seats.some(s => s?.pid === att.pid)) {
+            this.sendTo(ws, { t: 'replay', replay, code });
+          }
+        }
+        if (code) {
+          this.ctx.waitUntil(this.env.DB.prepare('INSERT INTO replays VALUES (?, ?, ?)')
+            .bind(code, Date.now() + 30 * 86400000, JSON.stringify(replay)).run()
+            .catch(err => console.error('Replay save failed', err)));
+        }
+      }
       const game = d.game;
       const seats = d.seats.map((s) => ({
         pid: s && !s.bot ? s.pid : (s?.takeover ? s.pid : null),
@@ -936,6 +959,9 @@ export class Room extends DurableObject<Env> {
   }
 
   private broadcast(m: ServerMsg) {
+    if (this.data?.phase === 'playing' && (m.t === 'emote' || m.t === 'throw')) {
+      append(this.data.replay, m);
+    }
     const s = JSON.stringify(m);
     for (const ws of this.ctx.getWebSockets()) {
       try { ws.send(s); } catch { /* ignore */ }

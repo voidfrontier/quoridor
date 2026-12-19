@@ -10,6 +10,7 @@ import { type Action, type GameState, distances, wallsPerPlayer } from '../../sh
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
+import { watch } from '../replay';
 import type { Session, SessionEvent, UndoPending } from '../session';
 import { GM_TAG, el, esc, toast } from '../ui';
 import { BoardView } from './board';
@@ -558,6 +559,7 @@ export class GameScreen {
       case 'taunt': this.sendTaunt(); break;
       case 'aim-cancel': this.stopAiming(); break;
       case 'menu': this.confirmLeave(); break;
+      case 'replay': if (this.s.recording) watch(this.s.recording); break;
       case 'rematch':
         sfx.click();
         this.s.rematch();
@@ -1206,6 +1208,7 @@ export class GameScreen {
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>
           <div class="stack">
+            ${this.s.recording ? '<button class="btn blue" data-act="replay">🎬 Watch replay</button>' : ''}
             ${actions}
           </div>
         </div>

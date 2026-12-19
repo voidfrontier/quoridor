@@ -1,0 +1,137 @@
+.film.card {
+  width: min(440px, 94vw);
+  max-height: 94dvh;
+  color: var(--ink);
+  border: 0;
+  margin: auto;
+  font: inherit;
+  text-align: center;
+  padding: clamp(12px, 4vw, 20px);
+}
+.film:has(.stage) {
+  width: min(540px, 94vw);
+}
+.film::backdrop {
+  background: var(--overlay);
+}
+.film header {
+  display: grid;
+  grid-template-columns: 44px 1fr 44px;
+  align-items: center;
+}
+.film h2 {
+  grid-column: 2;
+  margin: 0;
+  font-size: clamp(20px, 6vw, 26px);
+}
+.film p {
+  margin: 10px 0;
+}
+.film .modal-list {
+  padding: 2px 2px 8px;
+}
+.film .entry {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+  padding: 12px 14px;
+}
+.film .entry + .entry {
+  margin-top: 14px;
+}
+.film .entry .muted {
+  display: block;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.film .film-players,
+.film footer,
+.film .options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+}
+.film .entry .film-players {
+  justify-content: start;
+}
+.film-player {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.film-player i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  flex: none;
+}
+.film .stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.film .stage {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, clamp(220px, 94dvh - 368px, 480px));
+  aspect-ratio: 1;
+  margin: auto;
+  pointer-events: none;
+}
+.film input {
+  accent-color: var(--sky1);
+  cursor: pointer;
+}
+.film input[type='range'] {
+  width: 100%;
+  margin: 6px 0 10px;
+}
+.film output {
+  display: block;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  margin-top: 6px;
+}
+.film footer {
+  gap: 12px 8px;
+}
+.film .primary {
+  min-width: 90px;
+}
+.film a {
+  text-decoration: none;
+}
+.film .options {
+  margin: 16px 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.film label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.film .note {
+  overflow-wrap: anywhere;
+  margin: 14px 0 0;
+}
+.film .effect {
+  position: absolute;
+  pointer-events: none;
+  font-size: 26px;
+  z-index: 5;
+  text-shadow: 0 2px 6px var(--ink);
+}
+@media (max-width: 380px) {
+  .film footer .btn.small {
+    padding-inline: 9px;
+  }
+  .film .primary {
+    min-width: 76px;
+  }
+}

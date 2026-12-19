@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "quoridor-party",
+  "triggers": { "crons": ["17 3 * * *"] },
   "main": "src/server/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {

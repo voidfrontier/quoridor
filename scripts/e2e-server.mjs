@@ -96,6 +96,10 @@ async function privateRoom2p() {
   b.send({ t: 'leave' });
   const end = await a2.wait((m) => m.t === 'room' && m.room.phase === 'ended');
   ok(end.room.game.winner === 0, 'forfeit gives win');
+  const saved = await a2.wait(m => m.t === 'replay');
+  ok(!saved.code && !JSON.stringify(saved).includes(p1), 'private replay has no link or guest ID');
+  ok(saved.replay.events.map(e => e.t).join() === 'play,play,emote,emote,throw,out',
+    'reconnected player receives only accepted events and forfeit');
   a2.ws.close();
   return p1;
 }
@@ -140,6 +144,15 @@ async function matchmaking2p() {
   // Play to the end quickly with straight moves... just leave instead.
   rb.send({ t: 'leave' });
   await ra.wait((m) => m.room?.phase === 'ended');
+  const saved = await ra.wait(m => m.t === 'replay');
+  let response;
+  for (let i = 0; i < 10; i++) {
+    response = await fetch(BASE + '/api/replays/' + saved.code);
+    if (response.ok) break;
+    await sleep(100);
+  }
+  ok(response.ok && JSON.stringify(await response.json()) === JSON.stringify(saved.replay),
+    'Quick Match replay link returns the game delivered to players');
   ra.ws.close();
 }
 
@@ -178,10 +191,11 @@ async function spectate() {
   // Watcher emotes: relayed with their name, rate-limited
   w.send({ t: 'emote', e: '🔥' });
   w.send({ t: 'emote', e: '😂' });
-  const em = await a.wait((m) => m.t === 'emote');
+  // The bots may have already greeted the room.
+  const em = await a.wait((m) => m.t === 'emote' && m.seat === -1);
   ok(em.seat === -1 && em.name === 'Fan' && em.e === '🔥', 'watcher emote relayed with name');
   await sleep(400);
-  ok(!a.msgs.some((m) => m.t === 'emote' && m.e === '😂'), 'second watcher emote dropped');
+  ok(!a.msgs.some((m) => m.t === 'emote' && m.seat === -1 && m.e === '😂'), 'second watcher emote dropped');
   // A seated player who rejoins with a watch link still gets their seat back
   b3.ws.close();
   await sleep(200);
