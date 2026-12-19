@@ -1,6 +1,16 @@
 {
-  "latest": "1.8.2",
+  "latest": "1.9.0",
   "releases": [
+    {
+      "version": "1.9.0",
+      "date": "2026-12-19",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Record and play match replays with reactions and expiring Quick Match links"
+        }
+      ]
+    },
     {
       "version": "1.8.2",
       "date": "2026-12-07",

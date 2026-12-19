@@ -2,11 +2,22 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.9.0](https://github.com/voidfrontier/quoridor/compare/v1.8.2...v1.9.0) (2026-12-19)
 
 ### Features
 
 - **Match Replay** lets you revisit your last 20 matches on this device, step through moves, emotes and throws, and share Quick Match replays for 30 days. ([#37](https://github.com/voidfrontier/quoridor/pull/37), [612b70a](https://github.com/voidfrontier/quoridor/commit/612b70ad74bd476039c1291337633f1c54763245))
+
+### Refactoring
+
+- use Quoridor Party cards and controls for replays and refresh screenshots ([e089f7e](https://github.com/voidfrontier/quoridor/commit/e089f7e330ecfd958fc359aa4b55a1227ac8aa0e))
+
+### Documentation
+
+- Cloudflare WAF path allowlist ([2cb5acd](https://github.com/voidfrontier/quoridor/commit/2cb5acd84c36b024170ec62615cad030885d2d51))
+- format WAF doc ([11a1ede](https://github.com/voidfrontier/quoridor/commit/11a1ede2d6443b2d6f7d7746f5dd8d1312d2f01c))
+- track reliability gaps and regression checks from v1.8.2 review ([c7e9419](https://github.com/voidfrontier/quoridor/commit/c7e9419ec975667218cc15addf7e92ad5f92823c))
+- show the replay library, mobile emotes and desktop throws ([f0cd798](https://github.com/voidfrontier/quoridor/commit/f0cd79871d424298aeab04e349924c89e715064e))
 
 ## [1.8.2](https://github.com/voidfrontier/quoridor/compare/v1.8.1...v1.8.2) (2026-12-07)
 
