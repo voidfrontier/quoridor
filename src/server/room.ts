@@ -24,7 +24,7 @@ import {
 } from '../shared/undo';
 import { append, beginReplay, type Replay } from '../shared/replay';
 import { nextAlarmAt } from '../shared/alarm';
-import { recordMatch } from './db';
+import { recordMatch, type MatchRecord } from './db';
 import type { Env } from './env';
 
 interface Seat {
@@ -73,7 +73,8 @@ interface RoomData {
   botAt: number | null;
   joinDeadline: number | null;
   rematch: number[];
-  recorded: boolean;
+  queued?: boolean;
+  pending?: PendingResult[];
   lastActive: number;
   gameStartedAt: number;
   round: number;
@@ -84,6 +85,13 @@ interface RoomData {
   listed?: boolean;
   /** When the game was last sent to the Live Games list (0 or missing: not in it). */
   liveAt?: number;
+}
+
+interface PendingResult {
+  match?: MatchRecord;
+  replay?: { code: string; data: Replay; expires: number };
+  attempts: number;
+  nextAt: number;
 }
 
 interface Attachment { pid: string; name: string; spectator?: boolean }
@@ -103,6 +111,7 @@ const IDLE_MS = 10 * 60_000;
 
 export class Room extends DurableObject<Env> {
   private data: RoomData | null = null;
+  private saving = false;
   private lastEmote = new Map<string, number>();
   /** When a bot last spoke, so bots don't chatter every move. */
   private lastBotTalk = 0;
@@ -151,7 +160,6 @@ export class Room extends DurableObject<Env> {
       botAt: null,
       joinDeadline: body.matchmade ? now + MATCH_JOIN_MS : null,
       rematch: [],
-      recorded: false,
       lastActive: now,
       gameStartedAt: 0,
       round: 0,
@@ -624,7 +632,7 @@ export class Room extends DurableObject<Env> {
     }
 
     // Watchers alone don't keep a finished room alive.
-    if (d.phase !== 'playing' && !this.hasPlayers()
+    if (!d.pending?.length && d.phase !== 'playing' && !this.hasPlayers()
         && now - d.lastActive >= IDLE_MS) {
       await this.destroy();
       return;
@@ -674,7 +682,7 @@ export class Room extends DurableObject<Env> {
     d.phase = 'playing';
     d.game = newGame(d.size);
     d.rematch = [];
-    d.recorded = false;
+    d.queued = false;
     d.joinDeadline = null;
     d.gameStartedAt = Date.now();
     // A different seat opens each round of rematches.
@@ -777,8 +785,9 @@ export class Room extends DurableObject<Env> {
     d.botAt = null;
     d.lastActive = Date.now();
     this.syncLive();
-    if (!d.recorded && d.game) {
-      d.recorded = true;
+    if (!d.queued && d.game) {
+      d.queued = true;
+      const job: PendingResult = { attempts: 0, nextAt: d.lastActive };
       const replay = d.replay;
       delete d.replay;
       if (d.game.winner !== null && replay && !replay.incomplete) {
@@ -791,9 +800,7 @@ export class Room extends DurableObject<Env> {
           }
         }
         if (code) {
-          this.ctx.waitUntil(this.env.DB.prepare('INSERT INTO replays VALUES (?, ?, ?)')
-            .bind(code, Date.now() + 30 * 86400000, JSON.stringify(replay)).run()
-            .catch(err => console.error('Replay save failed', err)));
+          job.replay = { code, data: replay, expires: d.lastActive + 30 * 86400000 };
         }
       }
       const game = d.game;
@@ -802,12 +809,12 @@ export class Room extends DurableObject<Env> {
         name: s?.name ?? '?',
         bot: !s || (s.bot && !s.takeover),
       }));
-      this.ctx.waitUntil(
-        recordMatch(this.env, {
-          code: d.code, size: d.size, matchmade: d.matchmade, seats,
-          winner: game.winner, plies: game.ply, startedAt: d.gameStartedAt,
-        }).catch((e) => console.error('recordMatch failed', e)),
-      );
+      job.match = {
+        resultId: crypto.randomUUID(), endedAt: d.lastActive,
+        code: d.code, size: d.size, matchmade: d.matchmade, seats,
+        winner: game.winner, plies: game.ply, startedAt: d.gameStartedAt,
+      };
+      (d.pending ??= []).push(job);
     }
   }
 
@@ -830,13 +837,22 @@ export class Room extends DurableObject<Env> {
 
   private nextAlarm(): number | null {
     const d = this.data;
-    return d ? nextAlarmAt(d, IDLE_MS, Date.now(), d.phase !== 'playing' && this.hasPlayers()) : null;
+    if (!d) return null;
+    const now = Date.now();
+    let at = nextAlarmAt(d, IDLE_MS, now, !!d.pending?.length || (d.phase !== 'playing' && this.hasPlayers()));
+    for (const job of d.pending ?? []) {
+      // Leave a recovery alarm even if the object is evicted mid-write.
+      const retry = job.nextAt > now ? job.nextAt : now + 30_000;
+      at = Math.min(at ?? retry, retry);
+    }
+    return at;
   }
 
   /** Persist state and make sure the next alarm is set. */
   private async commit() {
     // Fast games can keep pushing the turn alarm back indefinitely.
     if (this.data?.phase === 'playing') this.syncLive();
+    const due = this.data?.pending?.find(job => job.nextAt <= Date.now());
     await this.save();
     const at = this.nextAlarm();
     const cur = await this.ctx.storage.getAlarm();
@@ -845,6 +861,45 @@ export class Room extends DurableObject<Env> {
     } else if (cur !== at) {
       await this.ctx.storage.setAlarm(at);
     }
+    // Only dispatch work after the result and recovery alarm are durable.
+    // Serialize rounds so a recovered rematch reads the preceding rating change.
+    if (due && !this.saving && this.data?.pending?.includes(due)) {
+      this.saving = true;
+      this.ctx.waitUntil(this.flushResult(due));
+    }
+  }
+
+  private async flushResult(job: PendingResult) {
+    if (job.match) {
+      try {
+        await recordMatch(this.env, job.match);
+        delete job.match;
+      } catch (err) {
+        console.error('Match save failed', err);
+      }
+    }
+    if (job.replay) {
+      const { code, expires, data } = job.replay;
+      try {
+        if (expires > Date.now()) {
+          await this.env.DB.prepare(
+            'INSERT INTO replays (code, expires, data) VALUES (?, ?, ?) ON CONFLICT(code) DO NOTHING',
+          ).bind(code, expires, JSON.stringify(data)).run();
+        }
+        delete job.replay;
+      } catch (err) {
+        console.error('Replay save failed', err);
+      }
+    }
+    this.saving = false;
+    const d = this.data!;
+    if (job.match || job.replay) {
+      job.nextAt = Date.now() + Math.min(3_600_000, 5000 * 2 ** job.attempts++);
+    } else {
+      d.pending = d.pending?.filter(other => other !== job);
+      if (!d.pending?.length) delete d.pending;
+    }
+    await this.commit();
   }
 
   private async save() {
