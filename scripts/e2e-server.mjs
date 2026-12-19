@@ -125,6 +125,22 @@ async function botGame4p() {
   a.ws.close();
 }
 
+async function matchmakingBurst() {
+  const join = (size) => client(`/api/match?size=${size}&pid=${pid()}&name=Guest`);
+  const quitter = join(4);
+  await quitter.wait(m => m.t === 'queued');
+  const closed = new Promise(resolve => quitter.ws.once('close', resolve));
+  quitter.ws.close();
+  await closed;
+  const players = [join(4), join(4), join(4), join(4), join(2), join(2)];
+  const matches = await Promise.all(players.map(p => p.wait(m => m.t === 'matched')));
+  ok(matches.slice(0, 4).every(m => m.code === matches[0].code), 'four players share one room after cancellation');
+  ok(matches[4].code === matches[5].code && matches[4].code !== matches[0].code, 'parallel 2p queue gets a separate room');
+  await sleep(100);
+  ok(players.every(p => !p.msgs.some(m => m.t === 'matched')), 'no duplicate match notifications');
+  for (const p of players) p.ws.close();
+}
+
 async function matchmaking2p() {
   const p1 = pid(), p2 = pid();
   const a = client(`/api/match?size=2&pid=${p1}&name=Mia`);
@@ -422,6 +438,7 @@ try {
   await liveList();
   const winner = await privateRoom2p();
   await botGame4p();
+  await matchmakingBurst();
   await matchmaking2p();
   await spectate();
   await undo2p();
