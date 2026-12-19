@@ -1,40 +1,32 @@
 # Known gaps in Quoridor Party
 
-Reviewed against v1.8.2. These are static review findings. The runtime scenarios below still need reproduction. Priorities reflect potential impact, not observed frequency. Check off an item once its acceptance checks pass and link the fix or test.
+Originally reviewed against v1.8.2. Updated after [#44](https://github.com/voidfrontier/quoridor/pull/44). Four of the five original findings have regression coverage. Multiplayer CI remains open.
 
-## High priority
-
-### [ ] 1. Avoid repeated idle alarms in occupied rooms
-
-[Room.alarm](../src/server/room.ts#L614-L627) requires zero player sockets before destroying an idle room. [nextAlarmAt](../src/shared/alarm.ts) still schedules idle cleanup for every lobby or ended game. Once the deadline passes, the one-second minimum gap can become a repeating wake-up with a broadcast and storage write each time.
-
-**Acceptance check** — Advance a fake clock past ten minutes with a player connected in a private lobby and repeat after a game ends. No idle-only alarm should keep firing. Disconnect the last player and verify cleanup still runs even with spectators present. Preserve independent matchmaking join deadlines.
-
-### [x] 2. Make match recording safe to retry
-
-[Room](../src/server/room.ts) persists each round before dispatch and retries unacknowledged writes after eviction. [recordMatch](../src/server/db.ts) batches history and rating updates using a unique result ID. Covered by [database regression tests](../test/database.test.mjs).
-
-**Acceptance check** — Simulate failure before the insert, failure before player updates, and a lost acknowledgement after success. Restart the room and retry. Verify one match, one history entry per human, and exactly one application of each rating and game-count change.
-
-### [ ] 3. Preserve the active player's turn deadline
-
-[Room.alarm](../src/server/room.ts#L564-L615) can call [scheduleTurn](../src/server/room.ts#L784-L793) when another seat's reconnect window expires. That creates a fresh deadline. Reclaiming a [bot-controlled seat](../src/server/room.ts#L231-L245) can also reschedule an unrelated turn.
-
-**Acceptance check** — In a four-player game, let another seat switch to bot control when the active human has five seconds left. Verify the original deadline survives both takeover and reconnection. Separately verify that a change of control on the active seat schedules the appropriate human or bot action.
-
-## Medium priority
-
-### [ ] 4. Handle room creation failures in matchmaking
-
-[Matchmaker.tryMatch and makeRoom](../src/server/matchmaker.ts) can immediately retry an unchanged full queue after five room-code conflicts. An unsuccessful response other than 409 can also reach the matched notification.
-
-**Acceptance check** — Stub five consecutive conflicts, a 500 response, and a rejected fetch. Each case should preserve eligible tickets, send no match notification, and schedule a bounded retry for either queue size. A subsequent success should notify each player once.
+## Open · Medium priority
 
 ### [ ] 5. Run multiplayer integration tests in CI
 
 The [check workflow](../.github/workflows/ci.yml) runs lint, type checks, unit tests, and a build. It skips the existing [server suite](../scripts/e2e-server.mjs).
 
 **Acceptance check** — Apply local D1 migrations, build assets, start local Wrangler, wait for readiness, and run `npm run test:e2e` on pull requests. Verify a failed assertion fails the job. Run `npm run test:e2e -- --slow` on a schedule for timeout and takeover coverage.
+
+## Resolved
+
+### [x] 1. Avoid repeated idle alarms in occupied rooms
+
+Occupied lobbies and finished games no longer schedule idle cleanup. Cleanup resumes when the last player disconnects, and matchmaking keeps its join deadline. See [#40](https://github.com/voidfrontier/quoridor/pull/40) and [room alarm tests](../test/room-alarm.test.mjs).
+
+### [x] 2. Make match recording safe to retry
+
+Each round has a unique result ID. The room persists pending writes and retries after eviction. Rating and history updates run in one batch, so a lost acknowledgement cannot double-count a win. See [#42](https://github.com/voidfrontier/quoridor/pull/42) and [database tests](../test/database.test.mjs).
+
+### [x] 3. Preserve the active player's turn deadline
+
+Another seat's takeover, reconnection or forfeit leaves the current turn deadline intact. When an undo vote expires, the clock resumes with the remaining time. See [#40](https://github.com/voidfrontier/quoridor/pull/40) and [turn timer tests](../test/room-alarm.test.mjs).
+
+### [x] 4. Handle room creation failures in matchmaking
+
+Quick Match keeps eligible tickets and their queue times during bounded retries. It notifies players only after room setup succeeds. Tests cover repeated conflicts, rejected requests, server errors and both queue sizes. See [#41](https://github.com/voidfrontier/quoridor/pull/41) and [matchmaker tests](../test/matchmaker.test.mjs).
 
 ## Follow-up engineering work
 
