@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Match Replay** lets you revisit your last 20 matches on this device, step through moves, emotes and throws, and share Quick Match replays for 30 days. ([#37](https://github.com/voidfrontier/quoridor/pull/37), [612b70a](https://github.com/voidfrontier/quoridor/commit/612b70ad74bd476039c1291337633f1c54763245))
+
 ## [1.8.2](https://github.com/voidfrontier/quoridor/compare/v1.8.1...v1.8.2) (2026-12-07)
 
 ### Features

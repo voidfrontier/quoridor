@@ -2,11 +2,51 @@ import { describe, expect, it } from 'vitest';
 import {
   bumpVersion,
   parseCommit,
+  prepareChangelog,
   renderChangelogSection,
   whatsNewItems,
 } from '../scripts/release/conventional.mjs';
 
 const c = (subject, body = '', hash = 'abcdef1234567890') => parseCommit({ hash, subject, body });
+
+describe('release: Unreleased notes', () => {
+  const hash = 'a'.repeat(40);
+  const bullet = `- **Match Replay** ([#37](https://github.com/o/r/pull/37), [commit](https://github.com/o/r/commit/${hash}))`;
+  const old = '## 1.8.2\n\n- Earlier feature\n';
+  const pending = `# Changelog\n\n## Unreleased\n\n### Features\n\n${bullet}\n\n`;
+  const options = {
+    version: '1.9.0', previousTag: 'v1.8.2', date: '2026-12-19', repoUrl: null,
+    commits: [c('feat: original subject', '', hash), c('fix: keep other commits')],
+  };
+
+  it('uses the curated bullet once in both outputs and preserves previous releases', () => {
+    const { section, changelog } = prepareChangelog(pending + old, options);
+    expect(section).toContain(bullet);
+    expect(section).toContain('keep other commits');
+    expect(section).not.toContain('original subject');
+    expect(changelog).toBe(`# Changelog\n\n${section}\n${old}`);
+    expect(changelog.match(/Match Replay/g)).toHaveLength(1);
+  });
+
+  it('preserves unrelated drafts above the version and removes empty categories', () => {
+    const input = pending + '### Bug Fixes\n\n- Pending fix\n\n' + old;
+    const { section, changelog } = prepareChangelog(input.replaceAll('\n', '\r\n'), options);
+    expect(changelog).toBe(`# Changelog\n\n## Unreleased\n\n### Bug Fixes\n\n- Pending fix\n\n${section}\n${old}`);
+  });
+
+  it('matches a squash commit by PR number when the SHA changes', () => {
+    const { changelog } = prepareChangelog(pending, { ...options, commits: [c('feat: new subject (#37)')] });
+    expect(changelog).toContain(bullet);
+    expect(changelog).not.toMatch(/Unreleased|new subject/);
+  });
+
+  it('keeps unmatched notes and supports a later release without Unreleased', () => {
+    const next = { ...options, version: '2.0.0', commits: [c('feat: another change (#370)')] };
+    expect(prepareChangelog(pending, next).changelog).toContain(pending);
+    const first = prepareChangelog(pending + old, options).changelog;
+    expect(prepareChangelog(first, next).changelog.match(/Match Replay/g)).toHaveLength(1);
+  });
+});
 
 describe('release: conventional commits', () => {
   it('bumps semver', () => {
