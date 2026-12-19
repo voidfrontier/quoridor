@@ -6,6 +6,8 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Bug Fixes
 
+- **Match results** now retry temporary database failures without duplicating history, wins or rating changes. Quick Match replay links recover independently and keep their original expiry. ([8081630](https://github.com/voidfrontier/quoridor/commit/8081630e479ea3d46f5f2499ff5f3f67178491fc))
+
 - **Quick Match** retries temporary room setup failures while preserving queue time, avoids duplicate matches and waits for a confirmed room before sending players to it. ([#41](https://github.com/voidfrontier/quoridor/pull/41), [7e2f43f](https://github.com/voidfrontier/quoridor/commit/7e2f43f1a4188fd7e980348a960de63dbe66f342))
 
 - **Room alarms and turn timers** now preserve the active player's remaining time across other players' disconnects, returns and forfeits, and resume the paused clock after an undo vote expires. Empty rooms get a cleanup deadline, occupied rooms avoid repeated idle alarms, and active matches refresh their Live Games listing. ([#40](https://github.com/voidfrontier/quoridor/pull/40), [4f947c9](https://github.com/voidfrontier/quoridor/commit/4f947c981a6c72429268320fd31d88f33b7f7136))
