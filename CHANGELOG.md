@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Full-screen replays** use the gameplay board with player cards, rotation, move shortcuts and a timeline for emotes and throws. Filter the replay library by online or local matches and revisit older recordings. ([7fc0fca](https://github.com/voidfrontier/quoridor/commit/7fc0fca15a7ac612ddf891e6386cdf3ceb4a25eb))
+
 ## [1.9.0](https://github.com/voidfrontier/quoridor/compare/v1.8.2...v1.9.0) (2026-12-19)
 
 ### Features
