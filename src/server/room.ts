@@ -156,7 +156,7 @@ export class Room extends DurableObject<Env> {
       gameStartedAt: 0,
       round: 0,
     };
-    await this.save();
+    await this.commit();
     return json({ ok: true });
   }
 
@@ -243,7 +243,8 @@ export class Room extends DurableObject<Env> {
       s.gm = gm || undefined;
       if (s.takeover) {
         append(d.replay, { t: 'control', seat: existing, bot: false });
-        s.takeover = false; s.bot = false; this.scheduleTurn();
+        s.takeover = false; s.bot = false;
+        if (d.game?.turn === existing) this.scheduleTurn();
       }
       return existing;
     }
@@ -616,16 +617,14 @@ export class Room extends DurableObject<Env> {
         } else {
           this.applyAndBroadcast(seat, bestPawnMove(d.game, seat), true);
         }
-      } else {
+      } else if (!s.bot && d.turnDeadline === null) {
+        // Recover a missing clock without extending another seat’s turn.
         this.scheduleTurn();
       }
     }
 
-    this.syncLive();
-
     // Watchers alone don't keep a finished room alive.
-    const playerSockets = this.ctx.getWebSockets().length - this.ctx.getWebSockets(SPEC_TAG).length;
-    if (d.phase !== 'playing' && playerSockets === 0
+    if (d.phase !== 'playing' && !this.hasPlayers()
         && now - d.lastActive >= IDLE_MS) {
       await this.destroy();
       return;
@@ -762,9 +761,10 @@ export class Room extends DurableObject<Env> {
     if (d.undo) this.undoFailed(null, 'cancelled');
     d.history = [];
     append(d.replay, { t: 'out', seat });
+    const wasActive = d.game!.turn === seat;
     forfeit(d.game!, seat);
     if (d.game!.winner !== null) this.endGame();
-    else this.scheduleTurn();
+    else if (wasActive) this.scheduleTurn();
     this.broadcastRoom();
   }
 
@@ -822,13 +822,21 @@ export class Room extends DurableObject<Env> {
     else d.turnDeadline = Date.now() + TURN_MS;
   }
 
+  private hasPlayers(): boolean {
+    // A closing socket can still be returned during leave/disconnect.
+    const open = this.ctx.getWebSockets().filter(ws => ws.readyState === WebSocket.OPEN);
+    return open.length > this.watcherCount();
+  }
+
   private nextAlarm(): number | null {
     const d = this.data;
-    return d ? nextAlarmAt(d, IDLE_MS, Date.now()) : null;
+    return d ? nextAlarmAt(d, IDLE_MS, Date.now(), d.phase !== 'playing' && this.hasPlayers()) : null;
   }
 
   /** Persist state and make sure the next alarm is set. */
   private async commit() {
+    // Fast games can keep pushing the turn alarm back indefinitely.
+    if (this.data?.phase === 'playing') this.syncLive();
     await this.save();
     const at = this.nextAlarm();
     const cur = await this.ctx.storage.getAlarm();
@@ -863,7 +871,7 @@ export class Room extends DurableObject<Env> {
 
   /**
    * Keeps this game's entry in the public Live Games list up to date: added when play starts,
-   * refreshed every LIVE_REFRESH_MS (from the alarm the turn timer already sets), removed when
+   * refreshed on commits at most once per LIVE_REFRESH_MS, removed when
    * the game ends. `force` sends now even if the entry is still fresh.
    */
   private syncLive(force = false) {
