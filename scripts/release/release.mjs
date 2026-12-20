@@ -10,6 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } fr
 import { dirname } from 'node:path';
 import {
   bumpVersion,
+  groupDraftMerges,
   isReleaseCommit,
   parseCommit,
   prepareChangelog,
@@ -60,19 +61,22 @@ function repoUrl() {
   }
 }
 
-function readCommits(fromTag) {
-  const range = fromTag ? [`${fromTag}..HEAD`] : ['HEAD'];
-  const log = git('log', ...range, '--no-merges', '--format=%H%x1f%s%x1f%b%x1e');
-  return log
+function readCommits(fromTag, existing) {
+  const range = fromTag ? `${fromTag}..HEAD` : 'HEAD';
+  const log = (...flags) => git('log', range, ...flags, '--format=%H%x1f%s%x1f%b%x1e')
     .split('\x1e')
-    .map((r) => r.trim())
+    .map(r => r.trim())
     .filter(Boolean)
-    .map((r) => {
-      const [hash, subject, body] = r.split('\x1f');
-      return parseCommit({ hash, subject, body });
-    })
-    .filter((c) => !isReleaseCommit(c))
+    .map(r => {
+      const [hash, subject, body = ''] = r.split('\x1f');
+      return { hash, subject, body };
+    });
+  const commits = log('--no-merges').map(parseCommit)
+    .filter(c => !isReleaseCommit(c))
     .reverse(); // oldest first reads better in notes
+  if (!commits.some(c => !c.conventional)) return commits;
+  return groupDraftMerges(existing, commits, log('--merges', '--first-parent'), hash =>
+    git('rev-list', '--no-merges', `${hash}^1..${hash}^2`).split('\n'));
 }
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
@@ -88,7 +92,8 @@ if (git('tag', '--list', tag)) {
   process.exit(1);
 }
 
-const commits = readCommits(previousTag);
+const existing = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, 'utf8') : CHANGELOG_HEADER;
+const commits = readCommits(previousTag, existing);
 if (!commits.length) {
   console.error(`No commits since ${previousTag ?? 'the start of history'}; nothing to release.`);
   process.exit(1);
@@ -106,7 +111,6 @@ if (bump !== 'major' && commits.some((c) => c.breaking)) {
   console.warn(`Warning: there are breaking changes but the bump is "${bump}". Consider "major".`);
 }
 
-const existing = existsSync(CHANGELOG) ? readFileSync(CHANGELOG, 'utf8') : CHANGELOG_HEADER;
 const { section, changelog } = prepareChangelog(existing, {
   version, previousTag, date, commits, repoUrl: repoUrl(),
 });

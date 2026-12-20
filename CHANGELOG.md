@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Wardrobe** lets you try fantasy collections before unlocking them, save three outfits, and earn badges in online matches. ([#47](https://github.com/voidfrontier/quoridor/pull/47), [2cb7029](https://github.com/voidfrontier/quoridor/commit/2cb7029929800824224273bc9ae405edf699de0e))
+
 ## [1.10.0](https://github.com/voidfrontier/quoridor/compare/v1.9.1...v1.10.0) (2026-12-19)
 
 ### Features
