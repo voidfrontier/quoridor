@@ -1,4 +1,6 @@
 // D1 access: guest profiles, Elo-style rating and match history.
+import type { BadgeId } from '../shared/achievements';
+import { badgeStatements, type Contribution } from './achievements';
 import type { Env } from './env';
 
 export interface MatchRecord {
@@ -7,7 +9,7 @@ export interface MatchRecord {
   code: string;
   size: number;
   matchmade: boolean;
-  seats: { pid: string | null; name: string; bot: boolean }[];
+  seats: { pid: string | null; name: string; bot: boolean; contribution?: Contribution }[];
   winner: number | null;
   plies: number;
   startedAt: number;
@@ -32,7 +34,7 @@ export function ratingChanges(
   return out;
 }
 
-export async function recordMatch(env: Env, m: MatchRecord): Promise<void> {
+export async function recordMatch(env: Env, m: MatchRecord) {
   const now = m.endedAt;
   const humans = m.seats
     .map((s, seat) => ({ ...s, seat }))
@@ -61,6 +63,7 @@ export async function recordMatch(env: Env, m: MatchRecord): Promise<void> {
   // The history row is the per-player receipt. D1 executes this whole batch
   // transactionally, so a lost response can safely replay every statement.
   const statements = [insert];
+  const claims: { index: number; pid: string; player: string }[] = [];
   for (const h of humans) {
     const won = m.winner === h.seat ? 1 : 0;
     statements.push(
@@ -82,8 +85,16 @@ export async function recordMatch(env: Env, m: MatchRecord): Promise<void> {
          ON CONFLICT(match_id, player_id) DO NOTHING`,
       ).bind(m.resultId, h.pid, h.seat, won, deltas[h.seat]),
     );
+    if (m.winner !== null && !h.bot && h.contribution) {
+      statements.push(...badgeStatements(env.DB, m.resultId, now, h.contribution));
+      claims.push({ index: statements.length - 1, player: h.contribution.player, pid: h.pid });
+    }
   }
-  await env.DB.batch(statements);
+  const results = await env.DB.batch<{ achievement_id: BadgeId }>(statements);
+  return claims.flatMap(({ index, player, pid }) => {
+    const ids = results[index].results.map(row => row.achievement_id);
+    return ids.length ? [{ player, pid, ids }] : [];
+  });
 }
 
 export async function leaderboard(env: Env) {

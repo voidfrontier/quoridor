@@ -4,13 +4,14 @@
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { COLORS } from '../../shared/protocol';
-import { type Cosmetics, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
+import { type Cosmetics, WALL_LEN, WALL_TH, ORBIT, blossom, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves,
 } from '../../shared/rules';
 import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
+import { readLocker } from '../collection';
 import { Particles } from './particles';
 import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
 import { darken, drawShapes } from './looks';
@@ -56,6 +57,10 @@ class PawnSprite {
   root = new Container();
   shadow = new Graphics();
   body = new Container();
+  glow = new Graphics();
+  reactionUntil = 0;
+  nextTrail = 0;
+  moving = false;
   aura = new Graphics();
   ring = new Graphics();
   eyes = new Container();
@@ -66,6 +71,7 @@ class PawnSprite {
   /** Sideways offset along the screen's x axis, for dances. */
   sway = 0;
   hopping = false;
+  moon = new Graphics();
   hat = new Graphics();
   hatId = 'classic';
   mouth = new Graphics();
@@ -109,15 +115,33 @@ class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat);
-    this.root.addChild(this.aura, this.ring, this.shadow, this.body);
+    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat, this.moon);
+    drawShapes(this.moon, ORBIT, SEAT_COLORS[this.seat]);
+    this.glow.ellipse(0, 18, 33, 13).stroke({ width: 4, color: SEAT_COLORS[seat], alpha: 0.6 })
+      .ellipse(0, 18, 30, 10).stroke({ width: 2, color: 0xffffff, alpha: 0.85 });
+    this.glow.visible = false;
+    this.root.addChild(this.glow, this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
   }
 
-  setHat(id: string | undefined) {
+  form = 0;
+  setHat(id: string | undefined, form = 0) {
+    this.form = form;
+    this.hat.rotation = this.hat.y = 0;
     this.hatId = id ?? 'classic';
+    this.moon.visible = id === 'universe';
+    this.moon.position.set(29, -45);
+    // Keep the highest crown inside the top edge even during idle movement.
+    this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : 1);
+    this.reactionUntil = 0;
     this.hat.clear();
-    drawShapes(this.hat, hatArt(this.hatId), SEAT_COLORS[this.seat]);
+    drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
+  }
+
+  reactHat() {
+    this.reactionUntil = performance.now() + 1150;
+    this.hat.clear();
+    drawShapes(this.hat, hatArt(this.hatId, this.form, true), SEAT_COLORS[this.seat]);
   }
 
   lookAt(dx: number, dy: number) {
@@ -188,6 +212,7 @@ class PawnSprite {
 }
 
 export class BoardView {
+  private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   app = new Application();
   private root = new Container();
   private bg = new Graphics();
@@ -197,6 +222,8 @@ export class BoardView {
   private ghost = new Graphics();
   private ghostPawn = new Graphics();
   private pawnsLayer = new Container();
+  private readonly effects = readLocker();
+  private readonly trails = new Particles(16);
   private fx!: Particles;
   private screenFx!: Particles;
   private pawns: PawnSprite[] = [];
@@ -249,7 +276,7 @@ export class BoardView {
     this.drawBoard();
     this.ghost.visible = false;
     this.ghostPawn.visible = false;
-    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.pawnsLayer, this.fx.layer);
+    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.fx.layer);
     this.root.pivot.set(BOARD / 2, BOARD / 2);
     this.app.stage.addChild(this.root, this.screenFx.layer);
 
@@ -367,6 +394,7 @@ export class BoardView {
   async sync(s: GameState) {
     await this.ready;
     if (this.destroyed) return;
+    this.trails.clear();
     // Seeking, replay restarts and rematches replace the winner's sprite.
     this.victoryDance?.kill();
     this.victoryDance = undefined;
@@ -430,7 +458,7 @@ export class BoardView {
       this.busy = false;
     }
     if (this.destroyed) return;
-    if (a.type === 'wall') this.reactToWall(seat, before, after);
+    if (a.type === 'wall' && this.state === after) this.reactToWall(seat, before, after);
     this.drawTints(after);
     for (let i = 0; i < after.n; i++) {
       if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
@@ -535,11 +563,14 @@ export class BoardView {
     const tx = cellCenter(to.x), ty = cellCenter(to.y);
     const height = isJump ? 90 : 46;
     const dur = isJump ? 0.48 : 0.34;
+    p.moving = true;
+    if (isJump && p.hatId === 'sleepy') p.reactHat();
     if (isJump) sfx.jump(); else sfx.hop();
     return new Promise((resolve) => {
       p.hopping = true;
       const tl = this.timeline({
         onComplete: () => {
+          p.moving = false;
           p.hopping = false;
           sfx.land();
           this.dust(tx, ty + 18, SEAT_COLORS[seat], isJump ? 16 : 9);
@@ -562,14 +593,22 @@ export class BoardView {
   private animateWall(seat: number, w: Wall): Promise<void> {
     const g = this.makeWall(w, seat);
     this.wallsLayer.addChild(g);
+    const style = this.looks[seat]?.wall;
+    const magma = style === 'magma';
+    const fantasy = magma || style === 'galaxy' || style === 'sakura';
+    if (fantasy && this.reducedMotion.matches) {
+      sfx.wallThud();
+      return Promise.resolve();
+    }
     const fy = g.y;
     g.alpha = 0;
-    g.scale.set(2.2);
+    if (magma) g.scale.set(w.o === 'h' ? 0.05 : 1, w.o === 'v' ? 0.05 : 1);
+    else g.scale.set(2.2);
     sfx.wallWhoosh();
     return new Promise((resolve) => {
       this.timeline({ onComplete: resolve })
         .to(g, { alpha: 1, duration: 0.1 })
-        .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: 'power3.in' }, '<')
+        .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: magma ? 'power2.out' : 'power3.in' }, '<')
         .add(() => {
           sfx.wallThud();
           buzz(30);
@@ -577,9 +616,18 @@ export class BoardView {
           const along = w.o === 'h';
           for (let i = -2; i <= 2; i++) {
             const ox = along ? i * 34 : 0, oy = along ? 0 : i * 34;
-            this.dust(g.x + ox, fy + oy, 0xffffff, 3);
+            if (style === 'galaxy') {
+              this.sparkle(g.x + ox, fy + oy, i % 2 ? 0x77efff : 0xc39aff, 3);
+              continue;
+            }
+            if (style === 'sakura') {
+              this.fx.spawn({ x: g.x + ox, y: fy + oy, vx: i * 14, vy: -48, gravity: 200,
+                life: 0.44, size: 9, shape: 'rect', spin: i * 5, color: 0xff93bf });
+              continue;
+            }
+            this.dust(g.x + ox, fy + oy, magma ? 0xff792d : 0xffffff, 3);
           }
-          this.sparkle(g.x, fy, SEAT_COLORS[seat], 10);
+          if (!fantasy || magma) this.sparkle(g.x, fy, magma ? 0xffd54a : SEAT_COLORS[seat], 10);
         })
         .to(g.scale, { x: w.o === 'h' ? 1.06 : 0.9, y: w.o === 'h' ? 0.9 : 1.06, duration: 0.06 })
         .to(g.scale, { x: 1, y: 1, duration: 0.3, ease: 'elastic.out(1, 0.35)' });
@@ -588,7 +636,12 @@ export class BoardView {
 
   /** Pawns blocked by a wall get cross, the one who placed it looks smug. */
   private reactToWall(by: number, before: GameState, after: GameState) {
-    const hit = wallImpact(before, after, by).filter((h) => h.added >= ANNOY_MIN_STEPS);
+    const detours = wallImpact(before, after, by);
+    for (const { seat } of detours) {
+      const pawn = this.pawns[seat];
+      if (pawn?.hatId === 'cloud') pawn.reactHat();
+    }
+    const hit = detours.filter((h) => h.added >= ANNOY_MIN_STEPS);
     if (!hit.length) return;
     for (const h of hit) this.react(h.seat, 'angry');
     window.setTimeout(() => { if (!this.destroyed) this.react(by, 'smirk'); }, 250);
@@ -782,8 +835,54 @@ export class BoardView {
     burst(0); burst(600); burst(1300);
   }
 
+  private fantasyDance(p: PawnSprite, id: string) {
+    p.setMood('happy', 5000);
+    const layer = p.body.addChild(new Container());
+    const dragon = id === 'awakening';
+    const flowers = id === 'blossoms';
+    const count = dragon ? 1 : 10;
+    const pieces = Array.from({ length: count }, (_, i) => {
+      const piece = layer.addChild(new Graphics());
+      if (dragon) {
+        drawShapes(piece, hatArt('dragon', 2), SEAT_COLORS[p.seat]);
+        piece.pivot.set(0, -48);
+        piece.scale.set(0.58);
+      } else if (flowers) drawShapes(piece, blossom(0, 0, 4), 0);
+      else piece.poly([0,-12,3,-3,9,0,3,3,0,12,-3,3,-9,0,-3,-3])
+        .fill(i % 2 ? 0xffdd66 : 0x7defff);
+      return piece;
+    });
+    const flame = layer.addChild(new Graphics());
+    flame.poly([0,0,14,-7,12,-3,31,-6,20,1,26,5,10,4]).fill(0xff632d)
+      .poly([0,0,18,-2,10,2]).fill(0xffdd46);
+    const pose = (progress: number) => {
+      const angle = progress * Math.PI * 4;
+      pieces.forEach((piece, i) => {
+        const a = angle + i * Math.PI * 2 / count;
+        const radius = dragon ? 46 : flowers ? 47 : 39 + progress * 35;
+        piece.position.set(Math.cos(a) * radius, Math.sin(a) * radius * (dragon ? 0.58 : 1) - 7);
+        if (!dragon) piece.rotation = a;
+      });
+      flame.visible = dragon && progress > 0.91;
+      flame.position.set(pieces[0].x + 8, pieces[0].y);
+    };
+    if (this.reducedMotion.matches) {
+      pose(1);
+      return;
+    }
+    pose(0);
+    const clock = { value: 0 };
+    this.victoryDance = this.timeline({ onComplete: () => layer.destroy({ children: true }) })
+      .to(clock, { value: 1, duration: 2, ease: 'power1.inOut', onUpdate: () => pose(clock.value) })
+      .to(layer, { alpha: 0, duration: 0.35 });
+  }
+
   /** Victory dances (catalog in shared/cosmetics.ts; previews in wardrobe.css). */
   private dance(p: PawnSprite, id: string) {
+    if (id === 'awakening' || id === 'supernova' || id === 'blossoms') {
+      this.fantasyDance(p, id);
+      return;
+    }
     const r0 = -this.viewRotation;
     const col = SEAT_COLORS[p.seat];
     p.hopping = true;
@@ -981,6 +1080,10 @@ export class BoardView {
       const close = !s.out[i] && s.winner === null && d[i] >= 1 && d[i] <= 2;
       const p = this.pawns[i];
       if (p) p.aura.visible = close;
+      if (p?.hatId === 'dragon') {
+        const form = dragonStage(d[i], s.winner === i);
+        if (form !== p.form) p.setHat('dragon', form);
+      }
       if (close && !this.danger.has(i)) {
         this.danger.add(i);
         this.onDanger(i, d[i]);
@@ -1164,6 +1267,26 @@ export class BoardView {
     const t = performance.now() / 1000;
     for (const p of this.pawns) {
       const active = this.state?.turn === p.seat && this.state?.winner === null;
+      if (p.hatId === 'dragon') {
+        const phase = t * 3 + p.bobPhase;
+        const still = this.reducedMotion.matches || p.hopping;
+        p.hat.rotation = still ? 0 : Math.sin(phase) * (p.form ? 0.035 : 0.09);
+        p.hat.y = still ? 0 : -Math.abs(Math.sin(phase)) * (p.form === 2 ? 5 : 1);
+      }
+      if (p.moon.visible) {
+        const a = this.reducedMotion.matches ? 0 : t * 2 + p.bobPhase;
+        p.moon.position.set(29 * Math.cos(a), -45 + 8 * Math.sin(a));
+        p.moon.scale.set(0.84 + 0.16 * Math.sin(a));
+      }
+      if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
+      const animate = !this.reducedMotion.matches;
+      p.glow.visible = this.effects.aura && !p.aura.visible && !p.hopping;
+      if (p.glow.visible) p.glow.alpha = animate ? 0.75 + 0.2 * Math.sin(t * 3) : 0.8;
+      if (animate && this.effects.trails && p.moving && t >= p.nextTrail) {
+        p.nextTrail = t + 0.045;
+        this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: -18, gravity: 0,
+          shape: 'star', size: 13, spin: 3, life: 0.36, color: SEAT_COLORS[p.seat] });
+      }
       const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
       // Lift and bob are along the screen's up direction, so undo the board rotation.
       const up = -(p.lift + Math.max(0, bob));
@@ -1187,6 +1310,7 @@ export class BoardView {
       this.pawns[Math.floor(Math.random() * this.pawns.length)].blink();
       this.blinkTimer = 0.8 + Math.random() * 2;
     }
+    this.trails.update(dt);
     this.fx.update(dt);
     this.screenFx.update(dt);
   }

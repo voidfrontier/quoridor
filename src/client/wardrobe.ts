@@ -2,9 +2,11 @@
 // the gift-box celebration when something unlocks.
 
 import './wardrobe.css';
+import { BADGES, type BadgeId, type BadgeProgress } from '../shared/achievements';
+import { guest } from './guest';
 import './taunt.css';
 import {
-  type CosmeticItem, type CosmeticKind, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
+  ALL_ITEMS, type CosmeticItem, type CosmeticKind, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
   isUnlocked, levelProgress, nextUnlock,
 } from '../shared/cosmetics';
 import { COLORS, COLOR_NAMES } from '../shared/protocol';
@@ -12,9 +14,16 @@ import { track } from './analytics';
 import { buzz, sfx } from './audio';
 import { pawnSvg, wallSvg } from './game/looks';
 import {
-  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, xp,
+  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp,
 } from './progress';
+import { collections, milestones, rarity, readLocker, writeLocker } from './collection';
 import { el, esc, toast } from './ui';
+
+const badgeArt: Record<BadgeId, string> = {
+  warrior: '<path fill="#ff706c" d="M16 2 28 7V15Q27 25 16 30Q5 25 4 15V7Z"/><path fill="#ffe66b" d="M16 7 18 13 24 13 19 17 21 23 16 19 11 23 13 17 8 13 14 13Z"/>',
+  architect: '<path fill="#f5b15c" d="M3 6H29V27H3Z"/><path d="M3 13H29M3 20H29M16 6V13M10 13V20M22 13V20M16 20V27"/><path stroke="white" d="M6 9H12"/>',
+  leap: '<path fill="#8ee6ff" d="M3 6Q17 5 24 18L28 26Q18 28 14 22Q7 22 7 16Q3 13 3 6Z"/><path fill="none" d="M7 16Q15 15 19 20M14 22L18 23"/><path fill="#ffe66b" d="M24 2 26 7 31 9 26 11 24 16 22 11 17 9 22 7Z"/>',
+};
 
 const KIND_LABEL: Record<CosmeticKind, string> = { hat: 'Hat', wall: 'Wall', dance: 'Victory dance', emote: 'Emote' };
 const listFor = (k: CosmeticKind) => (k === 'hat' ? HATS : k === 'wall' ? WALLS : k === 'dance' ? DANCES : EMOTE_ITEMS);
@@ -60,6 +69,7 @@ export function myPawn(): string {
 // ----------------------------------------------------------------- wardrobe
 
 export function openWardrobe(onClose?: () => void) {
+  const locker = readLocker();
   let tab: CosmeticKind = 'hat';
   let color = 0;
   track('wardrobe_opened', { level: level(), new_items: freshCount() });
@@ -75,7 +85,29 @@ export function openWardrobe(onClose?: () => void) {
             ${COLORS.map((c, i) => `<button data-color="${i}" style="--c:${c}" aria-label="${COLOR_NAMES[i]}"></button>`).join('')}
           </div>
         </div>
-        <p class="muted center wd-note">Everyone in your online games and their watchers sees your hat, walls and victory dance, in your seat's colour.</p>
+        <p class="muted center wd-note" aria-live="polite"></p>
+        <details class="wd-book">
+          <summary>Collection book <span class="wd-total"></span></summary>
+          <div class="wd-badges"></div>
+          <h3>Online badges <button class="wd-refresh" type="button">Refresh</button></h3>
+          <div class="wd-online" aria-live="polite"></div>
+          <small>Finished online games only. Badges stay with this browser and guest. Clearing cookies loses access.</small>
+          <h3>My outfits</h3><small>Save stores the items you have equipped, excluding previews.</small>
+          <div class="wd-slots"></div>
+          <h3>Board effects · This device</h3>
+          <div class="wd-options">
+            <label><input type="checkbox" data-effect="trails"> Star trails</label>
+            <label><input type="checkbox" data-effect="aura"> Glow aura</label>
+          </div>
+          <small>Applies to all pawns on your next board. Reduced motion hides trails.</small>
+        </details>
+        <div class="wd-filters">
+          <select aria-label="Collection" class="wd-set"><option value="">All sets</option>
+            ${collections.map(c => `<option>${c.name}</option>`).join('')}
+          </select>
+          <select aria-label="Unlock status" class="wd-status"><option>All items</option><option>Unlocked</option><option>Locked</option></select>
+          <select aria-label="Rarity" class="wd-rarity"><option value="">All tiers</option><option>Common</option><option>Rare</option><option>Epic</option><option>Legendary</option><option>Mythic</option></select>
+        </div>
         <div class="seg wd-tabs" role="tablist">
           <button data-tab="hat" class="on">🎩 Hats<i hidden></i></button>
           <button data-tab="wall">🧱 Walls<i hidden></i></button>
@@ -111,21 +143,97 @@ export function openWardrobe(onClose?: () => void) {
         : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
   };
 
-  const renderStage = (bounce = false, dance = false) => {
+  const set = node.querySelector<HTMLSelectElement>('.wd-set')!;
+  const unlockFilter = node.querySelector<HTMLSelectElement>('.wd-status')!;
+  const tier = node.querySelector<HTMLSelectElement>('.wd-rarity')!;
+  const online = node.querySelector<HTMLElement>('.wd-online')!;
+  const refresh = node.querySelector<HTMLButtonElement>('.wd-refresh')!;
+  const loadBadges = async () => {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    online.textContent = 'Loading badges…';
+    try {
+      const response = await fetch('/api/achievements?pid=' + encodeURIComponent(guest().id), {
+        cache: 'no-store', signal: AbortSignal.timeout?.(6000),
+      });
+      if (!response.ok) throw Error('offline');
+      const data = await response.json() as BadgeProgress;
+      online.innerHTML = BADGES.map(b => {
+        const earned = data.earned.includes(b.id);
+        const value = Math.min(b.target, Number(data[b.metric]));
+        return `<div class="wd-medal ${earned ? 'earned' : ''}">
+          <span aria-hidden="true"><svg viewBox="0 0 32 32" stroke="#291946" stroke-width="2"
+            stroke-linejoin="round" stroke-linecap="round">${badgeArt[b.id]}</svg></span>
+          <div><b>${b.name}</b><small>${b.label}</small>
+            <progress aria-label="${b.name}" max="${b.target}" value="${value}"></progress></div>
+          <strong>${earned ? '✓ Earned' : value + ' / ' + b.target}</strong>
+        </div>`;
+      }).join('');
+    } catch {
+      online.textContent = 'Badges unavailable. Refresh when you’re back online.';
+    } finally { refresh.disabled = false; }
+  };
+  refresh.addEventListener('click', loadBadges);
+  const book = node.querySelector<HTMLDetailsElement>('.wd-book')!;
+  book.addEventListener('toggle', () => { if (book.open) void loadBadges(); });
+
+  const renderBook = () => {
+    const lv = level();
+    node.querySelector('.wd-total')!.textContent = `${ALL_ITEMS.filter(i => isUnlocked(i, lv)).length} / ${ALL_ITEMS.length}`;
+    node.querySelector('.wd-badges')!.innerHTML = milestones(lv).map(m =>
+      `<div class="${m.count === m.total ? 'complete' : ''}"><b>${m.count === m.total ? '🏅 ' : ''}${m.name}</b>
+        <span>${m.count}/${m.total}</span><progress max="${m.total}" value="${m.count}"></progress></div>`).join('');
+    node.querySelector('.wd-slots')!.innerHTML = locker.slots.map((slot, n) => {
+      const outfit = slot && wearable(slot);
+      const names = outfit && [HATS, WALLS, DANCES].map(list =>
+        list.find(i => i.kind !== 'emote' && i.id === outfit[i.kind])?.name).join(' · ');
+      return `<div><span class="wd-mini">${outfit ? pawnSvg(COLORS[color], outfit.hat) : n + 1}</span>
+        <span>${names || 'Empty slot'}</span>
+        <button data-save="${n}" aria-label="Save equipped outfit to slot ${n + 1}">${slot ? 'Replace' : 'Save'}</button>
+        <button data-wear="${n}" ${slot ? '' : 'disabled'} aria-label="Wear outfit ${n + 1}">Wear</button></div>`;
+    }).join('');
+    node.querySelectorAll<HTMLInputElement>('[data-effect]').forEach(input => {
+      input.checked = locker[input.dataset.effect as 'trails' | 'aura'];
+    });
+  };
+
+  let preview: CosmeticItem | undefined;
+  let form = 0;
+  const forms = ['Egg', 'Hatching · 3–5 steps', 'Wings · 1–2 steps', 'Crowned · Win'];
+  const note = node.querySelector<HTMLElement>('.wd-note')!;
+  const defaultNote = 'Tap an item to try it. Equip saves your choice.';
+  const renderStage = () => {
     const c = COLORS[color];
     const cos = equipped();
+    const item = preview;
+    const hat = item?.kind === 'hat' ? item.id : cos.hat;
+    const dance = item?.kind === 'dance' ? item.id : '';
     const pawn = node.querySelector<HTMLElement>('.wd-pawn')!;
-    // Picking a dance plays it on the big pawn.
-    pawn.innerHTML = dance && !reduced()
-      ? `<span class="dance-wrap play dance-${esc(cos.dance)}">${pawnSvg(c, cos.hat)}</span>`
-      : pawnSvg(c, cos.hat);
-    node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, cos.wall);
+    const avatar = pawnSvg(c, hat, {
+      form: dance ? 3 : form,
+      reacting: item?.kind === 'hat' && form === 1,
+      cls: item?.kind === 'hat' ? 'wd-try' : '',
+    });
+    pawn.innerHTML = dance
+      ? `<span class="dance-wrap play dance-${esc(dance)}">${avatar}</span>`
+      : item?.kind === 'emote' ? `${avatar}<span class="wd-bubble">${esc(item.id)}</span>` : avatar;
+    node.querySelector('.wd-wall')!.innerHTML = item?.kind === 'wall' ? wallSvg(c, item.id, 'wd-try') : wallSvg(c, cos.wall);
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
-    if (bounce && !dance && !reduced()) {
-      pawn.classList.remove('boing');
-      void pawn.offsetWidth;
-      pawn.classList.add('boing');
-    }
+    if (!item) { note.innerHTML = defaultNote; return; }
+    const open = isUnlocked(item, level());
+    const equippedNow = item.kind !== 'emote' && cos[item.kind] === item.id;
+    const status = !open ? '🔒 Level ' + item.level : equippedNow ? 'Equipped' : 'Unlocked';
+    note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${rarity(item)} · ${status}
+      ${item.id === 'cloud' ? '<br>Storms when a wall lengthens your route.' : ''}
+      ${item.id === 'sleepy' ? '<br>Wakes when you jump over a pawn.' : ''}
+      ${item.id === 'dragon' ? ' · ' + forms[form] : ''}
+      <span class="wd-actions">
+        ${item.id === 'dragon' ? '<button data-act="form">Next form</button>' : ''}
+        ${item.id === 'cloud' || item.id === 'sleepy' ? '<button data-act="react">React</button>' : ''}
+        <button data-act="repeat">Replay</button>
+        ${item.kind === 'emote' ? '' : '<button data-act="equip" ' + (!open || equippedNow ? 'disabled' : '') + '>Equip</button>'}
+        <button data-act="restore">Cancel</button>
+      </span>`;
   };
 
   const renderTabs = () => {
@@ -141,7 +249,10 @@ export function openWardrobe(onClose?: () => void) {
   const renderGrid = () => {
     const lv = level();
     const cos = equipped();
-    const list = listFor(tab);
+    const group = collections.find(c => c.name === set.value);
+    const list = listFor(tab).filter(i =>
+      (!group || group.ids.includes(i.id)) && (!tier.value || rarity(i) === tier.value) &&
+      (unlockFilter.selectedIndex === 0 || isUnlocked(i, lv) === (unlockFilter.selectedIndex === 1)));
     const c = COLORS[color];
     node.querySelector('.wd-grid')!.className = `wd-grid ${tab}`;
     node.querySelector('.wd-grid')!.innerHTML = list.map((i) => {
@@ -150,15 +261,15 @@ export function openWardrobe(onClose?: () => void) {
         || (i.kind === 'dance' && cos.dance === i.id);
       const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
       return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
-          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
+          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="Try ${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
         <span class="wd-art">${itemArt(i, c)}</span>
         <span class="wd-name">${open ? label : `🔒 Lv ${i.level}`}</span>
         ${isFresh(i) ? '<span class="wd-new">NEW</span>' : ''}
       </button>`;
-    }).join('');
+    }).join('') || '<div class="wd-empty">No matches in this tab. <button data-reset>Clear filters</button></div>';
   };
 
-  const renderAll = () => { renderLevel(); renderStage(); renderTabs(); renderGrid(); };
+  const renderAll = () => { renderBook(); renderLevel(); renderStage(); renderTabs(); renderGrid(); };
   renderAll();
 
   const close = () => {
@@ -169,14 +280,80 @@ export function openWardrobe(onClose?: () => void) {
   };
   const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
 
+  const persist = () => {
+    if (!writeLocker(locker)) toast('Storage unavailable. Changes may not persist.');
+  };
+  node.addEventListener('change', e => {
+    const input = e.target as HTMLInputElement;
+    const key = input.dataset.effect;
+    if (key === 'trails' || key === 'aura') {
+      locker[key] = input.checked;
+      persist();
+    } else if (input.matches('select')) {
+      preview = undefined;
+      form = 0;
+      renderStage();
+      renderGrid();
+    }
+  });
+
   node.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === node || t.closest('[data-act=close]')) return close();
+    const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (t.hasAttribute('data-reset')) {
+      set.selectedIndex = tier.selectedIndex = unlockFilter.selectedIndex = 0;
+      renderGrid();
+      return;
+    }
+    if (t.dataset.save !== undefined) {
+      const n = Number(t.dataset.save);
+      locker.slots[n] = equipped();
+      persist();
+      renderBook();
+      return;
+    }
+    if (t.dataset.wear !== undefined) {
+      const slot = locker.slots[Number(t.dataset.wear)];
+      if (slot) {
+        wearOutfit(slot);
+        preview = undefined;
+        form = 0;
+        renderAll();
+        sfx.select();
+      }
+      return;
+    }
+    if (preview && act) {
+      if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level())) {
+        equip(preview);
+        sfx.select();
+        buzz(15);
+        track('cosmetic_equipped', { kind: preview.kind, item: preview.id, level: level() });
+        const savedName = preview.name;
+        preview = undefined;
+        form = 0;
+        renderGrid();
+        renderStage();
+        note.textContent = `Equipped ${savedName} ✨`;
+        return;
+      } else if (act === 'restore') {
+        preview = undefined;
+        form = 0;
+      } else if (act === 'form') form = (form + 1) % forms.length;
+      else if (act === 'react') form = 1 - form;
+      else if (act === 'repeat' && preview.kind === 'emote') sfx.emote();
+      renderStage();
+      return;
+    }
     const tb = t.closest<HTMLElement>('[data-tab]');
     if (tb) {
       sfx.click();
       // Leaving a tab clears its NEW badges: they were seen.
       markSeen(tab);
+      preview = undefined;
+      form = 0;
+      renderStage();
       tab = tb.dataset.tab as CosmeticKind;
       renderTabs();
       renderGrid();
@@ -186,7 +363,8 @@ export function openWardrobe(onClose?: () => void) {
     if (cb) {
       sfx.select();
       color = Number(cb.dataset.color);
-      renderStage(true);
+      renderBook();
+      renderStage();
       renderGrid();
       return;
     }
@@ -194,35 +372,12 @@ export function openWardrobe(onClose?: () => void) {
     if (!tile) return;
     const list = listFor(tab);
     const item = list.find((i) => i.id === tile.dataset.id)!;
-    if (!isUnlocked(item, level())) {
-      sfx.invalid();
-      buzz([20, 40, 20]);
-      tile.classList.remove('nope');
-      void tile.offsetWidth;
-      tile.classList.add('nope');
-      toast(`Reach level ${item.level} to unlock this. Play games to earn XP!`);
-      return;
-    }
-    if (item.kind === 'emote') {
-      sfx.emote();
-      tile.classList.remove('boing');
-      void tile.offsetWidth;
-      tile.classList.add('boing');
-      return;
-    }
-    const was = equipped();
-    const cur = item.kind === 'hat' ? was.hat : item.kind === 'dance' ? was.dance : was.wall;
-    if (cur === item.id) {
-      // Tap the dance you already have to see it again.
-      if (item.kind === 'dance') renderStage(true, true);
-      return;
-    }
-    equip(item);
-    sfx.select();
-    buzz(15);
-    track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
-    renderStage(true, item.kind === 'dance');
-    renderGrid();
+    preview = item;
+    form = 0;
+    if (item.kind === 'emote') sfx.emote();
+    else sfx.click();
+    renderStage();
+    node.querySelector('.wd-stage')!.scrollIntoView({ block: 'nearest' });
   });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(node);

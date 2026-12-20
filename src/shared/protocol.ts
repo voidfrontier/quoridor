@@ -1,5 +1,6 @@
 // Wire protocol between the browser and the Room / Matchmaker Durable Objects.
 
+import type { BadgeId } from './achievements';
 import type { Action, GameState, PlayerCount } from './rules';
 import type { Replay } from './replay';
 import type { BotLevel } from './bot';
@@ -118,6 +119,7 @@ export type ClientMsg =
 export const ROOM_KEEPALIVE = { t: 'ping', keepalive: true } as const satisfies ClientMsg;
 
 export type ServerMsg =
+  | { t: 'badges'; ids: BadgeId[] }
   | { t: 'replay'; replay: Replay; code?: string; publishKey?: string }
   /** seat is -1 for a spectator. */
   | { t: 'welcome'; seat: number; room: RoomView; spectator?: boolean }
