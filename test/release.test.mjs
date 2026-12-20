@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bumpVersion,
+  groupDraftMerges,
   parseCommit,
   prepareChangelog,
   renderChangelogSection,
@@ -38,6 +39,32 @@ describe('release: Unreleased notes', () => {
     const { changelog } = prepareChangelog(pending, { ...options, commits: [c('feat: new subject (#37)')] });
     expect(changelog).toContain(bullet);
     expect(changelog).not.toMatch(/Unreleased|new subject/);
+  });
+
+  const merge = { hash: 'merge', subject: 'Merge pull request #37 from o/topic', body: 'feat(replay): watch a match' };
+  const group = [c('First change', '', hash), c('Second change', '', 'other')];
+
+  it('uses the merged PR title for players and one curated feature for the linked commits', () => {
+    const commits = groupDraftMerges(pending + old, [...group, c('fix: unrelated')], [merge], () => [hash, 'other']);
+    const { section, changelog } = prepareChangelog(pending + old, { ...options, commits });
+    expect(section).toContain(`### Features\n\n${bullet}`);
+    expect(changelog).not.toMatch(/Unreleased|Other Changes|Second change/);
+    expect(whatsNewItems(commits)).toEqual([
+      { kind: 'new', text: 'Watch a match' },
+      { kind: 'fix', text: 'Unrelated' },
+    ]);
+  });
+
+  it('keeps unrelated commits, explicit trailers and conventional subjects intact', () => {
+    const members = () => [hash, 'other'];
+    for (const input of [old, pending.replace('/37)', '/370)'), old + pending]) {
+      expect(groupDraftMerges(input, group, [merge], members)).toEqual(group);
+    }
+    expect(groupDraftMerges(pending, group, [merge], () => ['other'])).toEqual(group);
+    for (const extra of [c('fix: important', '', 'other'), c('Change', 'Whats-New: skip', 'other')]) {
+      const mixed = [group[0], extra];
+      expect(groupDraftMerges(pending, mixed, [merge], members)).toEqual(mixed);
+    }
   });
 
   it('keeps unmatched notes and supports a later release without Unreleased', () => {

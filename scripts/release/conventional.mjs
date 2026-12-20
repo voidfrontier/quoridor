@@ -123,6 +123,29 @@ export function renderChangelogSection({ version, previousTag, date, commits, re
   return lines.join('\n');
 }
 
+// GitHub merge commits keep the PR title in the first line of the body.
+// Only group an explicitly linked PR whose individual subjects have no release metadata.
+export function groupDraftMerges(existing, commits, merges, membersOf) {
+  const draft = existing.replaceAll('\r\n', '\n').split(/^## /m)[1];
+  if (!/^(?:Unreleased|\[Unreleased\])[ \t]*\n/i.test(draft ?? '')) return commits;
+  for (const { hash, subject, body } of merges) {
+    const pr = /^Merge pull request #(\d+) from /.exec(subject)?.[1];
+    if (!pr) continue;
+    const line = draft.split('\n').find(l => l.startsWith('- ') && l.includes(`/pull/${pr})`));
+    const sha = line && /\/commit\/([a-f0-9]{40})\)/.exec(line)?.[1];
+    if (!sha || !commits.some(c => c.hash === sha && !c.conventional)) continue;
+    const [title, ...rest] = body.trim().split('\n');
+    const entry = parseCommit({ hash: sha, subject: title, body: rest.join('\n') });
+    if (!Object.hasOwn(WHATSNEW_KIND, entry.type)) continue;
+    const members = new Set(membersOf(hash));
+    const group = commits.filter(c => members.has(c.hash));
+    if (!members.has(sha) || group.length !== members.size ||
+        group.some(c => c.conventional || c.trailers['whats-new'])) continue;
+    commits = commits.filter(c => c.hash === sha || !members.has(c.hash)).map(c => c.hash === sha ? entry : c);
+  }
+  return commits;
+}
+
 // A single-line Unreleased bullet can replace the generated entry for its
 // linked commit. Keep unrelated drafts and all previously released notes.
 export function prepareChangelog(existing, options) {

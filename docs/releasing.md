@@ -22,6 +22,12 @@ using its full SHA in the URL. See the Match Replay entry for PR #37.
 When that commit is in the release range, the generator uses the bullet instead of its generated
 summary in both the changelog and GitHub release notes. Unmatched drafts stay above the new version.
 Include a PR link as well. For squash merges, the generator can match that link to the `(#123)` suffix in the commit subject.
+For a GitHub merge commit with only non-conventional subjects, the generator can group the
+PR into one entry. The Unreleased bullet must link to the PR and to a non-merge commit
+introduced by that PR. The merge body must start with a `feat`, `fix` or `perf` title.
+That title supplies What's New. An explicit `Whats-New` trailer on a member commit prevents
+grouping so the original preference is preserved.
+
 Run `node scripts/release/release.mjs minor --dry-run` to check the preview.
 
 ## Commit messages
