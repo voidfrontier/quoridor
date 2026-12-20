@@ -172,3 +172,23 @@
   .ul-box { display: none; }
   .unlock.open .ul-rays { animation: none; }
 }
+
+.wd-note button {
+  color: inherit; font: inherit; font-weight: 800; text-decoration: underline;
+  background: none; border: 0; padding: 4px; cursor: pointer;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wd-pawn .dragon-idle, .ul-item .dragon-idle {
+    animation: dragon-rock 1.8s ease-in-out infinite alternate;
+    transform-origin: 0 -30px;
+  }
+  .wd-wall .magma-scale { animation: magma-rise .52s ease-out; }
+}
+@keyframes dragon-rock {
+  from { transform: rotate(-6deg); }
+  to { transform: translateY(-4px) rotate(6deg); }
+}
+@keyframes magma-rise {
+  from { transform: scaleX(.05); filter: brightness(2); }
+  70% { transform: scaleX(1); filter: brightness(1.5); }
+}

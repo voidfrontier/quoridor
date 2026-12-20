@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_ITEMS, DANCES, EMOTE_ITEMS, HATS, MAX_UNLOCK_LEVEL, WALLS, cleanCosmetics, decodeCosmetics, encodeCosmetics,
-  hatArt, levelFor, levelProgress, nextUnlock, unlockedEmotes, unlocksBetween, wallArt, xpForGame, xpForLevel,
+  dragonStage, hatArt, levelFor, levelProgress, nextUnlock, unlockedEmotes, unlocksBetween, wallArt, xpForGame, xpForLevel,
   xpToNext,
 } from '../src/shared/cosmetics';
 import { ALL_EMOTES, EMOTES, UNLOCK_EMOTES } from '../src/shared/protocol';
@@ -94,5 +94,20 @@ describe('xpForGame', () => {
   });
   it('gives nothing for very short games', () => {
     expect(xpForGame({ ...base, rounds: 3, mode: 'online', won: true })).toEqual([]);
+  });
+});
+
+describe('Baby Dragon', () => {
+  it('follows detours, undo and victory by resignation', () => {
+    expect([8, 6, 5, 3, 2, 1, 5, 8, -1].map(d => dragonStage(d, false)))
+      .toEqual([0, 0, 1, 1, 2, 2, 1, 0, 0]);
+    expect(dragonStage(7, true)).toBe(3);
+    expect(dragonStage(0, true)).toBe(3);
+    expect(new Set([0, 1, 2, 3].map(i => JSON.stringify(hatArt('dragon', i)))).size).toBe(4);
+  });
+  it('uses existing shared cosmetic slots', () => {
+    const set = { hat: 'dragon', wall: 'magma', dance: 'flip' };
+    expect(decodeCosmetics(encodeCosmetics(set))).toEqual(set);
+    expect(wallArt('magma')).not.toEqual(wallArt('classic'));
   });
 });

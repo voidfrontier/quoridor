@@ -5,6 +5,7 @@ import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_M
 import { unlockedEmotes } from '../../shared/cosmetics';
 import { awardGame, level } from '../progress';
 import { playXp } from '../wardrobe';
+import { dragonStage } from '../../shared/cosmetics';
 import { pawnSvg } from './looks';
 import { type Action, type GameState, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
@@ -443,10 +444,10 @@ export class GameScreen {
 
   private looks() { return this.s.seats.map((x) => x.cos); }
 
-  private avatar(seat: number, cls = '') {
+  private avatar(seat: number, cls = '', distance = 0) {
     const hat = this.s.seats[seat]?.cos?.hat;
     if (!hat || hat === 'classic') return `<div class="avatar c${seat} ${cls}"></div>`;
-    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true })}</div>`;
+    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, form: dragonStage(distance, this.s.state.winner === seat) })}</div>`;
   }
 
   private nameOf(seat: number) {
@@ -472,7 +473,7 @@ export class GameScreen {
       return `
         <div class="pcard ${st.turn === i && st.winner === null ? 'turn' : ''} ${st.out[i] ? 'out' : ''} ${hot ? 'hot' : ''} ${this.aiming && this.throwTargets().includes(i) ? 'target' : ''}"
              data-seat="${i}" style="--c:${COLORS[i]}">
-          ${this.avatar(i)}
+          ${this.avatar(i, '', d[i])}
           <div class="info">
             <div class="pname">${esc(seat.name)}</div>
             <div class="meta"><span class="pips" title="${st.wallsLeft[i]} walls left">${pips}</span>

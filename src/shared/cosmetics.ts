@@ -52,6 +52,44 @@ function mirror(shapes: Shape[]): Shape[] {
 
 // Pawn space: the body spans x -28..28, y -34..26 (top of the head is y = -34).
 // Eyes sit at y -12. Hats are drawn on top of the face.
+// Derive the form from the current position so replay and undo need no extra state.
+export function dragonStage(distance: number, won: boolean) {
+  if (won) return 3;
+  if (distance <= 0 || distance > 5) return 0;
+  return distance <= 2 ? 2 : 1;
+}
+
+const horn: Shape[] = [
+  { k: 'poly', p: [7,-56,18,-72,19,-50], fill: '#ffd45c', ...O },
+];
+const wing: Shape[] = [
+  { k: 'path', d: 'M13 -42 Q22 -63 38 -60 Q31 -52 36 -44 Q26 -48 23 -37 Z', fill: '#eb4964', ...O },
+  { k: 'poly', p: [19,-43,31,-56,25,-44], fill: '#ffad49' },
+];
+const hatchling: Shape[] = [
+  ...horn, ...mirror(horn),
+  { k: 'ellipse', x: 0, y: -48, rx: 19, ry: 15, fill: '#24c8a1', ...O },
+  { k: 'ellipse', x: -5, y: -58, rx: 6, ry: 2, fill: '#95ffe1' },
+  ...[-8,8].flatMap((x): Shape[] => [
+    { k: 'ellipse', x, y: -49, rx: 3, ry: 4, fill: INK },
+    { k: 'circle', x: x-1, y: -51, r: 1.3, fill: '#fff' },
+  ]),
+];
+const shell: Shape = { k: 'path', d: 'M-18 -42 L-9 -37 L-2 -45 L6 -37 L18 -43 Q17 -26 0 -28 Q-17 -26 -18 -42 Z', fill: '#fff2c4', ...O };
+const flying = [...wing, ...mirror(wing), ...hatchling, shell];
+export const DRAGON_FORMS: Shape[][] = [
+  [
+    { k: 'path', d: 'M0 -65 C17 -65 29 -28 0 -28 C-29 -28 -17 -65 0 -65 Z', fill: '#fff2c4', ...O },
+    { k: 'circle', x: -6, y: -51, r: 5, fill: '#24c8a1' },
+    { k: 'circle', x: 7, y: -44, r: 6, fill: '#24c8a1' },
+    { k: 'circle', x: -5, y: -36, r: 3, fill: '#24c8a1' },
+  ],
+  [...hatchling, shell],
+  flying,
+  [...flying, { k: 'poly', p: [-11,-62,-14,-76,-6,-71,0,-83,6,-71,14,-76,11,-62], fill: '#ffce32', ...O },
+    { k: 'circle', x: 0, y: -68, r: 3, fill: '#ff5072' }],
+];
+
 const HAT_ART: Record<string, Shape[]> = {
   classic: [],
   party: [
@@ -138,6 +176,16 @@ const range = (from: number, to: number, step: number) => {
 
 const WALL_ART: Record<string, Shape[]> = {
   classic: [body(), shine],
+  magma: [
+    body(),
+    { k: 'rect', x: -81, y: -6, w: 162, h: 12, r: 6, fill: '#ff6728' },
+    ...range(-70,70,20).map((x): Shape => ({
+      k: 'poly', p: [x-9,-6,x+9,-6,x+7,0,x,4,x-7,0], fill: '#411d40',
+    })),
+    ...range(-60,60,20).map((x): Shape => ({
+      k: 'poly', p: [x,-3,x+3,2,x,5,x-3,2], fill: '#fff29a',
+    })),
+  ],
   candy: [
     body(),
     ...range(-74, 70, 16).map((x): Shape => ({ k: 'poly', p: [x, -HT, x + 8, -HT, x, HT, x - 8, HT], fill: '#ffffff', alpha: 0.6 })),
@@ -198,6 +246,7 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'wizard', name: 'Wizard Hat', level: 21 },
   { kind: 'hat', id: 'halo', name: 'Halo', level: 24 },
   { kind: 'hat', id: 'crown', name: 'Crown', level: 28 },
+  { kind: 'hat', id: 'dragon', name: 'Dragon Egg', level: 30 },
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -209,6 +258,7 @@ export const WALLS: CosmeticItem[] = [
   { kind: 'wall', id: 'neon', name: 'Neon', level: 18 },
   { kind: 'wall', id: 'gem', name: 'Gem', level: 23 },
   { kind: 'wall', id: 'gold', name: 'Gold Trim', level: 26 },
+  { kind: 'wall', id: 'magma', name: 'Magma Scale', level: 29 },
 ];
 
 /**
@@ -236,7 +286,9 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
 export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS];
 export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
 
-export function hatArt(id: string | undefined): Shape[] { return HAT_ART[id ?? ''] ?? []; }
+export function hatArt(id: string | undefined, stage = 2): Shape[] {
+  if (id === 'dragon') return DRAGON_FORMS[stage] ?? DRAGON_FORMS[0];
+  return HAT_ART[id ?? ''] ?? []; }
 export function wallArt(id: string | undefined): Shape[] { return WALL_ART[id ?? ''] ?? WALL_ART.classic; }
 
 /** What a player wears, and how they celebrate. Every id defaults to 'classic'. */

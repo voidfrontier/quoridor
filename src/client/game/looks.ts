@@ -68,18 +68,18 @@ function pawnBodySvg(color: string): string {
  * A pawn wearing a hat, as inline SVG. `tight` crops to the head for small avatars
  * (tall hats poke out of the box, which is fine with overflow: visible).
  */
-export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; cls?: string } = {}): string {
+export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; form?: number; cls?: string } = {}): string {
   const vb = opts.tight ? '-34 -40 68 68' : '-44 -92 88 124';
   return `<svg class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
-    ${pawnBodySvg(color)}${shapesSvg(hatArt(hat), color)}</svg>`;
+    ${pawnBodySvg(color)}<g class="${hat === 'dragon' ? 'dragon-idle' : ''}">${shapesSvg(hatArt(hat, opts.form), color)}</g></svg>`;
 }
 
 /** A horizontal wall in a given style, as inline SVG. */
 export function wallSvg(color: string, style: string | undefined, cls = ''): string {
   const c = hexNum(color);
   const hl = WALL_LEN / 2, ht = WALL_TH / 2;
-  return `<svg class="wall-svg ${cls}" viewBox="${-hl - 8} ${-ht - 8} ${WALL_LEN + 16} ${WALL_TH + 20}" aria-hidden="true">
+  return `<svg class="wall-svg ${style === 'magma' ? 'magma-scale' : ''} ${cls}" viewBox="${-hl - 8} ${-ht - 8} ${WALL_LEN + 16} ${WALL_TH + 20}" aria-hidden="true">
     <rect x="${-hl}" y="${-ht + 4}" width="${WALL_LEN}" height="${WALL_TH}" rx="${ht}" fill="${toHex(darken(c, 0.6))}"/>
     ${shapesSvg(wallArt(style), color)}</svg>`;
 }

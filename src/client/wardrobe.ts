@@ -111,15 +111,22 @@ export function openWardrobe(onClose?: () => void) {
         : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
   };
 
+  let preview = -1;
+  const forms = ['Egg', 'Hatching · 5 steps', 'Wings · 2 steps', 'Crowned · Win'];
+  const note = node.querySelector<HTMLElement>('.wd-note')!;
+  const defaultNote = note.innerHTML;
   const renderStage = (bounce = false, dance = false) => {
     const c = COLORS[color];
     const cos = equipped();
     const pawn = node.querySelector<HTMLElement>('.wd-pawn')!;
+    note.innerHTML = preview < 0 ? defaultNote :
+      `Dragon Egg · ${forms[preview]} + Magma Scale
+        <button data-act="form">Next form</button> <button data-act="restore">End preview</button>`;
     // Picking a dance plays it on the big pawn.
-    pawn.innerHTML = dance && !reduced()
+    pawn.innerHTML = preview >= 0 ? pawnSvg(c, 'dragon', { form: preview }) : dance && !reduced()
       ? `<span class="dance-wrap play dance-${esc(cos.dance)}">${pawnSvg(c, cos.hat)}</span>`
       : pawnSvg(c, cos.hat);
-    node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, cos.wall);
+    node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, preview >= 0 ? 'magma' : cos.wall);
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
     if (bounce && !dance && !reduced()) {
       pawn.classList.remove('boing');
@@ -172,6 +179,11 @@ export function openWardrobe(onClose?: () => void) {
   node.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === node || t.closest('[data-act=close]')) return close();
+    if (t.closest('[data-act=form], [data-act=restore]')) {
+      preview = t.closest('[data-act=form]') ? (preview + 1) % forms.length : -1;
+      renderStage();
+      return;
+    }
     const tb = t.closest<HTMLElement>('[data-tab]');
     if (tb) {
       sfx.click();
@@ -194,7 +206,18 @@ export function openWardrobe(onClose?: () => void) {
     if (!tile) return;
     const list = listFor(tab);
     const item = list.find((i) => i.id === tile.dataset.id)!;
-    if (!isUnlocked(item, level())) {
+    const dragonSet = item.id === 'dragon' || item.id === 'magma';
+    const unlocked = isUnlocked(item, level());
+    if (dragonSet && (!unlocked || equipped()[item.kind === 'hat' ? 'hat' : 'wall'] === item.id)) {
+      preview = 0;
+      renderStage();
+      return;
+    }
+    if (preview >= 0) {
+      preview = -1;
+      renderStage();
+    }
+    if (!unlocked) {
       sfx.invalid();
       buzz([20, 40, 20]);
       tile.classList.remove('nope');

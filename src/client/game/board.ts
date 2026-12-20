@@ -4,7 +4,7 @@
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { COLORS } from '../../shared/protocol';
-import { type Cosmetics, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
+import { type Cosmetics, WALL_LEN, WALL_TH, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves,
@@ -114,10 +114,13 @@ class PawnSprite {
     this.setHat(hat);
   }
 
-  setHat(id: string | undefined) {
+  form = 0;
+  setHat(id: string | undefined, form = 0) {
+    this.form = form;
+    this.hat.rotation = this.hat.y = 0;
     this.hatId = id ?? 'classic';
     this.hat.clear();
-    drawShapes(this.hat, hatArt(this.hatId), SEAT_COLORS[this.seat]);
+    drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
   }
 
   lookAt(dx: number, dy: number) {
@@ -188,6 +191,7 @@ class PawnSprite {
 }
 
 export class BoardView {
+  private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   app = new Application();
   private root = new Container();
   private bg = new Graphics();
@@ -562,14 +566,20 @@ export class BoardView {
   private animateWall(seat: number, w: Wall): Promise<void> {
     const g = this.makeWall(w, seat);
     this.wallsLayer.addChild(g);
+    const magma = this.looks[seat]?.wall === 'magma';
+    if (magma && this.reducedMotion.matches) {
+      sfx.wallThud();
+      return Promise.resolve();
+    }
     const fy = g.y;
     g.alpha = 0;
-    g.scale.set(2.2);
+    if (magma) g.scale.set(w.o === 'h' ? 0.05 : 1, w.o === 'v' ? 0.05 : 1);
+    else g.scale.set(2.2);
     sfx.wallWhoosh();
     return new Promise((resolve) => {
       this.timeline({ onComplete: resolve })
         .to(g, { alpha: 1, duration: 0.1 })
-        .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: 'power3.in' }, '<')
+        .to(g.scale, { x: 1, y: 1, duration: 0.28, ease: magma ? 'power2.out' : 'power3.in' }, '<')
         .add(() => {
           sfx.wallThud();
           buzz(30);
@@ -577,9 +587,9 @@ export class BoardView {
           const along = w.o === 'h';
           for (let i = -2; i <= 2; i++) {
             const ox = along ? i * 34 : 0, oy = along ? 0 : i * 34;
-            this.dust(g.x + ox, fy + oy, 0xffffff, 3);
+            this.dust(g.x + ox, fy + oy, magma ? 0xff792d : 0xffffff, 3);
           }
-          this.sparkle(g.x, fy, SEAT_COLORS[seat], 10);
+          this.sparkle(g.x, fy, magma ? 0xffd54a : SEAT_COLORS[seat], 10);
         })
         .to(g.scale, { x: w.o === 'h' ? 1.06 : 0.9, y: w.o === 'h' ? 0.9 : 1.06, duration: 0.06 })
         .to(g.scale, { x: 1, y: 1, duration: 0.3, ease: 'elastic.out(1, 0.35)' });
@@ -981,6 +991,10 @@ export class BoardView {
       const close = !s.out[i] && s.winner === null && d[i] >= 1 && d[i] <= 2;
       const p = this.pawns[i];
       if (p) p.aura.visible = close;
+      if (p?.hatId === 'dragon') {
+        const form = dragonStage(d[i], s.winner === i);
+        if (form !== p.form) p.setHat('dragon', form);
+      }
       if (close && !this.danger.has(i)) {
         this.danger.add(i);
         this.onDanger(i, d[i]);
@@ -1164,6 +1178,12 @@ export class BoardView {
     const t = performance.now() / 1000;
     for (const p of this.pawns) {
       const active = this.state?.turn === p.seat && this.state?.winner === null;
+      if (p.hatId === 'dragon') {
+        const phase = t * 3 + p.bobPhase;
+        const still = this.reducedMotion.matches || p.hopping;
+        p.hat.rotation = still ? 0 : Math.sin(phase) * (p.form ? 0.035 : 0.09);
+        p.hat.y = still ? 0 : -Math.abs(Math.sin(phase)) * (p.form >= 2 ? 5 : 1);
+      }
       const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
       // Lift and bob are along the screen's up direction, so undo the board rotation.
       const up = -(p.lift + Math.max(0, bob));
