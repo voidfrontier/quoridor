@@ -28,6 +28,7 @@ or that path will answer 403 in production.
 | `/api/rooms/{CODE}/ws`                                                                                                                                        | GET (WebSocket upgrade) | Room socket (players and spectators)                                      |
 | `/api/match`                                                                                                                                                  | GET (WebSocket upgrade) | Quick Match queue                                                         |
 | `/api/presence`                                                                                                                                               | GET, POST               | GET for the Live Games badge; POST heartbeats (paused, `PRESENCE_PAUSED`) |
+| `/api/achievements`                                                                                                                                           | GET, POST               | Read private badge progress and initialize the browser cookie             |
 | `/api/live`                                                                                                                                                   | GET                     | Live Games list                                                           |
 | `/api/leaderboard`                                                                                                                                            | GET                     | Leaderboard                                                               |
 | `/api/profile/{id}`                                                                                                                                           | GET                     | Player profile                                                            |
@@ -37,7 +38,7 @@ or that path will answer 403 in production.
 | `/cdn-cgi/*`, `/.well-known/*`                                                                                                                                | any                     | Cloudflare's own endpoints and certificate validation                     |
 
 The table lists app requests. The edge permits GET and HEAD on listed paths.
-Only the two POST paths and the community item prefix for PUT and DELETE accept writes.
+Only the three POST paths and the community item prefix for PUT and DELETE accept writes.
 The Worker checks IDs and requires a participant key to publish. Only the publisher can unpublish. The same-origin client
 does not need OPTIONS or PATCH. Fonts come from Google Fonts and analytics from
 `sinyal.gsphomelab.org` (DNS only), so neither passes through this rule.
@@ -46,7 +47,7 @@ does not need OPTIONS or PATCH. Fonts come from Google Fonts and analytics from
 
 ```
 (http.host eq "sekat.gsphomelab.org" and not (
-  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/live" "/api/leaderboard" "/api/community"}
+  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/achievements" "/api/live" "/api/leaderboard" "/api/community"}
   or starts_with(http.request.uri.path, "/assets/")
   or starts_with(http.request.uri.path, "/api/rooms/")
   or starts_with(http.request.uri.path, "/api/profile/")
@@ -62,7 +63,7 @@ does not need OPTIONS or PATCH. Fonts come from Google Fonts and analytics from
 ```
 (http.host eq "sekat.gsphomelab.org" and (
   not http.request.method in {"GET" "HEAD" "POST" "PUT" "DELETE"}
-  or (http.request.method eq "POST" and not http.request.uri.path in {"/api/rooms" "/api/presence"})
+  or (http.request.method eq "POST" and not http.request.uri.path in {"/api/rooms" "/api/presence" "/api/achievements"})
   or (http.request.method in {"PUT" "DELETE"} and not starts_with(http.request.uri.path, "/api/community/"))
 ))
 ```
