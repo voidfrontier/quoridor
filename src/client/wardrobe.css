@@ -173,9 +173,49 @@
   .unlock.open .ul-rays { animation: none; }
 }
 
-.wd-note button {
-  color: inherit; font: inherit; font-weight: 800; text-decoration: underline;
-  background: none; border: 0; padding: 4px; cursor: pointer;
+
+.wd-pawn { position: relative; }
+.wd-pawn .dance-wrap { width: 100%; height: 100%; }
+.wd-bubble { position: absolute; top: 4px; right: -26px; font-size: 30px; background: white; padding: 4px; border-radius: 50%; }
+.wd-actions { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.wd-actions button { font: inherit; font-weight: 700; color: #49269e; padding: 8px; border-radius: 12px; border: 0; background: #eee8ff; cursor: pointer; }
+.wd-actions [data-act=equip] { background: #6735cd; color: white; }
+.wd-actions button:disabled { opacity: .5; cursor: default; }
+.wd-grid .wd-tile { min-width: 0; }
+.wd-grid.dance .wd-name { white-space: normal; overflow-wrap: anywhere; }
+.dance-awakening { --dn: d-wiggle; }
+.dance-blossoms { --dn: d-classic; }
+.dance-supernova { --dn: d-jelly; }
+.tiny-moon { transform: translate(29px,0); }
+.dance-wrap { position: relative; }
+.dance-awakening::after, .dance-supernova::after, .dance-blossoms::after {
+  position: absolute; top: 40%; right: -12%; font-size: 22px; pointer-events: none;
+}
+.dance-awakening::after { content: '🐉'; }
+.dance-supernova::after { content: '✨'; }
+.dance-blossoms::after { content: '🌸'; }
+@media (prefers-reduced-motion: no-preference) {
+  .tiny-moon { animation: moon-path 3s linear infinite; }
+  .wd-try:not(.magma-scale), .wd-bubble { animation: boing .55s ease-out; }
+  .dance-awakening:not(.wd-tile *)::after { animation: dragon-flight 1.8s ease-in-out 2; }
+  .dance-supernova:not(.wd-tile *)::after { animation: nova-flash 1.3s ease-out 2; }
+  .dance-blossoms:not(.wd-tile *)::after { animation: petal-fall 1.6s ease-in-out 2; }
+}
+@keyframes moon-path {
+  0%,100% { transform: translate(29px,0); }
+  25% { transform: translate(0,8px); }
+  50% { transform: translate(-29px,0); }
+  75% { transform: translate(0,-8px) scale(.6); }
+}
+@keyframes dragon-flight {
+  25% { transform: translate(-180%,-100%) scale(.7); }
+  50% { transform: translate(-350%,0); }
+  75% { transform: translate(-140%,100%); content: '🔥🐉'; }
+}
+@keyframes nova-flash { 50% { transform: scale(2) rotate(90deg); } 100% { opacity: 0; } }
+@keyframes petal-fall { from { transform: translate(-150%,-160%); } to { transform: translate(0,140%) rotate(160deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .wardrobe *, .overlay .card > .dance-wrap { animation: none !important; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .wd-pawn .dragon-idle, .ul-item .dragon-idle {

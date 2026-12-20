@@ -1,23 +1,23 @@
 # Backlog Wardrobe
 
-## Iterasi 1 · Baby Dragon
+## P1 · Selesai di branch codex/wardrobe-p0-p1
 
-Magma Scale terbuka di level 29 dan Dragon Egg di level 30. Ketuk item yang masih terkunci atau sudah dipakai untuk melihat pasangan ini. Next form menampilkan empat tahap. End preview mengembalikan tampilan semula. Item yang sudah terbuka bisa dipakai terpisah.
+| Koleksi | Hat | Wall | Victory dance |
+| --- | --- | --- | --- |
+| Baby Dragon | Dragon Egg (30) | Magma Scale (29) | Dragon Awakening (31) |
+| Cosmic Dream | Tiny Universe (32) | Galaxy Rift (33) | Supernova (34) |
+| Sakura Spirit | Kitsune Ears (35) | Sakura Wood (36) | Thousand Blossoms (37) |
 
-Tahap mengikuti jarak rute terpendek saat ini. Telur menetas pada jarak 3–5 langkah, sayap muncul pada 1–2 langkah, dan pemenang mendapat mahkota. Rute yang memanjang dapat mengembalikan tahap sebelumnya. Kemenangan karena lawan menyerah juga memberikan mahkota.
+Ketuk item untuk mencoba, termasuk yang terkunci. Replay mengulang animasi. Equip menyimpan item yang terbuka. Cancel, ganti tab, dan menutup Wardrobe membatalkan pratinjau. Emote yang terbuka otomatis tersedia di panel percakapan.
 
-### P0 · Sebelum rilis
+Next form menampilkan tahap Dragon Egg. Telur menetas pada jarak 3–5 langkah, sayap muncul pada 1–2 langkah, dan pemenang mendapat mahkota. Rute yang memanjang dapat mengembalikan tahap sebelumnya. Naga yang mengitari pemenang dan menyemburkan api merupakan dance tersendiri sehingga bisa dipadukan dengan semua topi.
 
-- [ ] Uji di layar ponsel dan desktop. Pastikan kontrol preview terlihat, warna keempat pemain terbaca, dan mahkota tidak menutupi informasi penting.
-- [ ] Bandingkan dua klien online dan satu penonton. Coba wall kedua orientasi, undo, replay, rematch, dan kemenangan lewat penyerahan. Pastikan tahap cocok setelah setiap perubahan.
-- [ ] Cek pengaturan reduced motion dan performa papan empat pemain. Pastikan efek tambahan berhenti dan posisi wall tetap akurat.
+## P0 · Verifikasi lokal
 
-## P1 · Iterasi berikutnya
-
-1. **Dragon Awakening** — tambahkan victory dance dengan naga mengitari pawn dan semburan api singkat. Sediakan pose statis dan uji kombinasi dengan semua topi.
-2. **Preview semua item** — pisahkan Try dan Equip untuk semua kategori. Tampilkan syarat unlock dan tombol ulang animasi. Menutup preview harus mempertahankan pilihan sebelumnya.
-3. **Cosmic Dream** — buat Tiny Universe dengan orbit, Galaxy Rift dengan kilau saat dipasang, dan Supernova saat menang. Gunakan format kosmetik yang ada. Uji batas visual orbit di petak bersebelahan.
-4. **Sakura Spirit** — buat Kitsune Ears, Sakura Wood dan Thousand Blossoms. Batasi kelopak di papan agar petak legal dan ujung wall selalu terlihat.
+- [x] Chrome headless dengan viewport 375×667 dan 1280×850. Cek pratinjau item terkunci, pilihan tersimpan, pembatalan, emote dan keempat warna di papan. Ukuran mahkota disesuaikan agar tidak terpotong di baris teratas.
+- [x] Dua pemain dan satu penonton WebSocket di Wrangler lokal. Bandingkan kondisi papan, wall horizontal dan vertikal, undo, menyerah, semua tahap pada replay, dan reset saat rematch. Ulangi dengan `npm run test:e2e -- http://127.0.0.1:18972 --wardrobe` saat Wrangler berjalan di port tersebut.
+- [x] Papan PixiJS empat pemain dengan tiga wall. Cek animasi baru, pose statis Dragon Awakening dengan 14 topi, serta penempatan wall dengan dan tanpa reduced motion. Sampel requestAnimationFrame selama dua detik stabil di sekitar 180 callback/detik pada mesin uji. Angka ini bukan pengukuran FPS perangkat seluler.
+- Lingkup pengujian terbatas pada Chrome desktop dengan ukuran layar simulasi dan server lokal. Uji perangkat fisik dan jaringan produksi belum dilakukan.
 
 ## P2 · Setelah tiga koleksi tersedia
 

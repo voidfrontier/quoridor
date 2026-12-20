@@ -75,7 +75,7 @@ export function openWardrobe(onClose?: () => void) {
             ${COLORS.map((c, i) => `<button data-color="${i}" style="--c:${c}" aria-label="${COLOR_NAMES[i]}"></button>`).join('')}
           </div>
         </div>
-        <p class="muted center wd-note">Everyone in your online games and their watchers sees your hat, walls and victory dance, in your seat's colour.</p>
+        <p class="muted center wd-note" aria-live="polite"></p>
         <div class="seg wd-tabs" role="tablist">
           <button data-tab="hat" class="on">🎩 Hats<i hidden></i></button>
           <button data-tab="wall">🧱 Walls<i hidden></i></button>
@@ -111,28 +111,39 @@ export function openWardrobe(onClose?: () => void) {
         : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
   };
 
-  let preview = -1;
-  const forms = ['Egg', 'Hatching · 5 steps', 'Wings · 2 steps', 'Crowned · Win'];
+  let preview: CosmeticItem | undefined;
+  let form = 0;
+  const forms = ['Egg', 'Hatching · 3–5 steps', 'Wings · 1–2 steps', 'Crowned · Win'];
   const note = node.querySelector<HTMLElement>('.wd-note')!;
-  const defaultNote = note.innerHTML;
-  const renderStage = (bounce = false, dance = false) => {
+  const defaultNote = 'Tap an item to try it. Equip saves your choice.';
+  const renderStage = () => {
     const c = COLORS[color];
     const cos = equipped();
+    const item = preview;
+    const hat = item?.kind === 'hat' ? item.id : cos.hat;
+    const dance = item?.kind === 'dance' ? item.id : '';
     const pawn = node.querySelector<HTMLElement>('.wd-pawn')!;
-    note.innerHTML = preview < 0 ? defaultNote :
-      `Dragon Egg · ${forms[preview]} + Magma Scale
-        <button data-act="form">Next form</button> <button data-act="restore">End preview</button>`;
-    // Picking a dance plays it on the big pawn.
-    pawn.innerHTML = preview >= 0 ? pawnSvg(c, 'dragon', { form: preview }) : dance && !reduced()
-      ? `<span class="dance-wrap play dance-${esc(cos.dance)}">${pawnSvg(c, cos.hat)}</span>`
-      : pawnSvg(c, cos.hat);
-    node.querySelector('.wd-wall')!.innerHTML = wallSvg(c, preview >= 0 ? 'magma' : cos.wall);
+    const avatar = pawnSvg(c, hat, {
+      form: dance ? 3 : form,
+      cls: item?.kind === 'hat' ? 'wd-try' : '',
+    });
+    pawn.innerHTML = dance
+      ? `<span class="dance-wrap play dance-${esc(dance)}">${avatar}</span>`
+      : item?.kind === 'emote' ? `${avatar}<span class="wd-bubble">${esc(item.id)}</span>` : avatar;
+    node.querySelector('.wd-wall')!.innerHTML = item?.kind === 'wall' ? wallSvg(c, item.id, 'wd-try') : wallSvg(c, cos.wall);
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
-    if (bounce && !dance && !reduced()) {
-      pawn.classList.remove('boing');
-      void pawn.offsetWidth;
-      pawn.classList.add('boing');
-    }
+    if (!item) { note.innerHTML = defaultNote; return; }
+    const open = isUnlocked(item, level());
+    const equippedNow = item.kind !== 'emote' && cos[item.kind] === item.id;
+    const status = !open ? '🔒 Level ' + item.level : equippedNow ? 'Equipped' : 'Unlocked';
+    note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${status}
+      ${item.id === 'dragon' ? ' · ' + forms[form] : ''}
+      <span class="wd-actions">
+        ${item.id === 'dragon' ? '<button data-act="form">Next form</button>' : ''}
+        <button data-act="repeat">Replay</button>
+        ${item.kind === 'emote' ? '' : '<button data-act="equip" ' + (!open || equippedNow ? 'disabled' : '') + '>Equip</button>'}
+        <button data-act="restore">Cancel</button>
+      </span>`;
   };
 
   const renderTabs = () => {
@@ -157,7 +168,7 @@ export function openWardrobe(onClose?: () => void) {
         || (i.kind === 'dance' && cos.dance === i.id);
       const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
       return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
-          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
+          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="Try ${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
         <span class="wd-art">${itemArt(i, c)}</span>
         <span class="wd-name">${open ? label : `🔒 Lv ${i.level}`}</span>
         ${isFresh(i) ? '<span class="wd-new">NEW</span>' : ''}
@@ -179,8 +190,25 @@ export function openWardrobe(onClose?: () => void) {
   node.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === node || t.closest('[data-act=close]')) return close();
-    if (t.closest('[data-act=form], [data-act=restore]')) {
-      preview = t.closest('[data-act=form]') ? (preview + 1) % forms.length : -1;
+    const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
+    if (preview && act) {
+      if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level())) {
+        equip(preview);
+        sfx.select();
+        buzz(15);
+        track('cosmetic_equipped', { kind: preview.kind, item: preview.id, level: level() });
+        const savedName = preview.name;
+        preview = undefined;
+        form = 0;
+        renderGrid();
+        renderStage();
+        note.textContent = `Equipped ${savedName} ✨`;
+        return;
+      } else if (act === 'restore') {
+        preview = undefined;
+        form = 0;
+      } else if (act === 'form') form = (form + 1) % forms.length;
+      else if (act === 'repeat' && preview.kind === 'emote') sfx.emote();
       renderStage();
       return;
     }
@@ -189,6 +217,9 @@ export function openWardrobe(onClose?: () => void) {
       sfx.click();
       // Leaving a tab clears its NEW badges: they were seen.
       markSeen(tab);
+      preview = undefined;
+      form = 0;
+      renderStage();
       tab = tb.dataset.tab as CosmeticKind;
       renderTabs();
       renderGrid();
@@ -198,7 +229,7 @@ export function openWardrobe(onClose?: () => void) {
     if (cb) {
       sfx.select();
       color = Number(cb.dataset.color);
-      renderStage(true);
+      renderStage();
       renderGrid();
       return;
     }
@@ -206,46 +237,12 @@ export function openWardrobe(onClose?: () => void) {
     if (!tile) return;
     const list = listFor(tab);
     const item = list.find((i) => i.id === tile.dataset.id)!;
-    const dragonSet = item.id === 'dragon' || item.id === 'magma';
-    const unlocked = isUnlocked(item, level());
-    if (dragonSet && (!unlocked || equipped()[item.kind === 'hat' ? 'hat' : 'wall'] === item.id)) {
-      preview = 0;
-      renderStage();
-      return;
-    }
-    if (preview >= 0) {
-      preview = -1;
-      renderStage();
-    }
-    if (!unlocked) {
-      sfx.invalid();
-      buzz([20, 40, 20]);
-      tile.classList.remove('nope');
-      void tile.offsetWidth;
-      tile.classList.add('nope');
-      toast(`Reach level ${item.level} to unlock this. Play games to earn XP!`);
-      return;
-    }
-    if (item.kind === 'emote') {
-      sfx.emote();
-      tile.classList.remove('boing');
-      void tile.offsetWidth;
-      tile.classList.add('boing');
-      return;
-    }
-    const was = equipped();
-    const cur = item.kind === 'hat' ? was.hat : item.kind === 'dance' ? was.dance : was.wall;
-    if (cur === item.id) {
-      // Tap the dance you already have to see it again.
-      if (item.kind === 'dance') renderStage(true, true);
-      return;
-    }
-    equip(item);
-    sfx.select();
-    buzz(15);
-    track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
-    renderStage(true, item.kind === 'dance');
-    renderGrid();
+    preview = item;
+    form = 0;
+    if (item.kind === 'emote') sfx.emote();
+    else sfx.click();
+    renderStage();
+    node.querySelector('.wd-stage')!.scrollIntoView({ block: 'nearest' });
   });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(node);

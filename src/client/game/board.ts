@@ -4,7 +4,7 @@
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { COLORS } from '../../shared/protocol';
-import { type Cosmetics, WALL_LEN, WALL_TH, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
+import { type Cosmetics, WALL_LEN, WALL_TH, ORBIT, blossom, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves,
@@ -66,6 +66,7 @@ class PawnSprite {
   /** Sideways offset along the screen's x axis, for dances. */
   sway = 0;
   hopping = false;
+  moon = new Graphics();
   hat = new Graphics();
   hatId = 'classic';
   mouth = new Graphics();
@@ -109,7 +110,8 @@ class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat);
+    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat, this.moon);
+    drawShapes(this.moon, ORBIT, SEAT_COLORS[this.seat]);
     this.root.addChild(this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
   }
@@ -119,6 +121,10 @@ class PawnSprite {
     this.form = form;
     this.hat.rotation = this.hat.y = 0;
     this.hatId = id ?? 'classic';
+    this.moon.visible = id === 'universe';
+    this.moon.position.set(29, -45);
+    // Keep the highest crown inside the top edge even during idle movement.
+    this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : 1);
     this.hat.clear();
     drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
   }
@@ -566,8 +572,10 @@ export class BoardView {
   private animateWall(seat: number, w: Wall): Promise<void> {
     const g = this.makeWall(w, seat);
     this.wallsLayer.addChild(g);
-    const magma = this.looks[seat]?.wall === 'magma';
-    if (magma && this.reducedMotion.matches) {
+    const style = this.looks[seat]?.wall;
+    const magma = style === 'magma';
+    const fantasy = magma || style === 'galaxy' || style === 'sakura';
+    if (fantasy && this.reducedMotion.matches) {
       sfx.wallThud();
       return Promise.resolve();
     }
@@ -587,9 +595,18 @@ export class BoardView {
           const along = w.o === 'h';
           for (let i = -2; i <= 2; i++) {
             const ox = along ? i * 34 : 0, oy = along ? 0 : i * 34;
+            if (style === 'galaxy') {
+              this.sparkle(g.x + ox, fy + oy, i % 2 ? 0x77efff : 0xc39aff, 3);
+              continue;
+            }
+            if (style === 'sakura') {
+              this.fx.spawn({ x: g.x + ox, y: fy + oy, vx: i * 14, vy: -48, gravity: 200,
+                life: 0.44, size: 9, shape: 'rect', spin: i * 5, color: 0xff93bf });
+              continue;
+            }
             this.dust(g.x + ox, fy + oy, magma ? 0xff792d : 0xffffff, 3);
           }
-          this.sparkle(g.x, fy, magma ? 0xffd54a : SEAT_COLORS[seat], 10);
+          if (!fantasy || magma) this.sparkle(g.x, fy, magma ? 0xffd54a : SEAT_COLORS[seat], 10);
         })
         .to(g.scale, { x: w.o === 'h' ? 1.06 : 0.9, y: w.o === 'h' ? 0.9 : 1.06, duration: 0.06 })
         .to(g.scale, { x: 1, y: 1, duration: 0.3, ease: 'elastic.out(1, 0.35)' });
@@ -792,8 +809,54 @@ export class BoardView {
     burst(0); burst(600); burst(1300);
   }
 
+  private fantasyDance(p: PawnSprite, id: string) {
+    p.setMood('happy', 5000);
+    const layer = p.body.addChild(new Container());
+    const dragon = id === 'awakening';
+    const flowers = id === 'blossoms';
+    const count = dragon ? 1 : 10;
+    const pieces = Array.from({ length: count }, (_, i) => {
+      const piece = layer.addChild(new Graphics());
+      if (dragon) {
+        drawShapes(piece, hatArt('dragon', 2), SEAT_COLORS[p.seat]);
+        piece.pivot.set(0, -48);
+        piece.scale.set(0.58);
+      } else if (flowers) drawShapes(piece, blossom(0, 0, 4), 0);
+      else piece.poly([0,-12,3,-3,9,0,3,3,0,12,-3,3,-9,0,-3,-3])
+        .fill(i % 2 ? 0xffdd66 : 0x7defff);
+      return piece;
+    });
+    const flame = layer.addChild(new Graphics());
+    flame.poly([0,0,14,-7,12,-3,31,-6,20,1,26,5,10,4]).fill(0xff632d)
+      .poly([0,0,18,-2,10,2]).fill(0xffdd46);
+    const pose = (progress: number) => {
+      const angle = progress * Math.PI * 4;
+      pieces.forEach((piece, i) => {
+        const a = angle + i * Math.PI * 2 / count;
+        const radius = dragon ? 46 : flowers ? 47 : 39 + progress * 35;
+        piece.position.set(Math.cos(a) * radius, Math.sin(a) * radius * (dragon ? 0.58 : 1) - 7);
+        if (!dragon) piece.rotation = a;
+      });
+      flame.visible = dragon && progress > 0.91;
+      flame.position.set(pieces[0].x + 8, pieces[0].y);
+    };
+    if (this.reducedMotion.matches) {
+      pose(1);
+      return;
+    }
+    pose(0);
+    const clock = { value: 0 };
+    this.victoryDance = this.timeline({ onComplete: () => layer.destroy({ children: true }) })
+      .to(clock, { value: 1, duration: 2, ease: 'power1.inOut', onUpdate: () => pose(clock.value) })
+      .to(layer, { alpha: 0, duration: 0.35 });
+  }
+
   /** Victory dances (catalog in shared/cosmetics.ts; previews in wardrobe.css). */
   private dance(p: PawnSprite, id: string) {
+    if (id === 'awakening' || id === 'supernova' || id === 'blossoms') {
+      this.fantasyDance(p, id);
+      return;
+    }
     const r0 = -this.viewRotation;
     const col = SEAT_COLORS[p.seat];
     p.hopping = true;
@@ -1182,7 +1245,12 @@ export class BoardView {
         const phase = t * 3 + p.bobPhase;
         const still = this.reducedMotion.matches || p.hopping;
         p.hat.rotation = still ? 0 : Math.sin(phase) * (p.form ? 0.035 : 0.09);
-        p.hat.y = still ? 0 : -Math.abs(Math.sin(phase)) * (p.form >= 2 ? 5 : 1);
+        p.hat.y = still ? 0 : -Math.abs(Math.sin(phase)) * (p.form === 2 ? 5 : 1);
+      }
+      if (p.moon.visible) {
+        const a = this.reducedMotion.matches ? 0 : t * 2 + p.bobPhase;
+        p.moon.position.set(29 * Math.cos(a), -45 + 8 * Math.sin(a));
+        p.moon.scale.set(0.84 + 0.16 * Math.sin(a));
       }
       const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
       // Lift and bob are along the screen's up direction, so undo the board rotation.

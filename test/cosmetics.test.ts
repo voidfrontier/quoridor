@@ -111,3 +111,21 @@ describe('Baby Dragon', () => {
     expect(wallArt('magma')).not.toEqual(wallArt('classic'));
   });
 });
+
+describe('Fantasy collections', () => {
+  it.each([
+    ['dragon', 'magma', 'awakening'],
+    ['universe', 'galaxy', 'supernova'],
+    ['kitsune', 'sakura', 'blossoms'],
+  ])('shares %s with players and spectators', (hat, wall, dance) => {
+    const look = { hat, wall, dance };
+    expect(decodeCosmetics(encodeCosmetics(look))).toEqual(look);
+    expect(wallArt(wall)).not.toEqual(wallArt('classic'));
+    expect(hatArt(hat).length).toBeGreaterThan(0);
+  });
+
+  it('keeps previous unlocks and appends the new collection levels', () => {
+    expect(unlocksBetween(28, 37).map(item => item.level).sort((a, b) => a - b))
+      .toEqual([29, 30, 31, 32, 33, 34, 35, 36, 37]);
+  });
+});

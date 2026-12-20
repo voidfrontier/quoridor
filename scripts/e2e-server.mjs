@@ -455,18 +455,94 @@ async function liveList() {
   for (const c of [a, b, ra, rb]) c.ws.close();
 }
 
+async function wardrobeRoom() {
+  const { code } = await fetch(BASE + '/api/rooms', {
+    method: 'POST', body: JSON.stringify({ size: 2 }),
+  }).then(r => r.json());
+  const connect = async (name, query) => {
+    const c = client(`/api/rooms/${code}/ws?pid=${pid()}&name=${name}&${query}`);
+    await c.wait(m => m.t === 'welcome');
+    return c;
+  };
+  const a = await connect('Sky', 'cos=dragon.magma.awakening');
+  const b = await connect('Moon', 'cos=universe.galaxy.supernova');
+  const w = await connect('Star', 'watch=1');
+  const clients = [a, b, w];
+  const snapshots = [];
+  const sync = async (pred, label) => {
+    const replies = await Promise.all(clients.map(c => c.wait(pred)));
+    const rooms = replies.map(m => m.room);
+    const state = rooms[0].game;
+    ok(rooms.every(r => JSON.stringify(r.game) === JSON.stringify(state)
+      && r.seats[0].cos.hat === 'dragon' && r.seats[1].cos.wall === 'galaxy'),
+      'wardrobe: two players and spectator agree on ' + label);
+    snapshots.push(state);
+    return state;
+  };
+  try {
+    a.send({ t: 'start' });
+    let game = await sync(m => m.t === 'room' && m.room.phase === 'playing', 'start');
+    const play = async action => {
+      clients[game.turn].send({ t: 'action', a: action, ply: game.ply });
+      game = await sync(m => m.t === 'played', action.o || 'move');
+    };
+    await play({ type: 'wall', x: 1, y: 2, o: 'h' });
+    await play({ type: 'wall', x: 6, y: 4, o: 'v' });
+    b.send({ t: 'undo' });
+    await a.wait(m => m.t === 'room' && m.room.undo);
+    a.send({ t: 'undoReply', yes: true });
+    game = await sync(m => m.t === 'undone', 'undo');
+    ok(game.walls.length === 1, 'wardrobe: only horizontal wall remains');
+    for (let y = 7; y >= 2; y--) {
+      await play({ type: 'move', x: 3, y: 7 - y });
+      await play({ type: 'move', x: 4, y });
+    }
+    b.send({ t: 'resign' });
+    const final = await sync(m => m.room?.phase === 'ended', 'resignation');
+    const { replay } = await a.wait(m => m.t === 'replay');
+    ok(final.winner === 0 && replay.info.seats[0].cos.dance === 'awakening'
+      && replay.info.seats[1].cos.hat === 'universe', 'wardrobe: replay retains outfits');
+    a.send({ t: 'rematch' });
+    b.send({ t: 'rematch' });
+    const next = await sync(m => m.room?.phase === 'playing' && m.room.game.ply === 0, 'rematch');
+    ok(next.turn === 1 && !next.walls.length && next.winner === null, 'wardrobe: fresh round');
+    // Run the same TypeScript functions as the client without opening a dev port.
+    const { createServer } = await import('vite');
+    const runner = await createServer({
+      configFile: false, optimizeDeps: { noDiscovery: true }, server: { middlewareMode: true, hmr: false, watch: null },
+    });
+    try {
+      const { frames } = await runner.ssrLoadModule('/src/shared/replay.ts');
+      const { distances } = await runner.ssrLoadModule('/src/shared/rules.ts');
+      const { dragonStage } = await runner.ssrLoadModule('/src/shared/cosmetics.ts');
+      const form = state => dragonStage(distances(state)[0], state.winner === 0);
+      const stages = frames(replay).map(form);
+      ok(stages.join() === snapshots.slice(0, -1).map(form).join()
+        && [...new Set(stages)].join() === '0,1,2,3' && form(next) === 0,
+      'wardrobe: every replay frame matches live evolution, rematch resets to egg');
+    } finally {
+      await runner.close();
+    }
+  } finally {
+    for (const c of clients) c.ws.close();
+  }
+}
+
 try {
-  await presenceCheck();
-  await liveList();
-  const winner = await privateRoom2p();
-  await botGame4p();
-  await matchmakingBurst();
-  await matchmaking2p();
-  await spectate();
-  await undo2p();
-  await undoVsBots();
-  await leaderboardCheck(winner);
-  if (process.argv.includes('--slow')) await timeoutAndTakeover();
+  if (process.argv.includes('--wardrobe')) await wardrobeRoom();
+  else {
+    await presenceCheck();
+    await liveList();
+    const winner = await privateRoom2p();
+    await botGame4p();
+    await matchmakingBurst();
+    await matchmaking2p();
+    await spectate();
+    await undo2p();
+    await undoVsBots();
+    await leaderboardCheck(winner);
+    if (process.argv.includes('--slow')) await timeoutAndTakeover();
+  }
 } catch (e) {
   console.error(e); failures++;
 }

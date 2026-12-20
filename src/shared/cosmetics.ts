@@ -72,7 +72,7 @@ const hatchling: Shape[] = [
   { k: 'ellipse', x: -5, y: -58, rx: 6, ry: 2, fill: '#95ffe1' },
   ...[-8,8].flatMap((x): Shape[] => [
     { k: 'ellipse', x, y: -49, rx: 3, ry: 4, fill: INK },
-    { k: 'circle', x: x-1, y: -51, r: 1.3, fill: '#fff' },
+    { k: 'circle', x: x-1, y: -51, r: 1.3, fill: '#ffffff' },
   ]),
 ];
 const shell: Shape = { k: 'path', d: 'M-18 -42 L-9 -37 L-2 -45 L6 -37 L18 -43 Q17 -26 0 -28 Q-17 -26 -18 -42 Z', fill: '#fff2c4', ...O };
@@ -90,7 +90,38 @@ export const DRAGON_FORMS: Shape[][] = [
     { k: 'circle', x: 0, y: -68, r: 3, fill: '#ff5072' }],
 ];
 
+
+export const ORBIT: Shape[] = [
+  { k: 'circle', x: 0, y: 0, r: 5, fill: '#ffcc53', ...O },
+  { k: 'circle', x: -1, y: -2, r: 1.6, fill: '#fffadd' },
+];
+const foxEar: Shape[] = [
+  { k: 'path', d: 'M4 -34 Q15 -56 30 -61 Q32 -39 22 -24 Z', fill: '#fff4dc', ...O },
+  { k: 'poly', p: [12,-34,26,-52,20,-29], fill: '#fa6276' },
+  { k: 'poly', p: [19,-52,30,-61,30,-46], fill: '#cf3058' },
+];
+export function blossom(x: number, y: number, radius: number): Shape[] {
+  return Array.from({ length: 5 }, (_, i): Shape => ({
+    k: 'circle', x: x + radius * Math.cos(i * 1.257), y: y + radius * Math.sin(i * 1.257),
+    r: radius * 0.83, fill: i % 2 ? '#ffa4c7' : '#ffe1ef',
+  })).concat({ k: 'circle', x, y, r: radius * 0.58, fill: '#ffbf35' });
+}
+
 const HAT_ART: Record<string, Shape[]> = {
+  universe: [
+    { k: 'ellipse', x: 0, y: -45, rx: 29, ry: 8, fill: null, stroke: INK, sw: 5 },
+    { k: 'ellipse', x: 0, y: -45, rx: 29, ry: 8, fill: null, stroke: '#73eaff', sw: 2 },
+    { k: 'circle', x: 0, y: -47, r: 17, fill: '#6241bf', ...O },
+    { k: 'path', d: 'M-16 -43 Q-5 -39 14 -55 Q17 -51 16 -46 Q0 -35 -14 -39 Z', fill: '#bd86ff' },
+    { k: 'poly', p: star(-6,-55,5), fill: '#ffffff' },
+    { k: 'poly', p: star(20,-64,6,0.36,4), fill: '#ffd350', ...O },
+  ],
+  kitsune: [
+    ...foxEar, ...mirror(foxEar),
+    { k: 'path', d: 'M-24 -29 Q0 -44 24 -29', fill: null, stroke: '#d82652', sw: 5 },
+    ...blossom(17,-34,6),
+    { k: 'circle', x: -18, y: -29, r: 5, fill: '#ffd45c', ...O },
+  ],
   classic: [],
   party: [
     { k: 'poly', p: [-17, -29, 13, -33, 3, -72], fill: '#ff6fcf', ...O },
@@ -176,6 +207,18 @@ const range = (from: number, to: number, step: number) => {
 
 const WALL_ART: Record<string, Shape[]> = {
   classic: [body(), shine],
+  galaxy: [
+    body(),
+    { k: 'rect', x: -81, y: -6, w: 162, h: 12, r: 6, fill: '#29195e' },
+    { k: 'path', d: 'M-78 2 Q-35 -10 0 0 Q36 10 78 -3 Q35 5 0 -3 Q-35 -12 -78 2 Z', fill: '#ab74ff' },
+    ...range(-70,70,14).map((x): Shape => ({ k: 'poly', p: star(x,0,x % 28 ? 3 : 6,0.32,4), fill: x % 28 ? '#72efff' : '#fff7d9' })),
+  ],
+  sakura: [
+    body(),
+    { k: 'rect', x: -81, y: -6, w: 162, h: 12, r: 6, fill: '#88334a' },
+    { k: 'path', d: 'M-77 2 Q-40 -5 0 1 Q40 6 77 -2', fill: null, stroke: '#f69c72', sw: 2 },
+    ...range(-66,66,33).flatMap(x => blossom(x,0,3.2)),
+  ],
   magma: [
     body(),
     { k: 'rect', x: -81, y: -6, w: 162, h: 12, r: 6, fill: '#ff6728' },
@@ -247,6 +290,8 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'halo', name: 'Halo', level: 24 },
   { kind: 'hat', id: 'crown', name: 'Crown', level: 28 },
   { kind: 'hat', id: 'dragon', name: 'Dragon Egg', level: 30 },
+  { kind: 'hat', id: 'universe', name: 'Tiny Universe', level: 32 },
+  { kind: 'hat', id: 'kitsune', name: 'Kitsune Ears', level: 35 },
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -259,6 +304,8 @@ export const WALLS: CosmeticItem[] = [
   { kind: 'wall', id: 'gem', name: 'Gem', level: 23 },
   { kind: 'wall', id: 'gold', name: 'Gold Trim', level: 26 },
   { kind: 'wall', id: 'magma', name: 'Magma Scale', level: 29 },
+  { kind: 'wall', id: 'galaxy', name: 'Galaxy Rift', level: 33 },
+  { kind: 'wall', id: 'sakura', name: 'Sakura Wood', level: 36 },
 ];
 
 /**
@@ -274,6 +321,9 @@ export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'disco', name: 'Disco', level: 14 },
   { kind: 'dance', id: 'tornado', name: 'Tornado', level: 19 },
   { kind: 'dance', id: 'rocket', name: 'Rocket', level: 24 },
+  { kind: 'dance', id: 'awakening', name: 'Dragon Awakening', level: 31 },
+  { kind: 'dance', id: 'supernova', name: 'Supernova', level: 34 },
+  { kind: 'dance', id: 'blossoms', name: 'Thousand Blossoms', level: 37 },
 ];
 
 const EMOTE_LEVELS: Record<string, number> = {
