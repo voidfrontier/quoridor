@@ -12,14 +12,21 @@ export interface ParticleSpec {
 
 interface Live extends ParticleSpec { g: Graphics; age: number }
 
-const MAX = 600;
+
 
 export class Particles {
+  constructor(private readonly limit = 600) {}
+
+  clear() {
+    for (const p of this.live) p.g.destroy();
+    this.live.length = 0;
+  }
+
   layer = new Container();
   private live: Live[] = [];
 
   spawn(p: ParticleSpec) {
-    if (this.live.length >= MAX) {
+    if (this.live.length >= this.limit) {
       const old = this.live.shift()!;
       old.g.destroy();
     }

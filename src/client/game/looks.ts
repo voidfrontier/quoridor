@@ -68,11 +68,11 @@ function pawnBodySvg(color: string): string {
  * A pawn wearing a hat, as inline SVG. `tight` crops to the head for small avatars
  * (tall hats poke out of the box, which is fine with overflow: visible).
  */
-export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; form?: number; cls?: string } = {}): string {
+export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
   const vb = opts.tight ? '-34 -40 68 68' : '-44 -92 88 124';
   return `<svg class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
-    ${pawnBodySvg(color)}<g class="${hat === 'dragon' ? 'dragon-idle' : ''}">${shapesSvg(hatArt(hat, opts.form), color)}</g>
+    ${pawnBodySvg(color)}<g class="${hat === 'dragon' ? 'dragon-idle' : ''}">${shapesSvg(hatArt(hat, opts.form, opts.reacting), color)}</g>
     ${hat === 'universe' ? `<g transform="translate(0 -45)"><g class="tiny-moon">${shapesSvg(ORBIT, color)}</g></g>` : ''}</svg>`;
 }
 

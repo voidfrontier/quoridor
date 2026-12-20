@@ -108,6 +108,16 @@ export function blossom(x: number, y: number, radius: number): Shape[] {
 }
 
 const HAT_ART: Record<string, Shape[]> = {
+  cloud: [
+    { k: 'path', d: 'M-21 -31 C-40 -32 -35 -53 -20 -52 C-18 -73 14 -73 17 -54 C39 -57 40 -31 22 -31 Z', fill: '#ecf9ff', ...O },
+    { k: 'path', d: 'M-25 -39 Q0 -34 25 -39', fill: null, stroke: '#aad7ff', sw: 5 },
+  ],
+  sleepy: [
+    { k: 'path', d: 'M-23 -32 Q-29 -40 -23 -63 L-10 -55 Q0 -58 10 -55 L24 -63 Q31 -37 21 -32 Q0 -27 -23 -32 Z', fill: '#ffad57', ...O },
+    { k: 'poly', p: [-4,-55,0,-48,4,-55], fill: '#d76430' },
+    { k: 'circle', x: 0, y: -40, r: 2, fill: '#b13d56' },
+    ...[-14,14].map((x): Shape => ({ k: 'ellipse', x, y: -32, rx: 7, ry: 4, fill: '#fff1da', ...O })),
+  ],
   universe: [
     { k: 'ellipse', x: 0, y: -45, rx: 29, ry: 8, fill: null, stroke: INK, sw: 5 },
     { k: 'ellipse', x: 0, y: -45, rx: 29, ry: 8, fill: null, stroke: '#73eaff', sw: 2 },
@@ -292,6 +302,8 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'dragon', name: 'Dragon Egg', level: 30 },
   { kind: 'hat', id: 'universe', name: 'Tiny Universe', level: 32 },
   { kind: 'hat', id: 'kitsune', name: 'Kitsune Ears', level: 35 },
+  { kind: 'hat', id: 'cloud', name: 'Moody Cloud', level: 38 },
+  { kind: 'hat', id: 'sleepy', name: 'Sleepy Cat', level: 39 },
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -336,9 +348,23 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
 export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS];
 export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
 
-export function hatArt(id: string | undefined, stage = 2): Shape[] {
+export function hatArt(id: string | undefined, stage = 2, reacting = false): Shape[] {
+  if (id === 'sleepy' || id === 'cloud') {
+    const face: Shape[] = [...HAT_ART[id]];
+    if (id === 'cloud' && reacting) {
+      face[0] = { ...face[0], fill: '#9692db' };
+      face.push({ k: 'poly', p: [-2,-40,3,-40,0,-35,5,-35,-3,-26,-1,-33,-5,-33], fill: '#ffce36' });
+    }
+    for (const x of [-10, 10]) {
+      face.push(reacting === (id === 'sleepy')
+        ? { k: 'circle', x, y: -45, r: 3, fill: INK }
+        : { k: 'path', d: `M${x - 4} -46 Q${x} -41 ${x + 4} -46`, fill: null, ...O });
+    }
+    return face;
+  }
   if (id === 'dragon') return DRAGON_FORMS[stage] ?? DRAGON_FORMS[0];
-  return HAT_ART[id ?? ''] ?? []; }
+  return HAT_ART[id ?? ''] ?? [];
+}
 export function wallArt(id: string | undefined): Shape[] { return WALL_ART[id ?? ''] ?? WALL_ART.classic; }
 
 /** What a player wears, and how they celebrate. Every id defaults to 'classic'. */

@@ -83,7 +83,10 @@ export function level(): number { return isGm() ? Math.max(MAX_UNLOCK_LEVEL, lev
 
 /** What this player wears, falling back to classic for anything not unlocked. */
 export function equipped(): Cosmetics {
-  const s = load();
+  return wearable(load());
+}
+
+export function wearable(s: Cosmetics): Cosmetics {
   const lv = level();
   const hat = HATS.find((h) => h.id === s.hat);
   const wall = WALLS.find((w) => w.id === s.wall);
@@ -93,6 +96,11 @@ export function equipped(): Cosmetics {
     wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
     dance: dance && isUnlocked(dance, lv) ? dance.id : DEFAULT_COSMETICS.dance,
   };
+}
+
+export function wearOutfit(outfit: Cosmetics) {
+  Object.assign(load(), wearable(outfit));
+  save();
 }
 
 export function equip(item: CosmeticItem): boolean {

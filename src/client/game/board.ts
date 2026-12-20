@@ -11,6 +11,7 @@ import {
 } from '../../shared/rules';
 import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
+import { readLocker } from '../collection';
 import { Particles } from './particles';
 import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
 import { darken, drawShapes } from './looks';
@@ -56,6 +57,10 @@ class PawnSprite {
   root = new Container();
   shadow = new Graphics();
   body = new Container();
+  glow = new Graphics();
+  reactionUntil = 0;
+  nextTrail = 0;
+  moving = false;
   aura = new Graphics();
   ring = new Graphics();
   eyes = new Container();
@@ -112,7 +117,10 @@ class PawnSprite {
     this.drawFace(null);
     this.body.addChild(this.eyes, this.brows, this.mouth, this.hat, this.moon);
     drawShapes(this.moon, ORBIT, SEAT_COLORS[this.seat]);
-    this.root.addChild(this.aura, this.ring, this.shadow, this.body);
+    this.glow.ellipse(0, 18, 33, 13).stroke({ width: 4, color: SEAT_COLORS[seat], alpha: 0.6 })
+      .ellipse(0, 18, 30, 10).stroke({ width: 2, color: 0xffffff, alpha: 0.85 });
+    this.glow.visible = false;
+    this.root.addChild(this.glow, this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
   }
 
@@ -125,8 +133,15 @@ class PawnSprite {
     this.moon.position.set(29, -45);
     // Keep the highest crown inside the top edge even during idle movement.
     this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : 1);
+    this.reactionUntil = 0;
     this.hat.clear();
     drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
+  }
+
+  reactHat() {
+    this.reactionUntil = performance.now() + 1150;
+    this.hat.clear();
+    drawShapes(this.hat, hatArt(this.hatId, this.form, true), SEAT_COLORS[this.seat]);
   }
 
   lookAt(dx: number, dy: number) {
@@ -207,6 +222,8 @@ export class BoardView {
   private ghost = new Graphics();
   private ghostPawn = new Graphics();
   private pawnsLayer = new Container();
+  private readonly effects = readLocker();
+  private readonly trails = new Particles(16);
   private fx!: Particles;
   private screenFx!: Particles;
   private pawns: PawnSprite[] = [];
@@ -259,7 +276,7 @@ export class BoardView {
     this.drawBoard();
     this.ghost.visible = false;
     this.ghostPawn.visible = false;
-    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.pawnsLayer, this.fx.layer);
+    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.fx.layer);
     this.root.pivot.set(BOARD / 2, BOARD / 2);
     this.app.stage.addChild(this.root, this.screenFx.layer);
 
@@ -377,6 +394,7 @@ export class BoardView {
   async sync(s: GameState) {
     await this.ready;
     if (this.destroyed) return;
+    this.trails.clear();
     // Seeking, replay restarts and rematches replace the winner's sprite.
     this.victoryDance?.kill();
     this.victoryDance = undefined;
@@ -440,7 +458,7 @@ export class BoardView {
       this.busy = false;
     }
     if (this.destroyed) return;
-    if (a.type === 'wall') this.reactToWall(seat, before, after);
+    if (a.type === 'wall' && this.state === after) this.reactToWall(seat, before, after);
     this.drawTints(after);
     for (let i = 0; i < after.n; i++) {
       if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
@@ -545,11 +563,14 @@ export class BoardView {
     const tx = cellCenter(to.x), ty = cellCenter(to.y);
     const height = isJump ? 90 : 46;
     const dur = isJump ? 0.48 : 0.34;
+    p.moving = true;
+    if (isJump && p.hatId === 'sleepy') p.reactHat();
     if (isJump) sfx.jump(); else sfx.hop();
     return new Promise((resolve) => {
       p.hopping = true;
       const tl = this.timeline({
         onComplete: () => {
+          p.moving = false;
           p.hopping = false;
           sfx.land();
           this.dust(tx, ty + 18, SEAT_COLORS[seat], isJump ? 16 : 9);
@@ -615,7 +636,12 @@ export class BoardView {
 
   /** Pawns blocked by a wall get cross, the one who placed it looks smug. */
   private reactToWall(by: number, before: GameState, after: GameState) {
-    const hit = wallImpact(before, after, by).filter((h) => h.added >= ANNOY_MIN_STEPS);
+    const detours = wallImpact(before, after, by);
+    for (const { seat } of detours) {
+      const pawn = this.pawns[seat];
+      if (pawn?.hatId === 'cloud') pawn.reactHat();
+    }
+    const hit = detours.filter((h) => h.added >= ANNOY_MIN_STEPS);
     if (!hit.length) return;
     for (const h of hit) this.react(h.seat, 'angry');
     window.setTimeout(() => { if (!this.destroyed) this.react(by, 'smirk'); }, 250);
@@ -1252,6 +1278,15 @@ export class BoardView {
         p.moon.position.set(29 * Math.cos(a), -45 + 8 * Math.sin(a));
         p.moon.scale.set(0.84 + 0.16 * Math.sin(a));
       }
+      if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
+      const animate = !this.reducedMotion.matches;
+      p.glow.visible = this.effects.aura && !p.aura.visible && !p.hopping;
+      if (p.glow.visible) p.glow.alpha = animate ? 0.75 + 0.2 * Math.sin(t * 3) : 0.8;
+      if (animate && this.effects.trails && p.moving && t >= p.nextTrail) {
+        p.nextTrail = t + 0.045;
+        this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: -18, gravity: 0,
+          shape: 'star', size: 13, spin: 3, life: 0.36, color: SEAT_COLORS[p.seat] });
+      }
       const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
       // Lift and bob are along the screen's up direction, so undo the board rotation.
       const up = -(p.lift + Math.max(0, bob));
@@ -1275,6 +1310,7 @@ export class BoardView {
       this.pawns[Math.floor(Math.random() * this.pawns.length)].blink();
       this.blinkTimer = 0.8 + Math.random() * 2;
     }
+    this.trails.update(dt);
     this.fx.update(dt);
     this.screenFx.update(dt);
   }
