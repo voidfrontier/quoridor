@@ -26,9 +26,15 @@ export class RoomConnection {
   /** Ask to watch instead of taking a seat. Stays on once the room makes us a watcher. */
   watch: boolean;
 
-  constructor(readonly code: string, opts: { watch?: boolean } = {}) {
+  constructor(readonly code: string, opts: { watch?: boolean; badges?: boolean } = {}) {
     this.watch = !!opts.watch;
-    this.open();
+    if (!opts.badges) this.open();
+    else {
+      // Only the initial handshake needs a cookie. Offline badge service must not block play.
+      void fetch('/api/achievements', { method: 'POST', signal: AbortSignal.timeout?.(2500) })
+        .catch(() => undefined)
+        .then(() => { if (!this.closedByUser) this.open(); });
+    }
   }
 
   private open() {

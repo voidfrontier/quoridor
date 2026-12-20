@@ -24,11 +24,13 @@ import {
 } from '../shared/undo';
 import { append, beginReplay, type Replay } from '../shared/replay';
 import { nextAlarmAt } from '../shared/alarm';
+import { badgePlayer } from './achievements';
 import { recordMatch, type MatchRecord } from './db';
 import type { Env } from './env';
 
 interface Seat {
   pid: string | null; // null for bots
+  badgeKey?: string;
   name: string;
   bot: boolean;
   level: BotLevel;
@@ -47,8 +49,9 @@ interface Seat {
   gm?: boolean;
 }
 
+interface Counters { walls: number; jumps: number }
 /** A recent action and the game before it, so it can be taken back. */
-interface HistoryEntry extends UndoEntry { before: GameState }
+interface HistoryEntry extends UndoEntry { before: GameState; counters?: Counters[] }
 
 interface PendingUndo {
   seat: number;
@@ -80,6 +83,9 @@ interface RoomData {
   round: number;
   /** Recent actions, oldest first (see historyLimit). */
   history?: HistoryEntry[];
+  // Snapshot alongside undo history, independent of the public replay size limit.
+  counters?: Counters[];
+  owners?: (string | null)[];
   undo?: PendingUndo | null;
   /** Room-code game the host chose to show in the public Live Games list. */
   listed?: boolean;
@@ -94,7 +100,7 @@ interface PendingResult {
   nextAt: number;
 }
 
-interface Attachment { pid: string; name: string; spectator?: boolean }
+interface Attachment { badgeKey?: string; pid: string; name: string; spectator?: boolean }
 
 /** WebSocket tag for watchers (guest ids are 8+ characters, so it can't clash with one). */
 const SPEC_TAG = '~spec';
@@ -185,6 +191,7 @@ export class Room extends DurableObject<Env> {
     const gm = await isGmSecret(url.searchParams.get('gm'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
+    const badgeKey = await badgePlayer(req, pid);
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
 
@@ -206,11 +213,11 @@ export class Room extends DurableObject<Env> {
     const canSeat = d.phase === 'lobby' && d.seats.includes(null)
       && (!d.matchmade || d.reserved.some((r) => r.pid === pid));
     const admission = admit({ seated, canSeat, watch, watchers: this.watcherCount() });
-    const seat = admission === 'seat' ? this.seatFor(pid, name, cos, gm) : -1;
+    const seat = admission === 'seat' ? this.seatFor(pid, name, cos, gm, badgeKey) : -1;
     const spectator = seat < 0;
 
     this.ctx.acceptWebSocket(server, spectator ? [pid, SPEC_TAG] : [pid]);
-    server.serializeAttachment({ pid, name, spectator } satisfies Attachment);
+    server.serializeAttachment({ pid, name, spectator, badgeKey } satisfies Attachment);
 
     if (admission === 'watch_full') {
       this.sendTo(server, {
@@ -242,7 +249,7 @@ export class Room extends DurableObject<Env> {
   }
 
   /** Finds or assigns a seat for this player. Returns -1 if none. */
-  private seatFor(pid: string, name: string, cos: Cosmetics, gm: boolean): number {
+  private seatFor(pid: string, name: string, cos: Cosmetics, gm: boolean, badgeKey?: string): number {
     const d = this.data!;
     const existing = d.seats.findIndex((s) => s?.pid === pid);
     if (existing >= 0) {
@@ -252,6 +259,9 @@ export class Room extends DurableObject<Env> {
       s.disconnectedAt = null;
       s.name = name;
       s.cos = cos;
+      // A different browser cannot take credit for an in-progress round.
+      if (d.phase === 'playing' && d.owners && d.owners[existing] !== badgeKey) d.owners[existing] = null;
+      s.badgeKey = badgeKey;
       s.gm = gm || undefined;
       if (s.takeover) {
         append(d.replay, { t: 'control', seat: existing, bot: false });
@@ -265,7 +275,7 @@ export class Room extends DurableObject<Env> {
     const free = d.seats.findIndex((s) => s === null);
     if (free < 0) return -1;
     d.seats[free] = {
-      pid, name, bot: false, level: 'medium', takeover: false, connected: true,
+      pid, name, badgeKey, bot: false, level: 'medium', takeover: false, connected: true,
       timeouts: 0, disconnectedAt: null, left: false, cos, gm: gm || undefined,
     };
     if (!d.seats.some((s, i) => i !== free && s && !s.bot)) d.hostSeat = free;
@@ -551,6 +561,7 @@ export class Room extends DurableObject<Env> {
     const i = undoTarget(history, seat);
     if (i < 0 || !d.game) { this.undoFailed(null, 'cancelled'); return; }
     d.game = history[i].before;
+    d.counters = history[i].counters;
     append(d.replay, { t: 'undo', seat, state: cloneState(d.game) });
     d.history = history.slice(0, i);
     d.undo = null;
@@ -685,6 +696,8 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     d.phase = 'playing';
     d.game = newGame(d.size);
+    d.counters = d.seats.map(() => ({ walls: 0, jumps: 0 }));
+    d.owners = d.seats.map(s => s && !s.bot ? s.badgeKey ?? null : null);
     d.rematch = [];
     d.queued = false;
     d.joinDeadline = null;
@@ -717,9 +730,15 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     const before = cloneState(d.game!);
     append(d.replay, { t: 'play', seat, a, auto });
+    const counters = d.counters?.map(c => ({ ...c }));
+    if (d.counters && !auto && !d.seats[seat]?.bot) {
+      const from = before.pawns[seat];
+      if (a.type === 'wall') d.counters[seat].walls++;
+      else if (Math.abs(a.x - from.x) + Math.abs(a.y - from.y) > 1) d.counters[seat].jumps++;
+    }
     applyAction(d.game!, seat, a);
     const history = d.history ?? [];
-    history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before });
+    history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before, counters });
     d.history = history.slice(-historyLimit(d.size));
     if (d.game!.winner !== null) this.endGame();
     else this.scheduleTurn();
@@ -810,7 +829,12 @@ export class Room extends DurableObject<Env> {
         }
       }
       const game = d.game;
-      const seats = d.seats.map((s) => ({
+      const seats = d.seats.map((s, i) => ({
+        contribution: game.winner !== null && d.counters && d.owners?.[i] && d.owners[i] === s?.badgeKey
+          ? {
+            player: d.owners[i]!, ...d.counters[i],
+            wallless: game.winner === i && !s.bot && !game.walls.some(w => w.by === i),
+          } : undefined,
         pid: s && !s.bot ? s.pid : (s?.takeover ? s.pid : null),
         name: s?.name ?? '?',
         bot: !s || (s.bot && !s.takeover),
@@ -878,8 +902,16 @@ export class Room extends DurableObject<Env> {
   private async flushResult(job: PendingResult) {
     if (job.match) {
       try {
-        await recordMatch(this.env, job.match);
+        const awards = await recordMatch(this.env, job.match);
         delete job.match;
+        for (const award of awards) {
+          for (const ws of this.ctx.getWebSockets(award.pid)) {
+            const att = ws.deserializeAttachment() as Attachment | null;
+            if (att && !att.spectator && att.badgeKey === award.player) {
+              this.sendTo(ws, { t: 'badges', ids: award.ids });
+            }
+          }
+        }
       } catch (err) {
         console.error('Match save failed', err);
       }

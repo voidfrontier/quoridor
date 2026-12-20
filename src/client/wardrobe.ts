@@ -2,6 +2,8 @@
 // the gift-box celebration when something unlocks.
 
 import './wardrobe.css';
+import { BADGES, type BadgeId, type BadgeProgress } from '../shared/achievements';
+import { guest } from './guest';
 import './taunt.css';
 import {
   ALL_ITEMS, type CosmeticItem, type CosmeticKind, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
@@ -16,6 +18,12 @@ import {
 } from './progress';
 import { collections, milestones, rarity, readLocker, writeLocker } from './collection';
 import { el, esc, toast } from './ui';
+
+const badgeArt: Record<BadgeId, string> = {
+  warrior: '<path fill="#ff706c" d="M16 2 28 7V15Q27 25 16 30Q5 25 4 15V7Z"/><path fill="#ffe66b" d="M16 7 18 13 24 13 19 17 21 23 16 19 11 23 13 17 8 13 14 13Z"/>',
+  architect: '<path fill="#f5b15c" d="M3 6H29V27H3Z"/><path d="M3 13H29M3 20H29M16 6V13M10 13V20M22 13V20M16 20V27"/><path stroke="white" d="M6 9H12"/>',
+  leap: '<path fill="#8ee6ff" d="M3 6Q17 5 24 18L28 26Q18 28 14 22Q7 22 7 16Q3 13 3 6Z"/><path fill="none" d="M7 16Q15 15 19 20M14 22L18 23"/><path fill="#ffe66b" d="M24 2 26 7 31 9 26 11 24 16 22 11 17 9 22 7Z"/>',
+};
 
 const KIND_LABEL: Record<CosmeticKind, string> = { hat: 'Hat', wall: 'Wall', dance: 'Victory dance', emote: 'Emote' };
 const listFor = (k: CosmeticKind) => (k === 'hat' ? HATS : k === 'wall' ? WALLS : k === 'dance' ? DANCES : EMOTE_ITEMS);
@@ -81,6 +89,9 @@ export function openWardrobe(onClose?: () => void) {
         <details class="wd-book">
           <summary>Collection book <span class="wd-total"></span></summary>
           <div class="wd-badges"></div>
+          <h3>Online badges <button class="wd-refresh" type="button">Refresh</button></h3>
+          <div class="wd-online" aria-live="polite"></div>
+          <small>Finished online games only. Badges stay with this browser and guest. Clearing cookies loses access.</small>
           <h3>My outfits</h3><small>Save stores the items you have equipped, excluding previews.</small>
           <div class="wd-slots"></div>
           <h3>Board effects · This device</h3>
@@ -135,6 +146,37 @@ export function openWardrobe(onClose?: () => void) {
   const set = node.querySelector<HTMLSelectElement>('.wd-set')!;
   const unlockFilter = node.querySelector<HTMLSelectElement>('.wd-status')!;
   const tier = node.querySelector<HTMLSelectElement>('.wd-rarity')!;
+  const online = node.querySelector<HTMLElement>('.wd-online')!;
+  const refresh = node.querySelector<HTMLButtonElement>('.wd-refresh')!;
+  const loadBadges = async () => {
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    online.textContent = 'Loading badges…';
+    try {
+      const response = await fetch('/api/achievements?pid=' + encodeURIComponent(guest().id), {
+        cache: 'no-store', signal: AbortSignal.timeout?.(6000),
+      });
+      if (!response.ok) throw Error('offline');
+      const data = await response.json() as BadgeProgress;
+      online.innerHTML = BADGES.map(b => {
+        const earned = data.earned.includes(b.id);
+        const value = Math.min(b.target, Number(data[b.metric]));
+        return `<div class="wd-medal ${earned ? 'earned' : ''}">
+          <span aria-hidden="true"><svg viewBox="0 0 32 32" stroke="#291946" stroke-width="2"
+            stroke-linejoin="round" stroke-linecap="round">${badgeArt[b.id]}</svg></span>
+          <div><b>${b.name}</b><small>${b.label}</small>
+            <progress aria-label="${b.name}" max="${b.target}" value="${value}"></progress></div>
+          <strong>${earned ? '✓ Earned' : value + ' / ' + b.target}</strong>
+        </div>`;
+      }).join('');
+    } catch {
+      online.textContent = 'Badges unavailable. Refresh when you’re back online.';
+    } finally { refresh.disabled = false; }
+  };
+  refresh.addEventListener('click', loadBadges);
+  const book = node.querySelector<HTMLDetailsElement>('.wd-book')!;
+  book.addEventListener('toggle', () => { if (book.open) void loadBadges(); });
+
   const renderBook = () => {
     const lv = level();
     node.querySelector('.wd-total')!.textContent = `${ALL_ITEMS.filter(i => isUnlocked(i, lv)).length} / ${ALL_ITEMS.length}`;

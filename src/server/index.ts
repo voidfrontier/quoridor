@@ -2,6 +2,7 @@
 // else is served from static assets (the Vite build in ./dist).
 
 import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
+import { badgeApi } from './achievements';
 import { leaderboard, profile } from './db';
 import type { Env } from './env';
 import { community } from './community';
@@ -20,6 +21,7 @@ export default {
     const url = new URL(req.url);
     const p = url.pathname;
     try {
+      if (p === '/api/achievements') return await badgeApi(req, env.DB);
       if (p === '/api/health') return json({ ok: true });
       if (p === '/api/community' || p.startsWith('/api/community/')) return await community(req, env.DB);
 

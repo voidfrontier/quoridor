@@ -252,3 +252,16 @@
 .wd-filters { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 4px; margin: 7px 0; font-size: 12px; }
 .wd-filters select { min-width: 0; width: 100%; }
 .wd-empty { grid-column: 1 / -1; font-size: 13px; }
+
+.wd-refresh { float: right; cursor: pointer; color: #5935aa; font: inherit; font-size: 12px; border: 0; background: transparent; }
+.wd-online { display: grid; gap: 5px; margin: 7px 0; }
+.wd-medal { display: grid; grid-template-columns: 32px 1fr auto; align-items: center; gap: 7px; background: #fff; border-radius: 12px; padding: 8px; }
+.wd-medal > span { filter: grayscale(.85); opacity: .76; }
+.wd-medal svg { display: block; width: 32px; height: 32px; }
+.wd-medal small { display: block; margin-top: 2px; }
+.wd-medal progress { display: block; width: 100%; height: 7px; accent-color: #6735cd; }
+.wd-medal strong { font-size: 12px; color: #5832a4; }
+.wd-medal.earned { background: #fff2c7; }
+.wd-medal.earned > span { filter: none; opacity: 1; }
+.wd-medal.earned strong { color: #784808; }
+.wd-medal.earned progress { accent-color: #dc8900; }

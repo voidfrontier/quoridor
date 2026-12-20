@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
+import { badgeApi, badgePlayer } from '../src/server/achievements';
 import { recordMatch } from '../src/server/db';
 import { Room } from '../src/server/room';
 
@@ -30,7 +31,7 @@ function database() {
             ? [Object.fromEntries(values.map((v, i) => ['?' + (i + 1), v]))]
             : values;
           return {
-            all: async () => ({ results: stmt.all(...args) }),
+            all: () => ({ results: stmt.all(...args) }),
             first: async () => stmt.get(...args),
             run: async () => stmt.run(...args),
           };
@@ -40,8 +41,11 @@ function database() {
     async batch(statements) {
       sql.exec('BEGIN');
       try {
-        for (const stmt of statements) await stmt.run();
+        const results = [];
+        // Synchronous SQLite batches model D1 serializing concurrent transactions.
+        for (const stmt of statements) results.push(stmt.all());
         sql.exec('COMMIT');
+        return results;
       } catch (err) {
         sql.exec('ROLLBACK');
         throw err;
@@ -141,7 +145,7 @@ async function fixture(matchmade = true) {
     await (await restore()).alarm();
     await drain();
   }
-  return { ...env, storage, finish, retry, clock };
+  return { ...env, storage, finish, retry, clock, room, drain };
 }
 it.each(['matches', 'replays', 'ack'])('recovers %s failure after eviction', async (target) => {
   const { sql, DB, finish, retry, storage } = await fixture();
@@ -200,4 +204,99 @@ it('drops an expired replay instead of renewing its link', async () => {
   await retry();
   expect(counts(sql)).toEqual([1, 2, 2, 0]);
   expect(storage.saved.pending).toBeUndefined();
+});
+
+function badgeMatch(round, walls, jumps, wallless = false) {
+  return {
+    ...match, resultId: round,
+    seats: [{ ...match.seats[0], contribution: { player: 'device', walls, jumps, wallless } }, match.seats[1]],
+  };
+}
+it('commits exactly one contribution and claim under simultaneous retries and rematches', async () => {
+  const env = database();
+  const totals = () => env.sql.prepare('SELECT walls, jumps, wallless FROM achievement_totals').get();
+  for (let i = 0; i < 49; i++) await recordMatch(env, badgeMatch('r' + i, 10, 1));
+  const last = badgeMatch('r49', 10, 1);
+  const claims = await Promise.all([recordMatch(env, last), recordMatch(env, last)]);
+  expect(claims.flat()).toHaveLength(1);
+  expect(claims.flat()[0].ids.sort()).toEqual(['architect', 'leap']);
+  expect(totals()).toEqual({ walls: 500, jumps: 50, wallless: 0 });
+  expect(await recordMatch(env, badgeMatch('r50', 0, 0, true))).toEqual([
+    { player: 'device', pid: 'a', ids: ['warrior'] },
+  ]);
+  expect(await recordMatch(env, badgeMatch('r51', 0, 0, true))).toEqual([]);
+  expect(totals()).toEqual({ walls: 500, jumps: 50, wallless: 2 });
+  expect(env.sql.prepare('SELECT count(*) n FROM achievement_claims').get().n).toBe(3);
+  expect(env.sql.prepare('SELECT count(*) n FROM achievement_contributions').get().n).toBe(52);
+});
+it('rolls back a badge failure and recovers a lost acknowledgement after eviction', async () => {
+  const { room, sql, DB, finish, retry } = await fixture();
+  room.data.seats[0].badgeKey = 'device';
+  sql.exec("CREATE TRIGGER fail BEFORE INSERT ON achievement_claims BEGIN SELECT RAISE(ABORT,'offline'); END");
+  await finish();
+  expect(counts(sql)).toEqual([0, 0, 0, 1]);
+  expect(sql.prepare('SELECT * FROM achievement_totals').get()).toBeUndefined();
+  sql.exec('DROP TRIGGER fail');
+  const batch = DB.batch;
+  vi.spyOn(DB, 'batch').mockImplementationOnce(async statements => {
+    await batch(statements);
+    throw Error('lost ack');
+  });
+  await retry();
+  await retry();
+  expect(sql.prepare('SELECT wallless FROM achievement_totals').get().wallless).toBe(1);
+  expect(sql.prepare('SELECT count(*) n FROM achievement_claims').get().n).toBe(1);
+  expect(counts(sql)).toEqual([1, 2, 2, 1]);
+});
+it('counts manual jumps including diagonal ones, reverses undo and ignores bot and auto actions', async () => {
+  const { room } = await fixture(false);
+  room.data.seats[0].badgeKey = 'device';
+  room.startGame();
+  const d = room.data;
+  d.game.pawns[1].y = 7;
+  room.applyAndBroadcast(0, { type: 'move', x: 4, y: 6 }, false);
+  expect(d.counters[0].jumps).toBe(1);
+  room.doUndo(0);
+  expect(d.counters[0].jumps).toBe(0);
+  d.game.pawns[0].y = 1;
+  d.game.pawns[1].y = 0;
+  room.applyAndBroadcast(0, { type: 'move', x: 3, y: 0 }, false);
+  expect(d.pending[0].match.seats[0].contribution.jumps).toBe(1);
+  room.startGame();
+  d.game.pawns[0].y = 1;
+  room.applyAndBroadcast(1, { type: 'move', x: 4, y: 2 }, true);
+  d.seats[0].bot = true;
+  d.seats[0].takeover = true;
+  room.applyAndBroadcast(0, { type: 'wall', x: 4, y: 3, o: 'h' }, false);
+  expect(d.counters).toEqual([{ walls: 0, jumps: 0 }, { walls: 0, jumps: 0 }]);
+  room.endGame();
+  expect(d.pending[1].match.seats[0].contribution).toBeUndefined();
+});
+it('never transfers a live round to a different browser on reconnect', async () => {
+  const { room } = await fixture(false);
+  room.seatFor('a', 'a', undefined, false, 'first');
+  room.startGame();
+  room.seatFor('a', 'a', undefined, false, 'first');
+  expect(room.data.owners[0]).toBe('first');
+  room.seatFor('a', 'a', undefined, false, 'other');
+  room.forfeitSeat(1);
+  expect(room.data.pending[0].match.seats[0].contribution).toBeUndefined();
+});
+it('requires both the badge cookie and guest ID and keeps progress private', async () => {
+  const env = database();
+  const url = 'https://local.test/api/achievements?pid=guest-123';
+  const session = await badgeApi(new Request(url, { method: 'POST' }), env.DB);
+  const header = session.headers.get('set-cookie');
+  expect(header).toContain('HttpOnly');
+  const cookie = header.split(';')[0];
+  const req = new Request(url, { headers: { cookie } });
+  const m = badgeMatch('round', 0, 1, true);
+  m.seats[0].contribution.player = await badgePlayer(req, 'guest-123');
+  await recordMatch(env, m);
+  const result = await badgeApi(req, env.DB);
+  expect(result.headers.get('cache-control')).toContain('no-store');
+  expect(await result.json()).toEqual({ walls: 0, jumps: 1, wallless: 1, earned: ['warrior'] });
+  for (const other of [new Request(url), new Request(url + '4', { headers: { cookie } })]) {
+    expect((await (await badgeApi(other, env.DB)).json()).earned).toEqual([]);
+  }
 });

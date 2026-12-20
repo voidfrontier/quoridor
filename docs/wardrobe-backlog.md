@@ -26,13 +26,50 @@ Next form menampilkan tahap Dragon Egg. Telur menetas pada jarak 3–5 langkah, 
 - [x] Moody Cloud (38) bereaksi jika wall lawan menambah jarak. Sleepy Cat (39) bangun saat lompatan lurus atau diagonal. React menampilkan ekspresi kedua di Wardrobe. Seek membangun ulang pion tanpa reaksi lama dan membersihkan jejak.
 - [x] Rarity dan lencana lokal mengikuti katalog. Level 1–7 Common, 8–17 Rare, 18–28 Epic, 29 ke atas Legendary. Dragon Egg dan Dragon Awakening termasuk Mythic. Rarity hanya label. Lencana lengkap dihitung dari item yang terbuka, tanpa hadiah XP atau klaim berulang.
 
-### Kompatibilitas dan rancangan achievement online
+### Kompatibilitas
 
 Slot dan efek memakai kunci lokal qp.wardrobe.v1. Data qp.progress lama tetap dibaca dengan rumus XP yang sama. Format hat.wall.dance tidak berubah. Klien lama menampilkan Classic untuk topi yang belum dikenali. Sebelum menambah efek online, negosiasikan dukungan versi pada koneksi, gunakan properti opsional di luar tiga ID, serta abaikan nilai asing pada room dan replay lama.
 
-Achievement pertandingan berikut masih rancangan. Wallless Warrior membutuhkan kemenangan tanpa memasang wall, The Architect menghitung 500 wall sah, dan Leap of Faith menghitung 50 lompatan. Hanya hitung pertandingan online selesai dari log aksi server yang sudah memperhitungkan undo. Abaikan penonton, replay yang diputar ulang, dan pertandingan batal. Gunakan identitas pemain terverifikasi sebelum mengaktifkan hadiah lintas perangkat.
+### Achievement pertandingan online · codex/wardrobe-online-achievements
 
-Server harus menyimpan ID pertandingan unik per ronde termasuk rematch. Dalam satu transaksi, catat kontribusi dengan kunci unik (match_id, player_id), tambahkan statistik hanya untuk entri baru, lalu simpan klaim unik (player_id, achievement_id). Pengulangan permintaan mengembalikan hasil lama. Uji pengiriman ulang simultan, reconnect, undo, rematch, dan pemulihan setelah kegagalan. Hadiah awal berupa badge saja. Migrasi tidak menimpa XP, winDay atau fresh.
+Buka Wardrobe → Collection book → Online badges. Hadiah berupa lencana permanen untuk identitas tamu di browser tersebut. Lencana yang baru didapat muncul melalui notifikasi privat setelah transaksi berhasil. Refresh membaca ulang progres dari server jika pemain sudah keluar ketika hasil selesai disimpan.
+
+| Lencana | Syarat |
+| --- | --- |
+| Wallless Warrior | Menang tanpa wall milik sendiri di papan terakhir, termasuk jika lawan menyerah |
+| The Architect | Memasang 500 wall sah secara kumulatif |
+| Leap of Faith | Melompati pion 50 kali secara kumulatif, termasuk lompatan diagonal |
+
+- [x] Hanya pertandingan online selesai dengan pemenang yang dihitung. Quick Match dan room teman menggunakan logika yang sama. Aksi manual pemain tetap dihitung meskipun kalah. Bot, gerakan otomatis, penonton, permainan lokal, replay yang diputar, serta ronde batal tidak menambah hitungan wall atau lompatan.
+- [x] Room menghitung aksi saat server menerapkannya. Snapshot sebelum aksi ikut dipulihkan oleh undo. Batas panjang replay tidak memotong progres. Rematch memiliki resultId baru dan penghitung baru.
+- [x] D1 menyimpan skor, riwayat, kontribusi, total dan klaim dalam satu batch atomik. Kunci unik (match_id, player_id) melindungi kontribusi dan (player_id, achievement_id) melindungi lencana. Hanya klaim baru mengirim notifikasi. Retry setelah respons hilang mempertahankan hasil yang sama dan tidak menggandakan hadiah.
+- [x] Hadiah tidak mengubah XP, winDay, fresh, rating, atau aturan permainan. Tidak ada penghitungan mundur untuk ronde lama.
+
+#### Identitas dan batasan
+
+POST /api/achievements menyiapkan cookie HttpOnly qp_badges sebelum koneksi pemain. Masa aktifnya diperbarui selama satu tahun setiap kali bergabung. Kunci privat berasal dari cookie dan ID tamu. GET /api/achievements?pid=... membaca progres pasangan tersebut tanpa cache. Profil publik dan replay tidak memuat kunci ini. Reconnect dengan browser yang berbeda tidak mengambil alih kredit ronde berjalan.
+
+Cookie yang diblokir, kedaluwarsa, atau dihapus serta perubahan ID tamu membuat progres lama tidak dapat diakses. Kegagalan membuat sesi baru tidak menghalangi permainan. Akun terverifikasi dan pemindahan hadiah lintas perangkat belum tersedia.
+
+#### Migrasi dan verifikasi
+
+Terapkan migrations/0005_achievements.sql sebelum memakai Worker baru. Alur rilis standar sudah menjalankan migrasi D1 sebelum deploy. Perintah lokal dari worktree Wardrobe:
+
+```powershell
+npm run db:migrate:local
+npm run build
+npx wrangler dev --local --port 18973 --inspector-port 19273
+```
+
+Dari terminal lain di worktree yang sama:
+
+```powershell
+npm test
+npm run test:e2e -- http://127.0.0.1:18973 --badges
+npm run test:e2e -- http://127.0.0.1:18973 --wardrobe
+```
+
+Tes SQLite mencakup ambang 500 dan 50, penyimpanan bersamaan, pembatalan transaksi, pemulihan setelah kegagalan, dan pemisahan identitas. Uji WebSocket mencakup undo, reconnect, penonton, notifikasi privat dan rematch. Chrome headless menguji notifikasi kemenangan dan Refresh di Collection book pada server lokal.
 
 ### Verifikasi P2
 

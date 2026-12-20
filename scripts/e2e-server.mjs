@@ -8,8 +8,8 @@ let failures = 0;
 const ok = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'} ${msg}`); if (!cond) failures++; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function client(path) {
-  const ws = new WebSocket(WS + path);
+function client(path, headers = {}) {
+  const ws = new WebSocket(WS + path, { headers });
   const msgs = [];
   const waiters = [];
   ws.on('message', (d) => {
@@ -455,6 +455,59 @@ async function liveList() {
   for (const c of [a, b, ra, rb]) c.ws.close();
 }
 
+async function onlineBadges() {
+  const { code } = await fetch(BASE + '/api/rooms', {
+    method: 'POST', body: JSON.stringify({ size: 2 }),
+  }).then(r => r.json());
+  const join = async (name, watch = false) => {
+    const id = pid();
+    const session = await fetch(BASE + '/api/achievements', { method: 'POST' });
+    const headers = { cookie: session.headers.get('set-cookie').split(';')[0] };
+    const path = `/api/rooms/${code}/ws?pid=${id}&name=${name}${watch ? '&watch=1' : ''}`;
+    const connect = async () => {
+      const c = client(path, headers);
+      await c.wait(m => m.t === 'welcome');
+      return c;
+    };
+    const progress = () => fetch(BASE + '/api/achievements?pid=' + id, { headers }).then(r => r.json());
+    return { c: await connect(), connect, progress };
+  };
+  const a = await join('Sun'), b = await join('Moon'), w = await join('Watch', true);
+  try {
+    a.c.send({ t: 'start' });
+    await b.c.wait(m => m.room?.phase === 'playing');
+    a.c.send({ t: 'action', ply: 0, a: { type: 'wall', x: 1, y: 3, o: 'h' } });
+    await b.c.wait(m => m.t === 'played');
+    a.c.send({ t: 'undo' });
+    await b.c.wait(m => m.room?.undo);
+    b.c.send({ t: 'undoReply', yes: true });
+    await a.c.wait(m => m.t === 'undone');
+    a.c.ws.close();
+    a.c = await a.connect();
+    a.c.send({ t: 'action', ply: 0, a: { type: 'move', x: 4, y: 7 } });
+    await b.c.wait(m => m.t === 'played' && m.room.game.ply === 1);
+    b.c.send({ t: 'resign' });
+    const badge = await a.c.wait(m => m.t === 'badges');
+    const result = await a.progress();
+    ok(badge.ids.join() === 'warrior' && result.wallless === 1 && result.walls === 0,
+      'badges: server awards a wallless win after undo and reconnect');
+    ok(!(await w.progress()).earned.length && !w.c.msgs.some(m => m.t === 'badges')
+      && !b.c.msgs.some(m => m.t === 'badges'), 'badges: delivery is private');
+    a.c.send({ t: 'rematch' });
+    b.c.send({ t: 'rematch' });
+    await a.c.wait(m => m.room?.phase === 'playing' && m.room.game.ply === 0 && m.room.game.turn === 1);
+    b.c.send({ t: 'action', ply: 0, a: { type: 'wall', x: 2, y: 2, o: 'v' } });
+    await a.c.wait(m => m.t === 'played' && m.seat === 1);
+    b.c.send({ t: 'resign' });
+    for (let i = 0; i < 30 && (await a.progress()).wallless < 2; i++) await sleep(100);
+    const next = await a.progress();
+    ok(next.wallless === 2 && next.earned.join() === 'warrior' && (await b.progress()).walls === 1
+      && !a.c.msgs.some(m => m.t === 'badges'), 'badges: rematch counts without a second reward');
+  } finally {
+    for (const user of [a, b, w]) user.c.ws.close();
+  }
+}
+
 async function wardrobeRoom() {
   const { code } = await fetch(BASE + '/api/rooms', {
     method: 'POST', body: JSON.stringify({ size: 2 }),
@@ -529,7 +582,8 @@ async function wardrobeRoom() {
 }
 
 try {
-  if (process.argv.includes('--wardrobe')) await wardrobeRoom();
+  if (process.argv.includes('--badges')) await onlineBadges();
+  else if (process.argv.includes('--wardrobe')) await wardrobeRoom();
   else {
     await presenceCheck();
     await liveList();

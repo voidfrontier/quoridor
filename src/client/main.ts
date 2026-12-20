@@ -1,5 +1,6 @@
 import './style.css';
 import './spectate.css';
+import { BADGES } from '../shared/achievements';
 import type { BotLevel } from '../shared/bot';
 import { COLOR_NAMES, COLORS, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
 import { MAX_UNDOS } from '../shared/undo';
@@ -370,7 +371,7 @@ interface JoinOpts {
 function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
   setUrlRoom(code, opts.watch);
   setPresence(opts.watch ? 'watch' : 'online');
-  const conn = new RoomConnection(code, { watch: opts.watch });
+  const conn = new RoomConnection(code, { watch: opts.watch, badges: !opts.watch });
   let seat = -1;
   let game: GameScreen | null = null;
   let session: OnlineSession | null = null;
@@ -411,6 +412,11 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
   };
 
   const off = conn.on((m) => {
+    if (m.t === 'badges') {
+      const names = BADGES.filter(b => m.ids.includes(b.id)).map(b => b.name);
+      if (names.length) toast('🏅 Badge earned · ' + names.join(' · '), 5000);
+      return;
+    }
     if ('room' in m && m.room && watchStart) watchMax = Math.max(watchMax, m.room.spectators ?? 0);
     if (m.t === 'welcome') {
       seat = m.seat;
