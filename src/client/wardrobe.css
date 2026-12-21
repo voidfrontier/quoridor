@@ -265,3 +265,67 @@
 .wd-medal.earned > span { filter: none; opacity: 1; }
 .wd-medal.earned strong { color: #784808; }
 .wd-medal.earned progress { accent-color: #dc8900; }
+
+.seg.wd-tabs { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; }
+.seg.wd-tabs button { padding: 9px 1px; font-size: clamp(12px,3.45vw,15px); min-width: 0; }
+.wd-grid:is(.pet,.face,.wings,.outfit) .wd-art { width: 100%; height: auto; }
+.wd-grid:is(.pet,.face,.wings,.outfit) .wd-name { white-space: normal; }
+.wd-slots > div { grid-template-columns: 36px minmax(0,1fr) auto auto; }
+.wd-mini svg { width: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .wd-pawn .wd-wings, .ul-item .wd-wings { animation: wing-beat 1.2s ease-in-out infinite alternate; }
+  .wd-pawn .wd-pet, .ul-item .wd-pet { animation: pet-float 1s ease-in-out infinite alternate; }
+}
+@keyframes wing-beat { to { transform: scaleX(.87); } }
+@keyframes pet-float { from { transform: translateY(2px); } to { transform: translateY(-3px); } }
+
+.wd-forms { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 8px 0; }
+.wd-forms button {
+  display: grid; justify-items: center; gap: 2px; padding: 4px 0 7px; border: 2px solid transparent;
+  border-radius: 14px; background: #f4f0ff; color: var(--ink); font: inherit; cursor: pointer;
+}
+.wd-forms button[aria-pressed=true] { border-color: #7444d8; background: #eae0ff; }
+.wd-forms .pawn-svg { width: 39px; height: 53px; }
+.wd-forms b { font-size: clamp(10px, 2.8vw, 12px); }
+.wd-forms small { color: #583797; font-size: 10px; }
+.wd-grid.hat .wd-name { white-space: normal; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: no-preference) {
+  .wd-pawn .evolving { transform-origin: 0 -32px; animation: dragon-rock 1.5s ease-in-out infinite alternate; }
+  .wd-pawn .butterfly { animation: flutter .68s ease-in-out infinite alternate; }
+  .wd-pawn .genesis { transform-origin: 0 -49px; animation: cosmic-tilt 2s ease-in-out infinite alternate; }
+}
+@keyframes flutter { to { transform: translateY(-3px) scaleX(.8); } }
+@keyframes cosmic-tilt { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
+
+.wd-reward { grid-column: 1 / -1; display: grid; grid-template-columns: 32px 1fr auto; gap: 7px; align-items: center; border-top: 1px solid #45298022; padding-top: 5px; }
+.wd-reward > span { text-align: center; font-size: 20px; color: #6735cd; }
+.wd-reward button { background: #6735cd; color: white; border-radius: 14px; padding: 7px 10px; font-size: 12px; }
+.wd-reward button[aria-pressed=true] { background: #322354; }
+
+.dance-prism { --dn: prism-waltz; --halo: #ff74cd; --spark: #71eeff; }
+.dance-grove { --dn: grove-rise; --halo: #55efac; --spark: #ffdc65; }
+.dance-eclipse { --dn: eclipse-orbit; --halo: #b795ff; --spark: #79eaff; }
+:is(.dance-prism,.dance-grove,.dance-eclipse)::after {
+  content: ''; position: absolute; pointer-events: none; width: 78%; height: 24%; bottom: 9%;
+  border-radius: 50%; border: 2px solid var(--halo); border-top-color: transparent;
+  box-shadow: 0 3px 6px -2px var(--spark);
+}
+:is(.dance-prism,.dance-grove,.dance-eclipse)::before {
+  content: '✦'; position: absolute; left: 4%; top: 32%; color: var(--spark);
+  text-shadow: 2.8em -.8em var(--halo), 3.2em 1.1em var(--spark), -.3em 1.4em var(--halo);
+  font-size: .9em; pointer-events: none;
+}
+@keyframes prism-waltz {
+  25% { transform: translate(-12%, -10%) rotate(-20deg); }
+  75% { transform: translate(12%, -10%) rotate(20deg); }
+}
+@keyframes grove-rise {
+  22% { transform: scale(1.12, .78); }
+  55% { transform: translateY(-15%) scale(.9, 1.1); }
+  80% { transform: scale(1.06, .92); }
+}
+@keyframes eclipse-orbit {
+  0% { transform-origin: center; transform: rotate(0); }
+  50% { transform-origin: center; transform: translateY(-8%) rotate(180deg); }
+  100% { transform-origin: center; transform: rotate(360deg); }
+}

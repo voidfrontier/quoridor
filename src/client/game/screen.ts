@@ -3,11 +3,13 @@
 
 import { validTarget } from '../../shared/team';
 import { team, won } from '../../shared/rules';
+import { titleName } from '../../shared/achievements';
 import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
 import { unlockedEmotes } from '../../shared/cosmetics';
 import { awardGame, level } from '../progress';
 import { playXp } from '../wardrobe';
-import { dragonStage } from '../../shared/cosmetics';
+import { hasAccessories } from '../../shared/accessories';
+import { evolutionStage } from '../../shared/evolution';
 import { pawnSvg } from './looks';
 import { type Action, type GameState, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
@@ -454,9 +456,10 @@ export class GameScreen {
   private looks() { return this.s.seats.map((x) => x.cos); }
 
   private avatar(seat: number, cls = '', distance = 0) {
-    const hat = this.s.seats[seat]?.cos?.hat;
-    if (!hat || hat === 'classic') return `<div class="avatar c${seat} ${cls}"></div>`;
-    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, form: dragonStage(distance, this.s.state.winner === seat) })}</div>`;
+    const wear = this.s.seats[seat]?.cos;
+    const hat = wear?.hat;
+    if ((!hat || hat === 'classic') && !hasAccessories(wear)) return `<div class="avatar c${seat} ${cls}"></div>`;
+    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, wear, form: evolutionStage(distance, this.s.state.winner === seat) })}</div>`;
   }
 
   private nameOf(seat: number) {
@@ -484,7 +487,7 @@ export class GameScreen {
              data-seat="${i}" style="--c:${COLORS[i]}">
           ${this.avatar(i, '', d[i])}
           <div class="info">
-            <div class="pname">${st.formation ? `<span class="team-label ${team(st.formation, i)}">${team(st.formation, i)}</span>` : ''}${esc(seat.name)}</div>
+            <div class="pname">${st.formation ? `<span class="team-label ${team(st.formation, i)}">${team(st.formation, i)}</span>` : ''}${esc(seat.name)}${titleName(seat.cos?.title) ? ' · ' + titleName(seat.cos?.title) : ''}</div>
             <div class="meta"><span class="pips" title="${st.wallsLeft[i]} walls left">${pips}</span>
               <span class="steps">${st.out[i] ? 'OUT' : `🏁 ${d[i]}`}</span>${tags.join('')}</div>
           </div>

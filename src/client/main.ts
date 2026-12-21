@@ -1,6 +1,6 @@
 import './style.css';
 import './spectate.css';
-import { BADGES } from '../shared/achievements';
+import { AWARDS, titleName } from '../shared/achievements';
 import type { BotLevel } from '../shared/bot';
 import { teamLobby, slotControls, bindTeam, colorSeat } from './team-lobby';
 import { COLOR_NAMES, COLORS, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
@@ -27,6 +27,7 @@ import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
 import { equipped, initGm, isGm, level as xpLevel, onProgress } from './progress';
+import { hasAccessories } from '../shared/accessories';
 import { pawnSvg } from './game/looks';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
@@ -422,7 +423,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
 
   const off = conn.on((m) => {
     if (m.t === 'badges') {
-      const names = BADGES.filter(b => m.ids.includes(b.id)).map(b => b.name);
+      const names = AWARDS.filter(b => m.ids.includes(b.id)).map(b => b.name);
       if (names.length) toast('🏅 Badge earned · ' + names.join(' · '), 5000);
       return;
     }
@@ -478,10 +479,10 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
           : `<button class="btn small white" data-kick="${slot}">✕</button>`)
         : '';
       return `<div class="seat ${s.empty ? 'empty' : ''} ${i === seat ? 'me' : ''}">
-        ${s.cos && s.cos.hat !== 'classic' && !s.empty
-          ? `<div class="avatar-hat">${pawnSvg(COLORS[i], s.cos.hat, { tight: true })}</div>`
+        ${s.cos && (s.cos.hat !== 'classic' || hasAccessories(s.cos)) && !s.empty
+          ? `<div class="avatar-hat">${pawnSvg(COLORS[i], s.cos.hat, { tight: true, wear: s.cos })}</div>`
           : `<div class="avatar c${i}" ${s.empty ? 'style="opacity:.3"' : ''}></div>`}
-        <div class="name">${room.battle ? `<span class="team-label ${slot < 2 ? 'A' : 'B'}">${['A1', 'A2', 'B1', 'B2'][slot]}</span>` : ''}${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}</div>
+        <div class="name">${room.battle ? `<span class="team-label ${slot < 2 ? 'A' : 'B'}">${['A1', 'A2', 'B1', 'B2'][slot]}</span>` : ''}${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}<small style="display:block">${titleName(s.cos?.title)}</small></div>
         ${tags.join('')}${slotControls(room, slot, mySlot)}${controls}</div>`;
     }).join('');
     const node = el(`

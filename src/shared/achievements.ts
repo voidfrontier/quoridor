@@ -4,7 +4,21 @@ export const BADGES = [
   { id: 'leap', name: 'Leap of Faith', metric: 'jumps', target: 50, label: 'Pawns jumped' },
 ] as const;
 
-export type BadgeId = typeof BADGES[number]['id'];
+export type Track = typeof BADGES[number]['id'];
+export const REWARDS = [
+  { id: 'warrior2', metric: 'wallless', target: 5, name: 'Pathfinder', kind: 'title' },
+  { id: 'warrior3', metric: 'wallless', target: 10, name: 'Ember Fox', kind: 'pet' },
+  { id: 'architect2', metric: 'walls', target: 1000, name: 'Citadel Keeper', kind: 'title' },
+  { id: 'architect3', metric: 'walls', target: 1500, name: 'Castle Cub', kind: 'pet' },
+  { id: 'leap2', metric: 'jumps', target: 100, name: 'Sky Dancer', kind: 'title' },
+  { id: 'leap3', metric: 'jumps', target: 150, name: 'Moon Bunny', kind: 'pet' },
+] as const;
+export const AWARDS = [...BADGES, ...REWARDS];
+export type BadgeId = typeof AWARDS[number]['id'];
+
+export function titleName(id?: string) {
+  return REWARDS.find(r => r.kind === 'title' && r.id === id)?.name ?? '';
+}
 export interface BadgeProgress {
   walls: number;
   jumps: number;

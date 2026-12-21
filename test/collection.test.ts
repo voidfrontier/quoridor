@@ -36,10 +36,11 @@ describe('Wardrobe locker', () => {
 
 describe('Collection milestones', () => {
   it('unlocks badges once by derivation without mutating XP', () => {
-    expect(milestones(30).map(m => m.count)).toEqual([2, 0, 0, 0]);
-    expect(milestones(38).map(m => m.count)).toEqual([3, 3, 3, 1]);
-    expect(milestones(39).every(m => m.total === m.count)).toBe(true);
-    expect(milestones(39)).toEqual(milestones(40));
+    expect(milestones(30).map(m => m.count)).toEqual([2, 0, 0, 0, 4, 0, 0, 0, 0]);
+    expect(milestones(38).map(m => m.count)).toEqual([3, 3, 3, 1, 4, 0, 0, 0, 0]);
+    expect(milestones(50).every(m => m.total === m.count)).toBe(true);
+    expect(milestones(48).at(-1)?.count).toBe(1);
+    expect(milestones(50)).toEqual(milestones(51));
     expect(new Set(ALL_ITEMS.map(rarity)).size).toBe(5);
   });
 

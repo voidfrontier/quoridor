@@ -11,6 +11,7 @@ import {
 } from '../shared/protocol';
 import { expire, toggle, validTarget } from '../shared/team';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
+import { decodeWear } from '../shared/accessories';
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
 import { isGmSecret } from '../shared/gm';
 import { EmoteGate, admit } from '../shared/spectate';
@@ -25,7 +26,7 @@ import {
 } from '../shared/undo';
 import { append, beginReplay, type Replay } from '../shared/replay';
 import { nextAlarmAt } from '../shared/alarm';
-import { badgePlayer } from './achievements';
+import { badgePlayer, verifiedRewards } from './achievements';
 import { recordMatch, type MatchRecord } from './db';
 import type { Env } from './env';
 
@@ -191,12 +192,15 @@ export class Room extends DurableObject<Env> {
     const pid = url.searchParams.get('pid');
     const name = cleanName(url.searchParams.get('name'));
     const watch = url.searchParams.get('watch') === '1';
-    // Cosmetics are only checked to exist: unlocks live in the player's browser.
-    const cos = decodeCosmetics(url.searchParams.get('cos'));
+    // Standard unlocks live in the browser. Online rewards require a private claim.
+    const cos = { ...decodeCosmetics(url.searchParams.get('cos')), ...decodeWear(url.searchParams.get('wear')) };
     const gm = await isGmSecret(url.searchParams.get('gm'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
     const badgeKey = await badgePlayer(req, pid);
+    if (d && badgeKey && !watch) {
+      Object.assign(cos, await verifiedRewards(this.env.DB, badgeKey, url.searchParams));
+    }
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
 

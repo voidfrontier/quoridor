@@ -1,6 +1,8 @@
 // Draws cosmetic art (src/shared/cosmetics.ts) on the PixiJS board and as inline SVG
 // for menus, so both always match.
 
+import { evolution } from '../../shared/evolution';
+import { accessoryArt, hasAccessories, type Accessories } from '../../shared/accessories';
 import { type Graphics, GraphicsPath } from 'pixi.js';
 import { ORBIT, type Paint, type Shape, WALL_LEN, WALL_TH, hatArt, wallArt } from '../../shared/cosmetics';
 
@@ -68,12 +70,19 @@ function pawnBodySvg(color: string): string {
  * A pawn wearing a hat, as inline SVG. `tight` crops to the head for small avatars
  * (tall hats poke out of the box, which is fine with overflow: visible).
  */
-export function pawnSvg(color: string, hat: string | undefined, opts: { tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
-  const vb = opts.tight ? '-34 -40 68 68' : '-44 -92 88 124';
+export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: Accessories; tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
+  const wear = opts.wear;
+  const vb = opts.tight ? (hasAccessories(wear) ? '-46 -48 92 82' : '-34 -40 68 68') : '-46 -92 92 124';
+  const wings = shapesSvg(accessoryArt(wear?.wings), color);
   return `<svg class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
-    ${pawnBodySvg(color)}<g class="${hat === 'dragon' ? 'dragon-idle' : ''}">${shapesSvg(hatArt(hat, opts.form, opts.reacting), color)}</g>
-    ${hat === 'universe' ? `<g transform="translate(0 -45)"><g class="tiny-moon">${shapesSvg(ORBIT, color)}</g></g>` : ''}</svg>`;
+    ${wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : ''}
+    ${pawnBodySvg(color)}
+    ${shapesSvg(accessoryArt(wear?.outfit), color)}
+    ${shapesSvg(accessoryArt(wear?.face), color)}
+    <g class="${hat === 'dragon' ? 'dragon-idle' : evolution(hat)?.forms ? `evolving ${hat}` : ''}">${shapesSvg(hatArt(hat, opts.form, opts.reacting), color)}</g>
+    ${hat === 'universe' ? `<g transform="translate(0 -45)"><g class="tiny-moon">${shapesSvg(ORBIT, color)}</g></g>` : ''}
+    ${wear?.pet ? `<g class="wd-pet">${shapesSvg(accessoryArt(wear.pet), color)}</g>` : ''}</svg>`;
 }
 
 /** A horizontal wall in a given style, as inline SVG. */

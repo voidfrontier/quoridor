@@ -5,6 +5,8 @@ import type { PlayerCount } from '../shared/rules';
 import type { LiveList } from '../shared/live';
 import { guest } from './guest';
 import { equipped, gmProof } from './progress';
+import { selectedRewards } from './rewards';
+import { encodeWear } from '../shared/accessories';
 import { encodeCosmetics } from '../shared/cosmetics';
 
 function wsUrl(path: string): string {
@@ -39,8 +41,12 @@ export class RoomConnection {
 
   private open() {
     const g = guest();
-    const q = new URLSearchParams({ pid: g.id, name: g.name, cos: encodeCosmetics(equipped()) });
+    const look = equipped();
+    const q = new URLSearchParams({ pid: g.id, name: g.name, cos: encodeCosmetics(look) });
+    const wear = encodeWear(look);
+    if (wear) q.set('wear', wear);
     if (this.watch) q.set('watch', '1');
+    else for (const r of selectedRewards()) q.set(r.kind, r.id);
     const gm = gmProof();
     if (gm) q.set('gm', gm);
     const ws = new WebSocket(wsUrl(`/api/rooms/${this.code}/ws?${q}`));

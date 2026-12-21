@@ -1,4 +1,4 @@
-import { BADGES, type BadgeId, type BadgeProgress } from '../shared/achievements';
+import { AWARDS, REWARDS, type BadgeId, type BadgeProgress } from '../shared/achievements';
 import { isValidPid } from '../shared/protocol';
 
 export interface Contribution {
@@ -62,10 +62,28 @@ export function badgeStatements(db: D1Database, result: string, ended: number, c
        ON CONFLICT(match_id, player_id) DO NOTHING`,
     ).bind(...args),
     db.prepare(
-      `INSERT INTO achievement_claims (player_id, achievement_id, match_id, earned_at)
-       ${BADGES.map(b => `SELECT ?2, '${b.id}', m.id, ?3 FROM matches m, achievement_totals t
-         WHERE m.result_id = ?1 AND t.player_id = ?2 AND t.${b.metric} >= ${b.target}`).join(' UNION ALL ')}
+      `WITH awards(id, metric, target) AS (VALUES
+         ${AWARDS.map(b => `('${b.id}', '${b.metric}', ${b.target})`).join(', ')}
+       )
+       INSERT INTO achievement_claims (player_id, achievement_id, match_id, earned_at)
+       SELECT ?2, a.id, m.id, ?3 FROM matches m, achievement_totals t, awards a
+       WHERE m.result_id = ?1 AND t.player_id = ?2
+         AND CASE a.metric WHEN 'walls' THEN t.walls WHEN 'jumps' THEN t.jumps ELSE t.wallless END >= a.target
        ON CONFLICT(player_id, achievement_id) DO NOTHING RETURNING achievement_id`,
     ).bind(result, c.player, ended),
   ];
+}
+
+export async function verifiedRewards(db: D1Database, player: string, params: URLSearchParams) {
+  const requested = REWARDS.filter(r => params.get(r.kind) === r.id);
+  const look: { title?: string; pet?: string } = {};
+  if (!requested.length) return look;
+  try {
+    const claims = await db.prepare('SELECT achievement_id FROM achievement_claims WHERE player_id = ?1')
+      .bind(player).all<{ achievement_id: string }>();
+    for (const r of requested) {
+      if (claims.results.some(c => c.achievement_id === r.id)) look[r.kind] = r.id;
+    }
+  } catch { /* A reward lookup failure must not block joining a game. */ }
+  return look;
 }
