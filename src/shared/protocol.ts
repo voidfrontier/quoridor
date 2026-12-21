@@ -71,7 +71,12 @@ export interface UndoView {
 
 export type RoomPhase = 'lobby' | 'playing' | 'ended';
 
+export type Choice = NonNullable<GameState['formation']> | 'Random';
+export type Target = Action | { type: 'pawn'; seat: number };
+export interface Mark { seat: number; target: Target }
 export interface RoomView {
+  battle?: Choice;
+  swap?: { from: number; to: number };
   code: string;
   size: PlayerCount;
   phase: RoomPhase;
@@ -96,6 +101,11 @@ export interface RoomView {
 }
 
 export type ClientMsg =
+  | { t: 'formation'; choice: Choice }
+  | { t: 'shuffle' }
+  | { t: 'swap'; to: number }
+  | { t: 'answer'; yes: boolean }
+  | { t: 'mark'; target: Target }
   | { t: 'action'; a: Action; ply: number }
   | { t: 'emote'; e: Emote }
   /** Throw a sticker at another player's card. */
@@ -134,6 +144,7 @@ export type ServerMsg =
   | { t: 'undone'; seat: number; room: RoomView }
   /** An undo request failed. by: the seat that said no, or null when time ran out or it was called off. */
   | { t: 'undoNo'; seat: number; by: number | null; reason: 'declined' | 'timeout' | 'cancelled'; room: RoomView }
+  | { t: 'marks'; marks: Mark[] }
   | { t: 'pong'; now?: number };
 
 export type MatchServerMsg =

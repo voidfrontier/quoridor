@@ -7,13 +7,27 @@ front of your friends, send emotes, and celebrate with confetti.
   (one device). Every mode supports 2 or 4 players.
 - **Online rules:** 30 second turns. Time out and an automatic move is made for you; 3 timeouts and you forfeit.
   Disconnect and you have 30 seconds to come back before a bot takes over your seat (you get it back when you
-  reconnect). 4-player matchmaking fills empty seats with bots after 45 seconds.
+  reconnect). Four-player Free For All fills empty seats with bots after 45 seconds.
 - **Undo with approval:** tap ↶ Undo to ask to take back your last move. It only happens if every other human
   player says OK (10 seconds to answer online, the turn clock pauses meanwhile); bots always agree. 3 per player
   per game, one request per move, and only before another human has moved.
 - **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
-- **Guests only:** a nickname and a random id stored in the browser. Online results feed a simple Elo rating and
-  leaderboard.
+- **Guests only:** a nickname and a random id stored in the browser. Rated online matches feed a shared Elo leaderboard.
+
+## 2v2 Team Battle
+
+Choose **Quick Match** or **Play with Friends**, then **4 Players → 2v2 Team Battle**.
+Four people are required to start or rematch. Quick Match uses Opposite and has its own queue.
+In a room, join an open slot or request a swap. The host can shuffle teams and choose Opposite,
+Parallel, Adjacent or Random. Random reveals the formation when play starts.
+
+Each player has five walls. Turns go clockwise, so teammates may play back to back.
+Reach your opposite edge to win for your team. A player who forfeits still takes a loss.
+Results count toward games and wins without changing Elo. Rematches keep teams and formation.
+
+Tap **Ping**, then a square, pawn or legal wall gap. Repeat to remove a ping.
+Each player can have three active pings. A fourth replaces the oldest. Your pings clear
+when your teammate acts. Opponents, spectators and replay viewers cannot see them.
 
 ## Match replays
 

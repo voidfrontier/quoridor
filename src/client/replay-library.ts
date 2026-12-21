@@ -1,3 +1,4 @@
+import { won } from '../shared/rules';
 import { frames } from '../shared/replay';
 import { gallery, managedReplays, publicationButton } from './community';
 import { library, removeRecording, type Recording } from './recordings';
@@ -51,13 +52,14 @@ export function showLibrary(watch: (item: Recording) => void) {
       const mode = r.info?.mode ?? (item.code ? 'quick' : undefined);
       const group = !mode ? 0 : mode === 'quick' || mode === 'friends' ? 1 : 2;
       if (filter && group !== filter) continue;
-      const winner = frames(r).at(-1)?.winner;
+      const final = frames(r).at(-1)!;
+      const winner = final.winner;
       const title =
         winner == null
           ? 'Match'
           : item.seat == null
             ? '🏆 ' + r.names[winner]
-            : item.seat === winner
+            : won(final, item.seat)
               ? '🏆 Victory'
               : 'Defeat';
       const card = el(`<article class="card">

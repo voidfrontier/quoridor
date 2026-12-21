@@ -1,3 +1,4 @@
+import { team } from '../shared/rules';
 import { type Replay } from '../shared/replay';
 import { track } from './analytics';
 import { BoardView } from './game/board';
@@ -103,7 +104,8 @@ export function watch(item: Recording, session?: Session) {
   const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
   const board = new BoardView(q('.boardwrap'), { onAction() {}, onInvalid() {} });
   let perspective = item.seat ?? 0;
-  const rotate = () => board.setViewSeat(perspective, r.names.length);
+  const winnerName = (i: number) => r.info?.formation ? 'Team ' + team(r.info.formation, i) : r.names[i];
+  const rotate = () => board.setViewSeat(perspective, r.names.length, r.info?.formation);
   rotate();
   if (r.info) board.setLooks(r.info.seats.map((s) => s.cos));
   const slider = q<HTMLInputElement>('input');
@@ -194,7 +196,7 @@ export function watch(item: Recording, session?: Session) {
       if (closed || i !== n || root.querySelector('.overlay')) return;
       const dialog = sheet(
         root,
-        `<h2>🏆 ${esc(r.names[winner])} wins!</h2>
+        `<h2>🏆 ${esc(winnerName(winner))} wins!</h2>
         <strong>Replay finished</strong>${summary(r)}
         <button class="btn again">▶ Watch again</button>
         <div class="replay-share"></div><button class="btn ghost back">← Back</button>`,
@@ -214,7 +216,7 @@ export function watch(item: Recording, session?: Session) {
     q('.counter span').textContent = duration(e?.ms ?? 0) + ' / ' + count.time;
     q('output').textContent =
       state.winner !== null
-        ? '🏆 ' + r.names[state.winner] + ' wins!'
+      ? '🏆 ' + winnerName(state.winner) + ' wins!'
         : e && shown(e)
           ? description(r, e)
           : r.names[state.turn] + ' to move';

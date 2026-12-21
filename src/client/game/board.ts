@@ -3,11 +3,13 @@
 
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
+import { key } from '../../shared/team';
+import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
 import { type Cosmetics, WALL_LEN, WALL_TH, ORBIT, blossom, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
-  canPlaceWall, distances, goalOf, pawnMoves,
+  canPlaceWall, distances, goalOf, pawnMoves, team, won,
 } from '../../shared/rules';
 import { canvasReplayWanted } from '../analytics';
 import { buzz, sfx } from '../audio';
@@ -356,8 +358,9 @@ export class BoardView {
     g.clear();
     for (let seat = 0; seat < s.n; seat++) {
       if (s.out[seat]) continue;
-      const goal = goalOf(s.n, seat);
-      const col = SEAT_COLORS[seat];
+      const goal = goalOf(s.n, seat, s.formation);
+      const col = s.formation === 'Parallel' ? (team(s.formation, seat) === 'A' ? 0x61ebed : 0xffbb70) : SEAT_COLORS[seat];
+      if (s.formation === 'Parallel' && seat % 2 === 1 && !s.out[seat - 1]) continue;
       for (let i = 0; i < SIZE; i++) {
         const [x, y] = goal === 'top' ? [i, 0] : goal === 'bottom' ? [i, SIZE - 1]
           : goal === 'left' ? [0, i] : [SIZE - 1, i];
@@ -373,7 +376,8 @@ export class BoardView {
   }
 
   /** Rotate so that `seat` starts at the bottom. */
-  setViewSeat(seat: number | null, n: number) {
+  setViewSeat(seat: number | null, n: number, formation?: GameState['formation']) {
+    if (formation === 'Parallel' && seat !== null) seat = seat < 2 ? 0 : 2;
     let r = 0;
     if (seat !== null) r = n === 2 ? (seat === 1 ? Math.PI : 0) : -seat * Math.PI / 2;
     this.viewRotation = r;
@@ -400,6 +404,7 @@ export class BoardView {
     this.victoryDance = undefined;
     this.state = s;
     this.drawTints(s);
+    if (s.formation && !this.markLayer.parent) this.root.addChild(this.markLayer);
     // Pawns
     for (const p of this.pawns) p.dispose();
     this.pawns = [];
@@ -409,6 +414,10 @@ export class BoardView {
       p.shadow.rotation = -this.viewRotation;
       p.root.position.set(cellCenter(s.pawns[i].x), cellCenter(s.pawns[i].y));
       p.root.visible = !s.out[i];
+      if (s.formation) {
+        const color = team(s.formation, i) === 'A' ? 0x61ebed : 0xffbb70;
+        p.root.addChildAt(new Graphics().circle(0, 0, 35).stroke({ color: 0x211645, width: 10 }).circle(0, 0, 35).stroke({ color, width: 6 }), 0);
+      }
       this.pawnsLayer.addChild(p.root);
       this.pawns.push(p);
     }
@@ -811,12 +820,14 @@ export class BoardView {
   celebrate(winner: number) {
     if (this.destroyed) return;
     const p = this.pawns[winner];
-    if (p) {
+    if (this.state?.formation) {
+      for (const pawn of this.pawns) if (won(this.state, pawn.seat)) this.sparkle(pawn.root.x, pawn.root.y, SEAT_COLORS[pawn.seat], 40);
+    } else if (p) {
       this.dance(p, this.looks[winner]?.dance ?? 'classic');
       this.sparkle(p.root.x, p.root.y, SEAT_COLORS[winner], 40);
     }
     // Everyone else is a bit gutted.
-    for (const o of this.pawns) if (o !== p && o.root.visible) o.setMood('sad', 4000);
+    for (const o of this.pawns) if (o !== p && o.root.visible && !(this.state?.formation && won(this.state, o.seat))) o.setMood('sad', 4000);
     this.punch(0.06);
     const w = this.app.screen.width, h = this.app.screen.height;
     const burst = (delay: number) => window.setTimeout(() => {
@@ -1062,6 +1073,7 @@ export class BoardView {
   private refresh() {
     const s = this.state;
     if (!s || this.destroyed) return;
+    if (s.formation) this.drawMarks(this.marks);
     clearLayer(this.hints);
     this.legal = [];
     for (let i = 0; i < s.n; i++) {
@@ -1107,6 +1119,32 @@ export class BoardView {
     }
   }
 
+  ping?: (target: Target) => void;
+  private marks: Mark[] = [];
+  private markLayer = new Graphics();
+  drawMarks(marks: Mark[]) {
+    this.marks = marks;
+    const g = this.markLayer.clear(), s = this.state;
+    if (!s?.formation || s.winner !== null) return;
+    const seen = new Set<string>();
+    for (const { target: t, seat } of marks) {
+      const id = key(t), inner = seen.has(id);
+      seen.add(id);
+      const color = SEAT_COLORS[seat];
+      if (t.type === 'wall') {
+        const h = t.o === 'h', x = cellX(t.x + 1) - G / 2, y = cellX(t.y + 1) - G / 2;
+        const width = inner ? 6 : 15;
+        g.roundRect(x - (h ? 82 : width / 2), y - (h ? width / 2 : 82), h ? 164 : width, h ? width : 164, 4).fill({ color, alpha: .84 }).stroke({ width: 2, color: 0xffffff });
+      } else {
+        const pos = t.type === 'pawn' ? s.pawns[t.seat] : t;
+        const x = cellCenter(pos.x), y = cellCenter(pos.y);
+        const r = (t.type === 'pawn' ? 45 : 25) - (inner ? 9 : 0);
+        g.circle(x, y, r).stroke({ color: 0x211645, width: 10 }).circle(x, y, r).stroke({ color, width: 7 });
+        if (t.type === 'move') g.circle(x, y, 6).fill(color);
+      }
+    }
+  }
+
   private boardPoint(e: FederatedPointerEvent) {
     return this.root.toLocal(e.global);
   }
@@ -1149,6 +1187,7 @@ export class BoardView {
   }
 
   private onPointerMove(e: FederatedPointerEvent) {
+    if (this.ping) return;
     if (!this.canInteract() || this.pending) return;
     if (e.pointerType === 'touch' && !this.wallMode) return;
     const p = this.boardPoint(e);
@@ -1185,6 +1224,15 @@ export class BoardView {
   }
 
   private onPointerDown(e: FederatedPointerEvent) {
+    if (this.ping) {
+      if (e.button === 2 || !this.state || this.busy) return;
+      const { x, y } = this.boardPoint(e), cell = this.cellAt(x, y);
+      if (!cell) return;
+      const o = this.grooveAt(x, y);
+      const seat = this.state.pawns.findIndex((p, i) => !this.state!.out[i] && p.x === cell.x && p.y === cell.y);
+      this.ping(o ? { type: 'wall', ...this.anchorAt(x, y, o) } : seat >= 0 ? { type: 'pawn', seat } : { type: 'move', ...cell });
+      return;
+    }
     if (!this.canInteract()) return;
     if (e.button === 2) return;
     const p = this.boardPoint(e);

@@ -27,12 +27,12 @@ export default {
 
 
       if (p === '/api/rooms' && req.method === 'POST') {
-        const body = (await req.json().catch(() => ({}))) as { size?: number };
+        const body = (await req.json().catch(() => ({}))) as { size?: number; battle?: boolean };
         const size = body.size === 4 ? 4 : 2;
         for (let i = 0; i < 6; i++) {
           const code = randomCode();
           const stub = env.ROOM.get(env.ROOM.idFromName(code));
-          const init: InitBody = { code, size, matchmade: false };
+          const init: InitBody = { code, size, matchmade: false, battle: size === 4 && body.battle === true };
           const res = await stub.fetch('https://room/init', { method: 'POST', body: JSON.stringify(init) });
           if (res.ok) return json({ code, size });
         }
@@ -50,7 +50,7 @@ export default {
       }
 
       if (p === '/api/match') {
-        const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName('global'));
+        const stub = env.MATCHMAKER.get(env.MATCHMAKER.idFromName(url.searchParams.get('battle') === '1' && url.searchParams.get('size') === '4' ? 'battle' : 'global'));
         return stub.fetch(new Request(new URL('/ws' + url.search, 'https://mm'), req));
       }
 

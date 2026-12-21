@@ -1,6 +1,8 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
+import { validTarget } from '../../shared/team';
+import { team, won } from '../../shared/rules';
 import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
 import { unlockedEmotes } from '../../shared/cosmetics';
 import { awardGame, level } from '../progress';
@@ -104,6 +106,7 @@ export class GameScreen {
         <div class="topbar">
           <button class="iconbtn" data-act="menu" aria-label="Leave game">✕</button>
           <div class="roomcode"><span class="rc-title">${esc(opts.title)}</span><span class="watchers" role="status" hidden>👀 <b>0</b><span class="wl"> watching</span></span></div>
+          ${this.s.state.formation && !this.s.watching ? '<button class="btn small white battle-ping" aria-pressed="false" data-act="ping">Ping</button>' : ''}
           <button class="iconbtn" data-act="emote" aria-label="Emotes">😀</button>
         </div>
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
@@ -147,7 +150,7 @@ export class GameScreen {
     window.addEventListener('keydown', this.keyHandler);
     this.off = this.s.on((e) => { this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e))); });
 
-    this.board.setViewSeat(this.s.viewSeat, n);
+    this.board.setViewSeat(this.s.viewSeat, n, this.s.state.formation);
     this.board.setLooks(this.looks());
     void this.board.sync(this.s.state).then(() => { if (!this.destroyed) this.afterChange(true); });
     this.syncDock();
@@ -236,7 +239,7 @@ export class GameScreen {
     const st = this.s.state;
     const me = this.s.viewSeat;
     const w = st.winner;
-    const result = how === 'abandoned' ? 'abandoned' : me === null ? 'n/a' : w === me ? 'win' : 'loss';
+    const result = how === 'abandoned' ? 'abandoned' : me === null ? 'n/a' : won(st, me) ? 'win' : 'loss';
     const winner = w === null ? undefined : this.s.seats[w];
     track(how === 'finished' ? 'match_ended' : 'match_abandoned', {
       ...this.matchProps(),
@@ -264,6 +267,7 @@ export class GameScreen {
 
   private async onEvent(e: SessionEvent) {
     switch (e.k) {
+      case 'marks': this.board.drawMarks(e.marks); break;
       case 'played': {
         if (e.auto) {
           this.banner(`${this.nameOf(e.seat)} ran out of time!`, 'Auto move', e.seat);
@@ -276,14 +280,14 @@ export class GameScreen {
         this.hideTauntChip();
         await this.board.play(e.seat, e.a, this.s.state);
         this.afterChange(false);
-        if (e.a.type === 'wall' && !e.auto) this.offerTaunt(e.seat, e.before);
+        if (!this.s.state.formation && e.a.type === 'wall' && !e.auto) this.offerTaunt(e.seat, e.before);
         break;
       }
       case 'sync':
         // A sync to a fresh board is a rematch: close the old match, open a new one.
         if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchActive) this.beginMatch();
         this.closeOverlay();
-        this.board.setViewSeat(this.s.viewSeat, this.s.state.n);
+        this.board.setViewSeat(this.s.viewSeat, this.s.state.n, this.s.state.formation);
         this.board.setLooks(this.looks());
         await this.board.sync(this.s.state);
         this.afterChange(true);
@@ -336,6 +340,11 @@ export class GameScreen {
   private afterChange(fresh: boolean) {
     if (this.destroyed) return;
     const st = this.s.state;
+    const ping = this.root.querySelector<HTMLButtonElement>('.battle-ping');
+    if (ping && this.s.viewSeat !== null) {
+      ping.disabled = st.winner !== null || st.out[this.s.viewSeat];
+      if (ping.disabled) this.setPing(false);
+    }
     this.renderPlayers();
     if (st.winner !== null) {
       this.board.setActiveSeat(null);
@@ -475,7 +484,7 @@ export class GameScreen {
              data-seat="${i}" style="--c:${COLORS[i]}">
           ${this.avatar(i, '', d[i])}
           <div class="info">
-            <div class="pname">${esc(seat.name)}</div>
+            <div class="pname">${st.formation ? `<span class="team-label ${team(st.formation, i)}">${team(st.formation, i)}</span>` : ''}${esc(seat.name)}</div>
             <div class="meta"><span class="pips" title="${st.wallsLeft[i]} walls left">${pips}</span>
               <span class="steps">${st.out[i] ? 'OUT' : `🏁 ${d[i]}`}</span>${tags.join('')}</div>
           </div>
@@ -551,7 +560,23 @@ export class GameScreen {
     this.updateControls();
   }
 
+  private setPing(on: boolean) {
+    const button = this.q('.battle-ping');
+    button.setAttribute('aria-pressed', String(on));
+    button.textContent = on ? 'Cancel ping' : 'Ping';
+    this.board.ping = on ? (target) => {
+      this.setPing(false);
+      if (this.s.viewSeat === null || !validTarget(this.s.state, this.s.viewSeat, target)) {
+        toast('Invalid ping. Check the wall position and team supply.'); return;
+      }
+      this.s.mark?.(target);
+    } : undefined;
+    if (on) toast('Tap a square, pawn or wall gap. Repeat to remove.');
+  }
+
   private onButton(act: string) {
+    if (act === 'ping') { this.setPing(!this.board.ping); return; }
+    if (this.board.ping) this.setPing(false);
     switch (act) {
       case 'move': sfx.click(); this.setWallMode(false); break;
       case 'wall': sfx.click(); this.setWallMode(true); break;
@@ -787,7 +812,10 @@ export class GameScreen {
       tray.querySelectorAll<HTMLElement>('[data-page]').forEach((pg) => { pg.hidden = pg.dataset.page !== tab; });
       try { localStorage.setItem(TRAY_TAB_KEY, tab); } catch { /* storage blocked */ }
     };
-    show(savedTab());
+    if (this.s.state.formation) {
+      tray.querySelectorAll('.tray-tabs,.tray-say').forEach(el => el.remove());
+      tray.dataset.view = 'emo';
+    } else show(savedTab());
     tray.addEventListener('click', (ev) => {
       const t = ev.target as HTMLElement;
       const tab = t.closest<HTMLElement>('[data-tab]');
@@ -1170,7 +1198,7 @@ export class GameScreen {
     const me = s.viewSeat;
     const mode = s.mode === 'online' ? 'online' : me !== null && bots.length ? 'bot' : 'hotseat';
     const res = awardGame({
-      mode, won: me !== null && st.winner === me, players: st.n, botLevel: hardest, rounds: Math.ceil(st.ply / st.n),
+      mode, won: me !== null && won(st, me), players: st.n, botLevel: hardest, rounds: Math.ceil(st.ply / st.n),
     });
     if (res.gained) {
       track('xp_gained', { ...this.matchProps(), xp: res.gained, level: res.levelAfter, leveled_up: res.levelAfter > res.levelBefore });
@@ -1186,7 +1214,7 @@ export class GameScreen {
     const st = this.s.state;
     const w = st.winner!;
     const me = this.s.viewSeat;
-    const iWon = me !== null && w === me;
+    const iWon = me !== null && won(st, me);
     const hotseat = me === null;
     const watching = this.s.watching;
     window.setTimeout(() => {
@@ -1195,8 +1223,10 @@ export class GameScreen {
       if (iWon || hotseat || this.s.seats[w]?.kind === 'local') sfx.win(); else sfx.lose();
       buzz(iWon ? [60, 40, 60, 40, 120] : 80);
     }, 200);
-    const title = iWon ? 'YOU WIN!' : hotseat ? `${this.s.seats[w].name} wins!` : `${this.s.seats[w].name} wins!`;
-    const sub = iWon ? 'What a legend! 🏆' : hotseat ? '🏆 Champion of the board' : me !== null && st.out[me] ? 'You were knocked out' : 'So close! Try again?';
+    const f = st.formation;
+    const names = (side: string) => this.s.seats.filter((_, i) => f && team(f, i) === side).map(s => s.name).join(' & ');
+    const title = f ? `Team ${team(f, w)} wins!` : iWon ? 'YOU WIN!' : hotseat ? `${this.s.seats[w].name} wins!` : `${this.s.seats[w].name} wins!`;
+    const sub = f ? `${names(team(f, w))} vs ${names(team(f, w) === 'A' ? 'B' : 'A')}` : iWon ? 'What a legend! 🏆' : hotseat ? '🏆 Champion of the board' : me !== null && st.out[me] ? 'You were knocked out' : 'So close! Try again?';
     const actions = watching
       ? `<p class="muted">Stay to watch if the players start a rematch.</p>
             <button class="btn ghost" data-act="exit">Back to menu</button>`
@@ -1205,8 +1235,8 @@ export class GameScreen {
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
-          <div class="dance-wrap dance-${esc(this.s.seats[w]?.cos?.dance ?? 'classic')}">${this.avatar(w, 'big')}</div>
-          <p class="result-title" style="color:${COLORS[w]}">${esc(title)}</p>
+          ${f ? `<div class="battle-result">${this.s.seats.map((_, i) => won(st, i) ? this.avatar(i, 'big') : '').join('')}</div>` : `<div class="dance-wrap dance-${esc(this.s.seats[w]?.cos?.dance ?? 'classic')}">${this.avatar(w, 'big')}</div>`}
+          <p class="result-title" style="color:${f ? '#4b2fb8' : COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>
           <div class="stack">
@@ -1236,6 +1266,7 @@ export class GameScreen {
     const mine = this.s.viewSeat !== null && votes.includes(this.s.viewSeat);
     btn.querySelector('.rm')!.textContent = mine ? `Waiting… ${votes.length}/${humans}` : votes.length ? `Rematch (${votes.length}/${humans} ready)` : 'Rematch';
     btn.disabled = mine;
+    if (this.s.state.formation && humans !== 4) { btn.disabled = true; btn.querySelector('.rm')!.textContent = 'Waiting for 4 players'; }
   }
 
   private closeOverlay() {

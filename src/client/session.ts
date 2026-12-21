@@ -33,7 +33,9 @@ export interface SeatInfo {
   gm?: boolean;
 }
 
+import type { Mark, Target } from '../shared/protocol';
 export type SessionEvent =
+  | { k: 'marks'; marks: Mark[] }
   | { k: 'sync' }
   | { k: 'played'; seat: number; a: Action; auto: boolean; before: GameState }
   /** seat -1: a watcher sent it, name says who. */
@@ -58,6 +60,7 @@ export interface UndoPending {
 }
 
 export interface Session {
+  mark?(target: Target): void;
   recording?: Recording;
   readonly mode: 'local' | 'online';
   state: GameState;
@@ -436,8 +439,10 @@ export class OnlineSession extends Base implements Session {
     this.undo = u ? { ...u, deadline: u.deadline - this.conn.clockOffset } : null;
   }
 
+  mark(target: Target) { this.conn.send({ t: 'mark', target }); }
   private onMsg(m: ServerMsg) {
     switch (m.t) {
+      case 'marks': this.emit({ k: 'marks', marks: m.marks }); break;
       case 'replay':
         this.recording = saveRecording({ replay: m.replay, code: m.code, publishKey: m.publishKey, seat: this.viewSeat });
         break;

@@ -12,6 +12,17 @@ vi.mock('cloudflare:workers', () => ({
 }));
 afterEach(() => vi.restoreAllMocks());
 
+it('never fills a team queue with bots', async () => {
+  const { add, run, fetch, storage } = setup();
+  for (let i = 0; i < 3; i++)add(4, Date.now() - 90000).ticket.battle = true;
+  await run(4);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(storage.at).toBeNull();
+  add(4).ticket.battle = true;
+  await run(4);
+  expect(JSON.parse(fetch.mock.calls[0][1].body).battle).toBe(true);
+});
+
 function setup() {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
   const sockets = [];

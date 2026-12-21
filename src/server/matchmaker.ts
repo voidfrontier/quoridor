@@ -9,6 +9,7 @@ import type { Env } from './env';
 import type { InitBody } from './room';
 
 interface Ticket {
+  battle?: boolean;
   pid: string;
   name: string;
   size: PlayerCount;
@@ -43,7 +44,7 @@ export class Matchmaker extends DurableObject<Env> {
       pid,
       name: cleanName(url.searchParams.get('name')),
       size,
-      since: Date.now(),
+      battle: size === 4 && url.searchParams.get('battle') === '1', since: Date.now(),
     };
     server.serializeAttachment(ticket);
     this.ctx.waitUntil(this.tryMatch(size));
@@ -96,7 +97,7 @@ export class Matchmaker extends DurableObject<Env> {
   // Both queues share one alarm. A two-player retry must not erase a pending
   // four-player fill. The oldest socket holds the backoff across hibernation.
   private deadline(size: PlayerCount, queue: Entry[]): number | null {
-    if (!queue.length || (size === 2 && queue.length < 2)) return null;
+    if (!queue.length || ((size === 2 || queue[0].t.battle) && queue.length < size)) return null;
     const first = queue[0].t;
     const ready = queue.length >= size ? 0 : first.since + MATCH_FILL_MS;
     return Math.max(ready, first.retry?.at ?? 0);
@@ -171,7 +172,7 @@ export class Matchmaker extends DurableObject<Env> {
     for (let attempt = 0; attempt < 5; attempt++) {
       if (players.some(({ ws }) => ws.readyState !== WebSocket.OPEN)) return null;
       const code = randomCode();
-      const body: InitBody = { code, size, matchmade: true, reserved };
+      const body: InitBody = { code, size, matchmade: true, ...(players[0].t.battle && { battle: true }), reserved };
       try {
         const stub = this.env.ROOM.get(this.env.ROOM.idFromName(code));
         const res = await stub.fetch('https://room/init', {

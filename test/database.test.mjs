@@ -65,6 +65,15 @@ const match = {
   winner: 0,
   plies: 9,
 };
+it('counts both teammates without changing Elo even on a retried write', async () => {
+  const { DB, sql } = database();
+  const result = { ...match, size: 4, seats: ['a', 'b', 'c', 'd'].map(pid => ({ pid, name: pid, bot: false })), winners: [0, 2] };
+  await recordMatch({ DB }, result);
+  await recordMatch({ DB }, result);
+  expect(sql.prepare('SELECT games,wins,rating FROM players ORDER BY id').all()).toEqual([1, 0, 1, 0].map(wins => ({ games: 1, wins, rating: 1000 })));
+  sql.close();
+});
+
 function counts(sql) {
   return ['matches', 'match_players', 'players', 'replays'].map(
     (t) => sql.prepare('SELECT count(*) n FROM ' + t).get().n,

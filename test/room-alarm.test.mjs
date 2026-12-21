@@ -13,7 +13,7 @@ vi.mock('cloudflare:workers', () => ({
 
 afterEach(() => vi.restoreAllMocks());
 
-async function setup(matchmade = false) {
+async function setup(matchmade = false, battle = false) {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
   const sockets = [];
   const storage = {
@@ -42,7 +42,7 @@ async function setup(matchmade = false) {
   );
   await ready;
   const live = vi.spyOn(room, 'sendLive').mockImplementation(() => {});
-  await room.init({ code: 'ABCDE', size: 2, matchmade });
+  await room.init({ code: 'ABCDE', size: battle ? 4 : 2, matchmade, battle });
   const d = room.data;
   function connect(pid) {
     room.seatFor(pid, pid, undefined, false);
@@ -69,6 +69,53 @@ async function setup(matchmade = false) {
   }
   return { room, d, clock, sockets, storage, live, connect, play, fire };
 }
+
+it('enforces team lobby permissions and keeps private pings out of public state', async () => {
+  const { room, d, connect, sockets } = await setup(false, true);
+  const a = connect('a'), b = connect('b');
+  const send = (ws, m) => room.webSocketMessage(ws, JSON.stringify(m));
+  await send(a, { t: 'addBot', seat: 3, level: 'medium' });
+  await send(a, { t: 'start' });
+  expect(d.phase).toBe('lobby');
+  expect(d.seats[3]).toBeNull();
+  await send(b, { t: 'formation', choice: 'Parallel' });
+  expect(d.battle).toBe('Opposite');
+  const c = connect('c'), e = connect('d');
+  await send(a, { t: 'swap', to: 2 });
+  await send(b, { t: 'answer', yes: true });
+  expect(d.hostSeat).toBe(0);
+  await send(c, { t: 'answer', yes: true });
+  expect(d.hostSeat).toBe(2);
+  await send(a, { t: 'formation', choice: 'Parallel' });
+  await send(a, { t: 'start' });
+  expect(d.seats.map(s => s.pid)).toEqual(['a', 'd', 'c', 'b']);
+  const spec = { tag: '~spec', send: vi.fn(), deserializeAttachment: () => ({ spectator: true }) };
+  sockets.push(spec);
+  for (const ws of sockets) ws.send.mockClear();
+  await send(a, { t: 'mark', target: { type: 'pawn', seat: 3 } });
+  expect(a.send).toHaveBeenCalledOnce();
+  expect(e.send).toHaveBeenCalledOnce();
+  for (const ws of [b, c, spec]) expect(ws.send).not.toHaveBeenCalled();
+  expect(room.view()).not.toHaveProperty('marks');
+  expect(d.replay.events).toHaveLength(0);
+  room.applyAndBroadcast(0, { type: 'move', x: 6, y: 7 }, false);
+  expect(d.marks).toHaveLength(1);
+  room.applyAndBroadcast(1, { type: 'move', x: 2, y: 7 }, false);
+  expect(d.marks).toHaveLength(0);
+});
+it('resolves Random once and preserves teams and formation on rematch', async () => {
+  const { room, d, connect } = await setup(false, true);
+  ['a', 'b', 'c', 'd'].forEach(connect);
+  d.battle = 'Random';
+  room.startGame();
+  const f = d.game.formation, order = d.seats.map(s => s.pid);
+  expect(['Opposite', 'Adjacent', 'Parallel']).toContain(f);
+  d.phase = 'ended';
+  for (let i = 0; i < 4; i++)await room.onRematch(i);
+  expect(d.game.formation).toBe(f);
+  expect(d.game.turn).toBe(1);
+  expect(d.seats.map(s => s.pid)).toEqual(order);
+});
 
 it.each(['lobby', 'ended'])(
   'stops idle alarms in occupied %s and cleans up after disconnect',

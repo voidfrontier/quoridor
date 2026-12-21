@@ -5,18 +5,19 @@
 import { DurableObject } from 'cloudflare:workers';
 import { type BotLevel, ONLINE_BOT_LEVELS, bestPawnMove, chooseAction } from '../shared/bot';
 import {
-  BOT_NAMES, BOT_THINK_MS, type ClientMsg, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
+  BOT_NAMES, BOT_THINK_MS, type ClientMsg, type Choice, type Mark, ALL_EMOTES, type Emote, MATCH_JOIN_MS, MAX_TIMEOUTS,
   RECONNECT_MS, type RoomPhase, type Sticker, type RoomView, type ServerMsg, SPECTATOR_EMOTE_MS,
   ROOM_KEEPALIVE, SPECTATOR_EMOTE_ROOM_MS, TURN_MS, cleanName, isValidPid,
 } from '../shared/protocol';
+import { expire, toggle, validTarget } from '../shared/team';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
 import { isGmSecret } from '../shared/gm';
 import { EmoteGate, admit } from '../shared/spectate';
 import { TAUNT_MIN_STEPS, biggestDetour, isSticker, randomTaunt, wallImpact } from '../shared/taunt';
-import { BOT_TALK_ODDS, type BotMoment, botLine, voiceFor } from '../shared/quickchat';
+import { PHRASES, BOT_TALK_ODDS, type BotMoment, botLine, voiceFor } from '../shared/quickchat';
 import {
-  type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate,
+  type Action, type GameState, type PlayerCount, applyAction, cloneState, forfeit, newGame, validate, slots, team, won, setupPawns,
 } from '../shared/rules';
 import {
   MAX_UNDOS, UNDO_REPLY_MS, type UndoEntry, historyLimit, resumeTurnMs, undoRefusal,
@@ -63,6 +64,9 @@ interface PendingUndo {
 }
 
 interface RoomData {
+  battle?: Choice;
+  marks?: Mark[];
+  swap?: { from: number; to: number };
   replay?: Replay;
   code: string;
   size: PlayerCount;
@@ -106,6 +110,7 @@ interface Attachment { badgeKey?: string; pid: string; name: string; spectator?:
 const SPEC_TAG = '~spec';
 
 export interface InitBody {
+  battle?: boolean;
   code: string;
   size: PlayerCount;
   matchmade: boolean;
@@ -158,7 +163,7 @@ export class Room extends DurableObject<Env> {
     if (this.data) return json({ error: 'exists' }, 409);
     const now = Date.now();
     this.data = {
-      code: body.code,
+      code: body.code, battle: body.size === 4 && body.battle ? 'Opposite' : undefined,
       size: body.size === 4 ? 4 : 2,
       phase: 'lobby',
       matchmade: !!body.matchmade,
@@ -237,6 +242,7 @@ export class Room extends DurableObject<Env> {
 
     d.lastActive = Date.now();
     this.sendTo(server, { t: 'welcome', seat, room: this.view() });
+    if (d.battle && d.game) this.sendMarks(seat);
     if (d.matchmade && d.phase === 'lobby') this.maybeStartMatchmade();
     else this.broadcastRoom();
     await this.commit();
@@ -304,6 +310,46 @@ export class Room extends DurableObject<Env> {
     d.lastActive = Date.now();
 
     switch (msg.t) {
+      case 'mark': {
+        if (!d.battle || d.phase !== 'playing' || !d.game || !validTarget(d.game, seat, msg.target)) return;
+        const t = msg.target;
+        // Only relay known fields, never arbitrary client payloads.
+        d.marks = toggle(d.marks ?? [], seat, t.type === 'pawn' ? { type: t.type, seat: t.seat } : t.type === 'wall' ? { type: t.type, x: t.x, y: t.y, o: t.o } : { type: t.type, x: t.x, y: t.y });
+        this.sendMarks(seat);
+        return this.commit();
+      }
+      case 'formation': case 'swap': case 'shuffle': case 'answer': {
+        if (!d.battle || d.phase !== 'lobby' || d.matchmade) return;
+        const host = d.seats[d.hostSeat];
+        if (msg.t === 'formation') {
+          if (seat !== d.hostSeat || !['Opposite', 'Parallel', 'Adjacent', 'Random'].includes(msg.choice)) return;
+          d.battle = msg.choice;
+        } else if (msg.t === 'shuffle') {
+          if (seat !== d.hostSeat) return;
+          for (let i = 3; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [d.seats[i], d.seats[j]] = [d.seats[j], d.seats[i]];
+          }
+        } else if (msg.t === 'swap') {
+          const to = msg.to;
+          if (!Number.isInteger(to) || to < 0 || to >= 4 || to === seat || d.swap) return;
+          if (d.seats[to]) {
+            d.swap = { from: seat, to };
+            this.broadcastRoom();
+            return this.commit();
+          }
+          [d.seats[to], d.seats[seat]] = [d.seats[seat], null];
+        } else {
+          if (!d.swap || (seat !== d.swap.to && seat !== d.swap.from)) return;
+          const { from, to } = d.swap;
+          if (msg.yes === true && seat === to) [d.seats[from], d.seats[to]] = [d.seats[to], d.seats[from]];
+        }
+        delete d.swap;
+        d.hostSeat = d.seats.indexOf(host);
+        this.notifySeats();
+        this.broadcastRoom();
+        return this.commit();
+      }
       case 'action': return this.onAction(ws, seat, msg.a, msg.ply);
       case 'emote': return this.onEmote(att.pid, seat, msg.e);
       case 'throw': return this.onThrow(att.pid, seat, msg.s, msg.to);
@@ -341,6 +387,7 @@ export class Room extends DurableObject<Env> {
     if (seat < 0) return;
     const s = d.seats[seat]!;
     if (d.phase === 'lobby' && !d.matchmade) {
+      delete d.swap;
       d.seats[seat] = null;
       this.fixHost();
     } else {
@@ -353,6 +400,24 @@ export class Room extends DurableObject<Env> {
   }
 
   // -------------------------------------------------------------- Actions
+
+  private notifySeats() {
+    const d = this.data!;
+    d.seats.forEach((s, seat) => {
+      if (s?.pid) for (const ws of this.ctx.getWebSockets(s.pid)) this.sendTo(ws, { t: 'welcome', seat, room: this.view() });
+    });
+  }
+
+  // Pings never enter RoomView, live listings or replay events.
+  private sendMarks(sender?: number) {
+    const d = this.data!, f = d.game?.formation;
+    if (!f) return;
+    d.seats.forEach((s, i) => {
+      if (!s?.pid || (sender !== undefined && team(f, sender) !== team(f, i))) return;
+      const marks = (d.marks ?? []).filter(m => team(f, m.seat) === team(f, i));
+      for (const ws of this.ctx.getWebSockets(s.pid)) this.sendTo(ws, { t: 'marks', marks });
+    });
+  }
 
   private async onAction(ws: WebSocket, seat: number, a: Action, ply: number) {
     const d = this.data!;
@@ -368,6 +433,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private async onEmote(pid: string, seat: number, e: string) {
+    if (this.data?.battle && (PHRASES as readonly string[]).includes(e)) return;
     if (!(ALL_EMOTES as readonly string[]).includes(e)) return;
     const now = Date.now();
     if (now - (this.lastEmote.get(pid) ?? 0) < 1200) return;
@@ -398,6 +464,7 @@ export class Room extends DurableObject<Env> {
   }
 
   private onSpectatorEmote(att: Attachment, e: string) {
+    if (this.data?.battle && (PHRASES as readonly string[]).includes(e)) return;
     if (!(ALL_EMOTES as readonly string[]).includes(e)) return;
     if (!this.spectatorEmotes.allow(att.pid, Date.now())) return;
     this.broadcast({ t: 'emote', seat: -1, e: e as Emote, name: att.name });
@@ -405,7 +472,7 @@ export class Room extends DurableObject<Env> {
 
   private async onAddBot(ws: WebSocket, seat: number, target: number, level: BotLevel) {
     const d = this.data!;
-    if (d.phase !== 'lobby' || seat !== d.hostSeat || d.matchmade) return this.err(ws, 'forbidden', 'Only the host can add bots.');
+    if (d.phase !== 'lobby' || seat !== d.hostSeat || d.matchmade || d.battle) return this.err(ws, 'forbidden', 'Only the host can add bots.');
     if (!Number.isInteger(target) || target < 0 || target >= d.size) return;
     if (!ONLINE_BOT_LEVELS.includes(level)) return;
     const cur = d.seats[target];
@@ -426,6 +493,7 @@ export class Room extends DurableObject<Env> {
         try { s.close(4001, 'kicked'); } catch { /* ignore */ }
       }
     }
+    delete d.swap;
     d.seats[target] = null;
     this.broadcastRoom();
     await this.commit();
@@ -434,7 +502,8 @@ export class Room extends DurableObject<Env> {
   private async onStart(ws: WebSocket, seat: number) {
     const d = this.data!;
     if (d.phase !== 'lobby' || seat !== d.hostSeat) return this.err(ws, 'forbidden', 'Only the host can start.');
-    this.fillWithBots();
+    if (d.battle && (d.matchmade || d.seats.some(s => !s?.connected || s.bot || s.left))) return this.err(ws, 'incomplete', 'Team Battle requires four connected players.');
+    if (!d.battle) this.fillWithBots();
     this.startGame();
     await this.commit();
   }
@@ -446,6 +515,10 @@ export class Room extends DurableObject<Env> {
     const humansWaiting = d.seats.every((s, i) =>
       !s || s.bot || s.left || !s.connected || d.rematch.includes(i));
     const anyHuman = d.seats.some((s) => s && !s.bot && !s.left && s.connected);
+    if (d.battle && d.seats.some(s => !s?.connected || s.bot || s.left)) {
+      this.broadcastRoom();
+      return this.commit();
+    }
     if (humansWaiting && anyHuman) {
       // Players who are gone get replaced with bots.
       d.seats.forEach((s, i) => {
@@ -465,6 +538,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     const s = d.seats[seat]!;
     if (d.phase === 'lobby' && !d.matchmade) {
+      delete d.swap;
       d.seats[seat] = null;
       this.fixHost();
     } else if (d.phase === 'playing' && d.game && d.game.winner === null) {
@@ -560,6 +634,7 @@ export class Room extends DurableObject<Env> {
     const history = d.history ?? [];
     const i = undoTarget(history, seat);
     if (i < 0 || !d.game) { this.undoFailed(null, 'cancelled'); return; }
+    if (d.marks) { delete d.marks; this.sendMarks(); }
     d.game = history[i].before;
     d.counters = history[i].counters;
     append(d.replay, { t: 'undo', seat, state: cloneState(d.game) });
@@ -598,6 +673,11 @@ export class Room extends DurableObject<Env> {
 
     if (d.phase === 'lobby' && d.joinDeadline && now >= d.joinDeadline) {
       d.joinDeadline = null;
+      if (d.battle) {
+        this.broadcast({ t: 'error', code: 'kicked', message: 'Not all four players connected. Please queue again.' });
+        await this.destroy();
+        return;
+      }
       if (d.seats.some((s) => s && !s.bot)) {
         this.fillWithBots();
         this.startGame();
@@ -684,7 +764,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     if (!d.matchmade || d.phase !== 'lobby') return;
     const joined = d.seats.filter((s) => s && !s.bot).length;
-    if (joined >= d.reserved.length) {
+    if (joined >= d.reserved.length && (!d.battle || d.seats.every(s => s?.connected && !s.left && !s.bot))) {
       this.fillWithBots();
       this.startGame();
     } else {
@@ -694,11 +774,20 @@ export class Room extends DurableObject<Env> {
 
   private startGame() {
     const d = this.data!;
+    if (d.battle && !d.game) {
+      if (d.battle === 'Random') d.battle = (['Opposite', 'Adjacent', 'Parallel'] as const)[Math.floor(Math.random() * 3)];
+      const order = slots[d.battle];
+      d.seats = order.map(i => d.seats[i]);
+      d.hostSeat = order.indexOf(d.hostSeat);
+      delete d.swap;
+    }
     d.phase = 'playing';
     d.game = newGame(d.size);
     d.counters = d.seats.map(() => ({ walls: 0, jumps: 0 }));
     d.owners = d.seats.map(s => s && !s.bot ? s.badgeKey ?? null : null);
     d.rematch = [];
+    if (d.battle && d.battle !== 'Random') setupPawns(d.game, d.battle);
+    delete d.marks;
     d.queued = false;
     d.joinDeadline = null;
     d.gameStartedAt = Date.now();
@@ -706,6 +795,7 @@ export class Room extends DurableObject<Env> {
     d.game.turn = d.round % d.size;
     d.round++;
     d.replay = beginReplay(d.game.turn, d.seats.map(s => s?.name ?? '?'), {
+      formation: d.game.formation,
       mode: d.matchmade ? 'quick' : 'friends',
       seats: d.seats.map(s => ({ cos: s?.cos, bot: !!s?.bot })),
     });
@@ -721,6 +811,7 @@ export class Room extends DurableObject<Env> {
       s.disconnectedAt = !s.bot && !s.connected && !s.left ? now : null;
     });
     this.scheduleTurn();
+    if (d.battle && d.round === 1) this.notifySeats();
     this.broadcastRoom();
     const bots = d.seats.map((_, i) => (this.realBot(i) ? i : -1)).filter((i) => i >= 0);
     if (bots.length) this.botSay(bots[Math.floor(Math.random() * bots.length)], 'hello');
@@ -737,6 +828,7 @@ export class Room extends DurableObject<Env> {
       else if (Math.abs(a.x - from.x) + Math.abs(a.y - from.y) > 1) d.counters[seat].jumps++;
     }
     applyAction(d.game!, seat, a);
+    if (d.marks?.length) { d.marks = expire(d.game!, d.marks, seat); this.sendMarks(); }
     const history = d.history ?? [];
     history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before, counters });
     d.history = history.slice(-historyLimit(d.size));
@@ -794,6 +886,7 @@ export class Room extends DurableObject<Env> {
     append(d.replay, { t: 'out', seat });
     const wasActive = d.game!.turn === seat;
     forfeit(d.game!, seat);
+    if (d.marks?.length) { d.marks = expire(d.game!, d.marks, seat); this.sendMarks(); }
     if (d.game!.winner !== null) this.endGame();
     else if (wasActive) this.scheduleTurn();
     this.broadcastRoom();
@@ -842,6 +935,7 @@ export class Room extends DurableObject<Env> {
       job.match = {
         resultId: crypto.randomUUID(), endedAt: d.lastActive,
         code: d.code, size: d.size, matchmade: d.matchmade, seats,
+        winners: d.battle ? seats.map((_, i) => i).filter(i => won(game, i)) : undefined,
         winner: game.winner, plies: game.ply, startedAt: d.gameStartedAt,
       };
       (d.pending ??= []).push(job);
@@ -1022,6 +1116,7 @@ export class Room extends DurableObject<Env> {
       size: d.size,
       phase: d.phase,
       matchmade: d.matchmade,
+      battle: d.battle, swap: d.swap,
       hostSeat: d.hostSeat,
       seats: d.seats.map((s, i) => s ? {
         name: s.name, bot: s.bot, level: s.bot ? s.level : undefined,
