@@ -1,6 +1,16 @@
 {
-  "latest": "1.11.0",
+  "latest": "1.11.1",
   "releases": [
+    {
+      "version": "1.11.1",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "kind": "fix",
+          "text": "Keep bots moving toward the goal when they run out of walls"
+        }
+      ]
+    },
     {
       "version": "1.11.0",
       "date": "2026-12-21",
@@ -194,16 +204,6 @@
         {
           "kind": "new",
           "text": "Pick a background pattern from the 🎨 button: polka dots, confetti, a board motif, comic halftone, or shuffle"
-        }
-      ]
-    },
-    {
-      "version": "1.2.0",
-      "date": "2026-12-04",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Undo a move when the opponents agree"
         }
       ]
     }
