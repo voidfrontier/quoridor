@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Tournament Hub** lets you host or join 1v1 tournaments in five formats, follow live brackets, and earn profile trophies. ([#51](https://github.com/voidfrontier/quoridor/pull/51), [cca0e3a](https://github.com/voidfrontier/quoridor/commit/cca0e3a55c3e6dad3f22d847611f1cbad9b94a0b))
+
 ## [1.11.0](https://github.com/voidfrontier/quoridor/compare/v1.10.0...v1.11.0) (2026-12-21)
 
 ### Features
