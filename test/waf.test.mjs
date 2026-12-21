@@ -88,17 +88,19 @@ it('keeps the path block rule scoped to the host and listed paths and prefixes',
   );
 });
 
-it('limits writes to room creation, presence, badge sessions and community items', () => {
+it('limits writes to room creation, presence, badge sessions, tournaments and community items', () => {
   expect([...table].filter(([path, verbs]) => path.startsWith('/api/') && verbs !== 'GET')).toEqual([
     ['/api/rooms', 'POST'],
     ['/api/presence', 'GET, POST'],
     ['/api/achievements', 'GET, POST'],
+    ['/api/cups', 'GET, POST'],
+    ['/api/cups/{id}', 'GET, POST'],
     ['/api/community/{id}', 'GET, PUT, DELETE'],
   ]);
   expect(methods).toBe(
     `(http.host eq "sekat.gsphomelab.org" and (
     not http.request.method in {"GET" "HEAD" "POST" "PUT" "DELETE"}
-    or (http.request.method eq "POST" and not http.request.uri.path in {"/api/rooms" "/api/presence" "/api/achievements"})
+    or (http.request.method eq "POST" and not http.request.uri.path in {"/api/rooms" "/api/presence" "/api/achievements" "/api/cups"} and not starts_with(http.request.uri.path, "/api/cups/"))
     or (http.request.method in {"PUT" "DELETE"} and not starts_with(http.request.uri.path, "/api/community/"))
   ))`.replace(/\s+/g, ' '),
   );

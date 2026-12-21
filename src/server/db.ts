@@ -12,6 +12,7 @@ export interface MatchRecord {
   seats: { pid: string | null; name: string; bot: boolean; contribution?: Contribution }[];
   winner: number | null;
   plies: number;
+  multiplier?: number;
   startedAt: number;
   /** Present for unrated Team Battle, excluding forfeited seats. */
   winners?: number[];
@@ -21,12 +22,12 @@ const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
 
 /** Rating changes per seat. Only games between at least two humans are rated. */
 export function ratingChanges(
-  ratings: (number | null)[], winner: number | null,
+  ratings: (number | null)[], winner: number | null, multiplier = 1,
 ): number[] {
   const out = ratings.map(() => 0);
   const humans = ratings.map((r, i) => (r === null ? -1 : i)).filter((i) => i >= 0);
   if (winner === null || ratings[winner] === null || humans.length < 2) return out;
-  const k = ratings.length === 2 ? 32 : 16;
+  const k = ratings.length === 2 ? 32 * multiplier : 16;
   for (const i of humans) {
     if (i === winner) continue;
     const d = Math.round(k * (1 - expected(ratings[winner]!, ratings[i]!)));
@@ -51,7 +52,7 @@ export async function recordMatch(env: Env, m: MatchRecord) {
       ratings[h.seat] = rows.results.find((r) => r.id === h.pid)?.rating ?? 1000;
     }
   }
-  const deltas = ratingChanges(ratings, m.winners ? null : m.winner);
+  const deltas = ratingChanges(ratings, m.winners ? null : m.winner, m.multiplier);
 
   const insert = await env.DB.prepare(
     `INSERT INTO matches (room_code, size, matchmade, winner_seat, plies, players, started_at, ended_at, result_id)
@@ -108,14 +109,20 @@ export async function leaderboard(env: Env) {
 }
 
 export async function profile(env: Env, pid: string) {
-  const p = await env.DB.prepare(
-    `SELECT name, rating, games, wins FROM players WHERE id = ?1`,
-  ).bind(pid).first();
-  if (!p) return null;
+  const row = await env.DB.prepare(
+    `SELECT p.name, p.rating, p.games, p.wins,
+       (SELECT json_group_array(json_object('id', id, 'title', title, 'ended', ended))
+          FROM (SELECT id,title,ended FROM cups WHERE champion=?1 ORDER BY ended DESC LIMIT 10)) AS trophies
+     FROM (SELECT ?1 AS pid) AS guest LEFT JOIN players p ON p.id=guest.pid`,
+  ).bind(pid).first<{ name: string | null; rating: number; games: number; wins: number; trophies: string }>();
+  if (!row) return null;
+  const trophies = JSON.parse(row.trophies);
+  if (!row.name && !trophies.length) return null;
+  const p = row.name ? row : { rating: 1000, games: 0, wins: 0 };
   const recent = await env.DB.prepare(
     `SELECT m.size, m.ended_at AS endedAt, mp.won, mp.rating_change AS ratingChange, m.players
      FROM match_players mp JOIN matches m ON m.id = mp.match_id
      WHERE mp.player_id = ?1 ORDER BY mp.match_id DESC LIMIT 10`,
   ).bind(pid).all();
-  return { ...p, recent: recent.results };
+  return { ...p, trophies, recent: recent.results };
 }

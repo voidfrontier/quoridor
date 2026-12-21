@@ -18,6 +18,7 @@ export interface AlarmSeat {
 
 export interface AlarmRoom {
   phase: string;
+  cup?: string;
   joinDeadline: number | null;
   turnDeadline: number | null;
   botAt: number | null;
@@ -36,7 +37,7 @@ export function nextAlarmAt(d: AlarmRoom, idleMs: number, now: number, occupied 
   // the alarm handler ignores the rest, so counting them would re-fire it forever.
   if (d.phase === 'playing') {
     for (const s of d.seats) {
-      if (s && !s.bot && !s.left && s.disconnectedAt) times.push(s.disconnectedAt + RECONNECT_MS);
+      if (s && !s.bot && !s.left && s.disconnectedAt) times.push(s.disconnectedAt + (d.cup ? 120000 : RECONNECT_MS));
     }
   } else if (!occupied) {
     times.push(d.lastActive + idleMs + 1000);

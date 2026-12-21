@@ -77,6 +77,7 @@ export interface Mark { seat: number; target: Target }
 export interface RoomView {
   battle?: Choice;
   swap?: { from: number; to: number };
+  tournament?: { deadline: number | null };
   code: string;
   size: PlayerCount;
   phase: RoomPhase;

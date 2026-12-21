@@ -137,7 +137,7 @@ export async function fetchLeaderboard(): Promise<LeaderRow[]> {
   return r.json();
 }
 
-export async function fetchProfile(id: string): Promise<{ rating: number; games: number; wins: number } | null> {
+export async function fetchProfile(id: string): Promise<{ trophies?: {id:string; title:string; ended:number}[]; rating: number; games: number; wins: number } | null> {
   const r = await fetch(`/api/profile/${id}`);
   if (!r.ok) return null;
   return r.json();

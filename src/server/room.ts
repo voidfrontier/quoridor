@@ -72,6 +72,7 @@ interface RoomData {
   code: string;
   size: PlayerCount;
   phase: RoomPhase;
+  cup?: string;
   matchmade: boolean;
   reserved: { pid: string; name: string }[];
   seats: (Seat | null)[];
@@ -112,6 +113,7 @@ const SPEC_TAG = '~spec';
 
 export interface InitBody {
   battle?: boolean;
+  cup?: string; wait?: number; first?: number;
   code: string;
   size: PlayerCount;
   matchmade: boolean;
@@ -165,6 +167,7 @@ export class Room extends DurableObject<Env> {
     const now = Date.now();
     this.data = {
       code: body.code, battle: body.size === 4 && body.battle ? 'Opposite' : undefined,
+      cup: body.cup,
       size: body.size === 4 ? 4 : 2,
       phase: 'lobby',
       matchmade: !!body.matchmade,
@@ -174,11 +177,11 @@ export class Room extends DurableObject<Env> {
       game: null,
       turnDeadline: null,
       botAt: null,
-      joinDeadline: body.matchmade ? now + MATCH_JOIN_MS : null,
+      joinDeadline: body.matchmade ? now + (body.wait ? body.wait * 1000 : MATCH_JOIN_MS) : null,
       rematch: [],
       lastActive: now,
       gameStartedAt: 0,
-      round: 0,
+      round: body.first ?? 0,
     };
     await this.commit();
     return json({ ok: true });
@@ -282,7 +285,7 @@ export class Room extends DurableObject<Env> {
     }
     if (d.phase !== 'lobby') return -1;
     if (d.matchmade && !d.reserved.some((r) => r.pid === pid)) return -1;
-    const free = d.seats.findIndex((s) => s === null);
+    const free = d.cup ? d.reserved.findIndex(r => r.pid === pid) : d.seats.findIndex((s) => s === null);
     if (free < 0) return -1;
     d.seats[free] = {
       pid, name, badgeKey, bot: false, level: 'medium', takeover: false, connected: true,
@@ -303,6 +306,7 @@ export class Room extends DurableObject<Env> {
     if (!att) return;
     if (msg.t === 'ping') { this.sendTo(ws, { t: 'pong', now: Date.now() }); return; }
     if (att.spectator) {
+      if (d.cup && msg.t !== 'leave') return;
       // Watchers can only cheer.
       if (msg.t === 'emote') this.onSpectatorEmote(att, msg.e);
       if (msg.t === 'throw') this.onSpectatorThrow(att, msg.s, msg.to);
@@ -358,9 +362,9 @@ export class Room extends DurableObject<Env> {
       case 'emote': return this.onEmote(att.pid, seat, msg.e);
       case 'throw': return this.onThrow(att.pid, seat, msg.s, msg.to);
       case 'addBot': return this.onAddBot(ws, seat, msg.seat, msg.level);
-      case 'kick': return this.onKick(ws, seat, msg.seat);
-      case 'start': return this.onStart(ws, seat);
-      case 'rematch': return this.onRematch(seat);
+      case 'kick': if (d.cup) return; return this.onKick(ws, seat, msg.seat);
+      case 'start': if (d.cup) return; return this.onStart(ws, seat);
+      case 'rematch': if (d.cup) return; return this.onRematch(seat);
       case 'leave': return this.onLeave(ws, seat);
       case 'resign': return this.onResign(seat);
       case 'undo': return this.onUndo(ws, seat);
@@ -682,7 +686,16 @@ export class Room extends DurableObject<Env> {
         await this.destroy();
         return;
       }
-      if (d.seats.some((s) => s && !s.bot)) {
+      if (d.cup) {
+        const winner = d.seats.findIndex(s => s?.connected && !s.left);
+        d.phase = 'ended';
+        d.pending = [{ attempts: 0, nextAt: now, match: {
+          resultId: crypto.randomUUID(), endedAt: now, code: d.code, size: 2,
+          matchmade: true, seats: d.reserved.map(r => ({ ...r, bot: false })),
+          winner: winner < 0 ? null : winner, startedAt: 0, plies: 0,
+        } }];
+        this.broadcastRoom();
+      } else if (d.seats.some((s) => s && !s.bot)) {
         this.fillWithBots();
         this.startGame();
       } else {
@@ -695,7 +708,8 @@ export class Room extends DurableObject<Env> {
       // Reconnect windows: hand the seat to a bot.
       d.seats.forEach((s, seat) => {
         if (s && !s.bot && !s.left && !s.connected && s.disconnectedAt
-            && now - s.disconnectedAt >= RECONNECT_MS) {
+            && now - s.disconnectedAt >= (d.cup ? 120000 : RECONNECT_MS)) {
+          if (d.cup) { this.forfeitSeat(seat); return; }
           append(d.replay, { t: 'control', seat, bot: true });
           s.takeover = true;
           s.bot = true;
@@ -732,7 +746,7 @@ export class Room extends DurableObject<Env> {
 
     // Watchers alone don't keep a finished room alive.
     if (!d.pending?.length && d.phase !== 'playing' && !this.hasPlayers()
-        && now - d.lastActive >= IDLE_MS) {
+        && !(d.cup && d.joinDeadline) && now - d.lastActive >= IDLE_MS) {
       await this.destroy();
       return;
     }
@@ -768,7 +782,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data!;
     if (!d.matchmade || d.phase !== 'lobby') return;
     const joined = d.seats.filter((s) => s && !s.bot).length;
-    if (joined >= d.reserved.length && (!d.battle || d.seats.every(s => s?.connected && !s.left && !s.bot))) {
+    if (joined >= d.reserved.length && ((!d.battle && !d.cup) || d.seats.every(s => s?.connected && !s.left && !s.bot))) {
       this.fillWithBots();
       this.startGame();
     } else {
@@ -967,7 +981,7 @@ export class Room extends DurableObject<Env> {
     const d = this.data;
     if (!d) return null;
     const now = Date.now();
-    let at = nextAlarmAt(d, IDLE_MS, now, !!d.pending?.length || (d.phase !== 'playing' && this.hasPlayers()));
+    let at = nextAlarmAt(d, IDLE_MS, now, !!d.pending?.length || !!(d.cup && d.joinDeadline) || (d.phase !== 'playing' && this.hasPlayers()));
     for (const job of d.pending ?? []) {
       // Leave a recovery alarm even if the object is evicted mid-write.
       const retry = job.nextAt > now ? job.nextAt : now + 30_000;
@@ -1000,7 +1014,14 @@ export class Room extends DurableObject<Env> {
   private async flushResult(job: PendingResult) {
     if (job.match) {
       try {
-        const awards = await recordMatch(this.env, job.match);
+        const cup = this.data?.cup;
+        const awards = cup ? [] : await recordMatch(this.env, job.match);
+        if (cup) {
+          const response = await this.env.CUP.getByName(cup).fetch('https://cup/result', {
+            method: 'POST', body: JSON.stringify(job.match),
+          });
+          if (!response.ok) throw Error('Tournament result pending');
+        }
         delete job.match;
         for (const award of awards) {
           for (const ws of this.ctx.getWebSockets(award.pid)) {
@@ -1057,7 +1078,7 @@ export class Room extends DurableObject<Env> {
   /** Quick Match games are always public; room-code games only if the host said so. */
   private isPublic(): boolean {
     const d = this.data!;
-    return d.matchmade || !!d.listed;
+    return !d.cup && (d.matchmade || !!d.listed);
   }
 
   /**
@@ -1122,6 +1143,7 @@ export class Room extends DurableObject<Env> {
       matchmade: d.matchmade,
       battle: d.battle, swap: d.swap,
       hostSeat: d.hostSeat,
+      tournament: d.cup ? { deadline: d.joinDeadline } : undefined,
       seats: d.seats.map((s, i) => s ? {
         name: s.name, bot: s.bot, level: s.bot ? s.level : undefined,
         connected: s.bot ? true : s.connected, takeover: s.takeover,

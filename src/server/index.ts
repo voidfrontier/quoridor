@@ -8,12 +8,14 @@ import type { Env } from './env';
 import { community } from './community';
 import type { InitBody } from './room';
 
+export { Tournament } from './tournament';
 export { Room } from './room';
 export { Matchmaker } from './matchmaker';
 export { Presence } from './presence';
 
 export default {
   async scheduled(_controller, env) {
+    await env.DB.prepare('DELETE FROM cup_bonus WHERE day < ?').bind(Math.floor(Date.now()/86400000)-2).run();
     await env.DB.prepare('DELETE FROM replays WHERE expires <= ?').bind(Date.now()).run();
   },
 
@@ -22,6 +24,24 @@ export default {
     const p = url.pathname;
     try {
       if (p === '/api/achievements') return await badgeApi(req, env.DB);
+      if (p === '/api/cups' && req.method === 'GET') {
+        const phase = url.searchParams.get('phase') === 'Live' ? 'Live' : 'Open';
+        const key = new Request(url.origin + p + '?phase=' + phase);
+        const hit = await caches.default.match(key).catch(() => undefined);
+        if (hit) return hit;
+        const rows = await env.DB.prepare(
+          'SELECT id,title,format,start FROM cups WHERE phase=? ORDER BY start LIMIT 40',
+        ).bind(phase).all();
+        const response = Response.json(rows.results, { headers: { 'Cache-Control': 'public, max-age=10' } });
+        ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => undefined));
+        return response;
+      }
+      if (p === '/api/cups' && req.method === 'POST') {
+        const id = randomCode(10);
+        return env.CUP.getByName(id).fetch(new Request('https://cup/create?id='+id, req));
+      }
+      const cup = p.match(/^\/api\/cups\/([A-Z0-9]{10})$/);
+      if (cup) return env.CUP.getByName(cup[1]).fetch(new Request('https://cup/user'+url.search, req));
       if (p === '/api/health') return json({ ok: true });
       if (p === '/api/community' || p.startsWith('/api/community/')) return await community(req, env.DB);
 

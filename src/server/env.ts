@@ -1,4 +1,5 @@
 export interface Env {
+  CUP: DurableObjectNamespace;
   ROOM: DurableObjectNamespace;
   MATCHMAKER: DurableObjectNamespace;
   PRESENCE: DurableObjectNamespace;
