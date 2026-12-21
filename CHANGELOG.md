@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- **Bots** now favor the shortest safe route when they run out of walls and avoid giving opponents easy jumps when an equally short route is available. ([#52](https://github.com/voidfrontier/quoridor/pull/52), [8c81b04](https://github.com/voidfrontier/quoridor/commit/8c81b04ab3bc3cfcdf5203a7b53d8817bd21f149))
+
 ## [1.11.0](https://github.com/voidfrontier/quoridor/compare/v1.10.0...v1.11.0) (2026-12-21)
 
 ### Features
