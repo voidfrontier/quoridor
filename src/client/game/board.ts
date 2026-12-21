@@ -1,6 +1,8 @@
 // PixiJS board: renders the game state, animates every move and wall with
 // GSAP, and turns pointer input into actions.
 
+import { choreograph, danceTrack } from './dances';
+import { danceArt, isFantasy } from './dance-art';
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
 import { key } from '../../shared/team';
@@ -8,7 +10,7 @@ import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
 import { evolution, evolutionStage } from '../../shared/evolution';
 import { accessoryArt, encodeWear, type Accessories } from '../../shared/accessories';
-import { type Shape, type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, blossom, hatArt, wallArt } from '../../shared/cosmetics';
+import { type Shape, type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves, team, won,
@@ -987,195 +989,137 @@ export class BoardView {
     burst(0); burst(600); burst(1300);
   }
 
-  private fantasyDance(p: PawnSprite, id: string) {
-    p.setMood('happy', 5000);
-    const layer = p.slots.effect.addChild(new Container());
-    const dragon = id === 'awakening';
-    const flowers = id === 'blossoms';
-    const count = dragon ? 1 : 10;
-    const pieces = Array.from({ length: count }, (_, i) => {
-      const piece = layer.addChild(new Graphics());
-      if (dragon) {
-        drawShapes(piece, hatArt('dragon', 2), SEAT_COLORS[p.seat]);
-        piece.pivot.set(0, -48);
-        piece.scale.set(0.58);
-      } else if (flowers) drawShapes(piece, blossom(0, 0, 4), 0);
-      else piece.poly([0,-12,3,-3,9,0,3,3,0,12,-3,3,-9,0,-3,-3])
-        .fill(i % 2 ? 0xffdd66 : 0x7defff);
-      return piece;
-    });
-    const flame = layer.addChild(new Graphics());
-    flame.poly([0,0,14,-7,12,-3,31,-6,20,1,26,5,10,4]).fill(0xff632d)
-      .poly([0,0,18,-2,10,2]).fill(0xffdd46);
-    const pose = (progress: number) => {
-      const angle = progress * Math.PI * 4;
-      pieces.forEach((piece, i) => {
-        const a = angle + i * Math.PI * 2 / count;
-        const radius = dragon ? 46 : flowers ? 47 : 39 + progress * 35;
-        piece.position.set(Math.cos(a) * radius, Math.sin(a) * radius * (dragon ? 0.58 : 1) - 7);
-        if (!dragon) piece.rotation = a;
-      });
-      flame.visible = dragon && progress > 0.91;
-      flame.position.set(pieces[0].x + 8, pieces[0].y);
-    };
-    if (this.reducedMotion.matches) {
-      pose(1);
-      return;
-    }
-    pose(0);
-    const clock = { value: 0 };
-    this.victoryDance = this.timeline({ onComplete: () => layer.destroy({ children: true }) })
-      .to(clock, { value: 1, duration: 2, ease: 'power1.inOut', onUpdate: () => pose(clock.value) })
-      .to(layer, { alpha: 0, duration: 0.35 });
-  }
-
-  /** Victory dances (catalog in shared/cosmetics.ts; previews in wardrobe.css). */
   private dance(p: PawnSprite, id: string) {
-    if (id === 'awakening' || id === 'supernova' || id === 'blossoms') {
-      this.fantasyDance(p, id);
+    this.victoryDance?.kill();
+    p.setMood('happy', isFantasy(id) ? 5000 : 6000);
+    if (this.reducedMotion.matches) {
+      // Keep the static fantasy finale. Its graphics are owned by this pawn.
+      if (isFantasy(id)) danceArt(id, p.slots, COLORS[p.seat]).render({ ...danceTrack(), progress: 1 });
       return;
     }
     const r0 = -this.viewRotation;
     const col = SEAT_COLORS[p.seat];
-    p.hopping = true;
-    p.setMood('happy', 6000);
+    const rainbow = [0xff5a5f, 0xffc93c, 0x59d86b, 0x3ec1ff, 0x8f63ff, 0xff6fcf];
+    let n = 0;
+    const track = danceTrack();
+    const art = danceArt(id, p.slots, COLORS[p.seat]);
+    p.hopping = !isFantasy(id);
     const done = () => {
+      art.destroy();
+      if (p.root.destroyed) return;
       p.hopping = false;
-      p.sway = 0;
-      p.lift = 0;
+      p.lift = p.sway = 0;
       p.body.rotation = r0;
       p.body.scale.set(1);
+      if (id === 'meltdown') p.applyJelly(rest);
     };
-    const tl = this.timeline({ onComplete: done });
+    const tl = this.timeline({
+      onComplete: done,
+      onInterrupt: done,
+      onUpdate: () => {
+        if (p.root.destroyed) return;
+        if (id === 'meltdown') p.applyJelly({ ...track.jelly });
+        art.render(track);
+      },
+    });
     this.victoryDance = tl;
-    switch (id) {
-      case 'prism':
-      case 'grove':
-      case 'eclipse': {
-        const theme = mythicDance(id)!;
-        const orbit = id === 'eclipse';
-        const height = orbit ? 62 : id === 'grove' ? 46 : 30;
-        for (let step = 0; step < 3; step++) {
-          const side = step === 1 ? -1 : 1;
-          tl.to(p, { sway: id === 'grove' ? 0 : side * 24, lift: height + step * 8, duration: 0.42, ease: 'sine.out' })
-            .to(p.body, { rotation: r0 + (orbit ? Math.PI * 2 * (step + 1) : side * 0.45), duration: 0.42 }, '<')
-            .add(() => {
-              if (this.reducedMotion.matches) return;
-              for (let i = 0; i < theme.points; i++) {
-                const a = i * 2 * Math.PI / theme.points + step;
-                this.magic.spawn({
-                  x: p.root.x + p.body.x, y: p.root.y + p.body.y,
-                  vx: 110 * Math.cos(a), vy: 100 * Math.sin(a) - 30, gravity: 90,
-                  color: theme.colors[i % 2], shape: theme.shape, size: 13, spin: side * 5, life: 0.62,
-                });
-              }
-            })
-            .to(p, { lift: 0, sway: 0, duration: 0.34, ease: 'sine.in' });
-          if (!orbit) tl.to(p.body, { rotation: r0, duration: 0.34 }, '<');
-        }
-        break;
-      }
-      case 'wiggle':
-        for (let i = 0; i < 8; i++) {
-          const d = i % 2 ? -1 : 1;
-          tl.to(p, { sway: 16 * d, lift: 14, duration: 0.16, ease: 'sine.inOut' })
-            .to(p.body, { rotation: r0 + 0.35 * d, duration: 0.16, ease: 'sine.inOut' }, '<')
-            .to(p, { lift: 0, duration: 0.12, ease: 'power2.in' });
-        }
-        tl.to(p, { sway: 0, duration: 0.15 }).to(p.body, { rotation: r0, duration: 0.15 }, '<');
-        break;
-      case 'jelly':
-        for (let i = 0; i < 6; i++) {
-          tl.to(p.body.scale, { x: 1.45, y: 0.6, duration: 0.14, ease: 'power2.out' })
-            .to(p.body.scale, { x: 0.7, y: 1.4, duration: 0.14, ease: 'power2.inOut' })
-            .to(p, { lift: 30, duration: 0.14, ease: 'power2.out' }, '<')
-            .to(p, { lift: 0, duration: 0.16, ease: 'bounce.out' });
-        }
-        tl.to(p.body.scale, { x: 1, y: 1, duration: 0.5, ease: 'elastic.out(1.4, 0.3)' });
-        break;
-      case 'flip':
-        for (let i = 0; i < 3; i++) {
-          tl.to(p.body.scale, { x: 1.25, y: 0.75, duration: 0.1 })
-            .to(p, { lift: 120, duration: 0.3, ease: 'power2.out' })
-            .to(p.body.scale, { x: 0.9, y: 1.1, duration: 0.1 }, '<')
-            .to(p.body, { rotation: `-=${Math.PI * 2}`, duration: 0.55, ease: 'power1.inOut' }, '<')
-            .to(p, { lift: 0, duration: 0.25, ease: 'power2.in' }, '-=0.25')
-            .add(() => { sfx.land(); this.dust(p.root.x, p.root.y + 18, col, 10); });
-        }
-        break;
-      case 'disco': {
-        const rainbow = [0xff5a5f, 0xffc93c, 0x59d86b, 0x3ec1ff, 0x8f63ff, 0xff6fcf];
-        for (let i = 0; i < 10; i++) {
-          const d = i % 2 ? -1 : 1;
-          tl.to(p, { sway: 12 * d, lift: 18, duration: 0.15, ease: 'power1.out' })
-            .to(p.body, { rotation: r0 + 0.25 * d, duration: 0.15 }, '<')
-            .add(() => {
-              for (let k = 0; k < 6; k++) {
-                const a = Math.random() * Math.PI * 2;
-                this.fx.spawn({
-                  x: p.root.x, y: p.root.y - 70, vx: Math.cos(a) * 220, vy: Math.sin(a) * 220,
-                  size: 9, color: rainbow[(i + k) % rainbow.length], life: 0.6, gravity: 0, shape: 'star',
-                });
-              }
-            })
-            .to(p, { lift: 0, duration: 0.12 });
-        }
-        tl.to(p, { sway: 0, duration: 0.1 }).to(p.body, { rotation: r0, duration: 0.1 }, '<');
-        break;
-      }
-      case 'tornado': {
-        let n = 0;
-        tl.to(p, { lift: 90, duration: 1.4, ease: 'power2.inOut' })
-          .to(p.body, {
-            rotation: r0 + Math.PI * 12, duration: 1.8, ease: 'power2.inOut',
-            onUpdate: () => {
-              if (n++ % 2) return;
-              const a = n * 0.7;
-              this.fx.spawn({
-                x: p.root.x + Math.cos(a) * 44, y: p.root.y - p.lift + Math.sin(a) * 14, vx: -Math.sin(a) * 120, vy: -60,
-                size: 7, color: n % 4 ? 0xffffff : col, life: 0.5, gravity: 0, shape: 'circle',
+    choreograph(
+      tl,
+      id,
+      p,
+      track,
+      (cue, i = 0) => {
+        switch (cue) {
+          case 'magic': {
+            const theme = mythicDance(id)!;
+            const step = i;
+            const side = step === 1 ? -1 : 1;
+            if (this.reducedMotion.matches) return;
+            for (let i = 0; i < theme.points; i++) {
+              const a = (i * 2 * Math.PI) / theme.points + step;
+              this.magic.spawn({
+                x: p.root.x + p.body.x,
+                y: p.root.y + p.body.y,
+                vx: 110 * Math.cos(a),
+                vy: 100 * Math.sin(a) - 30,
+                gravity: 90,
+                color: theme.colors[i % 2],
+                shape: theme.shape,
+                size: 13,
+                spin: side * 5,
+                life: 0.62,
               });
-            },
-          }, '<')
-          .to(p.body.scale, { x: 0.7, y: 1.3, duration: 0.9, yoyo: true, repeat: 1 }, '<')
-          .to(p, { lift: 0, duration: 0.35, ease: 'bounce.out' })
-          .add(() => { this.shake(8); this.dust(p.root.x, p.root.y + 18, col, 18); })
-          .set(p.body, { rotation: r0 });
-        break;
-      }
-      case 'rocket': {
-        let n = 0;
-        tl.to(p.body.scale, { x: 1.3, y: 0.65, duration: 0.35, ease: 'power2.in' })
-          .to(p, { sway: 2, duration: 0.03, yoyo: true, repeat: 7 }, '<')
-          .add(() => { sfx.jump(); this.shake(6); })
-          .to(p.body.scale, { x: 0.75, y: 1.35, duration: 0.15 })
-          .to(p, {
-            lift: 260, duration: 0.7, ease: 'power3.out',
-            onUpdate: () => {
-              for (let k = 0; k < 2; k++) {
-                this.fx.spawn({
-                  x: p.root.x + (Math.random() - 0.5) * 24, y: p.root.y - p.lift + 30, vx: (Math.random() - 0.5) * 80,
-                  vy: 160 + Math.random() * 120, size: 10 + Math.random() * 8,
-                  color: n++ % 3 ? 0xff7b29 : 0xffd23f, life: 0.45, gravity: 0, shape: 'circle',
-                });
-              }
-            },
-          }, '<')
-          .add(() => this.sparkle(p.root.x, p.root.y - 260, col, 30))
-          .to(p, { lift: 0, duration: 0.55, ease: 'bounce.out', delay: 0.15 })
-          .to(p.body.scale, { x: 1, y: 1, duration: 0.4, ease: 'elastic.out(1.2, 0.4)' });
-        break;
-      }
-      default:
-        // Happy Hop: the original bounce and spin.
-        tl.add(this.timeline({ repeat: 5 })
-          .to(p, { lift: 60, duration: 0.25, ease: 'power2.out' })
-          .to(p.body.scale, { x: 0.85, y: 1.2, duration: 0.25 }, '<')
-          .to(p, { lift: 0, duration: 0.22, ease: 'bounce.out' })
-          .to(p.body.scale, { x: 1.2, y: 0.85, duration: 0.1 })
-          .to(p.body.scale, { x: 1, y: 1, duration: 0.1 }));
-        tl.to(p.body, { rotation: `+=${Math.PI * 4}`, duration: 1.2, ease: 'power2.inOut' }, 0.3);
-    }
+            }
+            break;
+          }
+          case 'disco': {
+            for (let k = 0; k < 6; k++) {
+              const a = Math.random() * Math.PI * 2;
+              this.fx.spawn({
+                x: p.root.x,
+                y: p.root.y - 70,
+                vx: Math.cos(a) * 220,
+                vy: Math.sin(a) * 220,
+                size: 9,
+                color: rainbow[(i + k) % rainbow.length],
+                life: 0.6,
+                gravity: 0,
+                shape: 'star',
+              });
+            }
+            break;
+          }
+          case 'spin': {
+            if (n++ % 2) return;
+            const a = n * 0.7;
+            this.fx.spawn({
+              x: p.root.x + Math.cos(a) * 44,
+              y: p.root.y - p.lift + Math.sin(a) * 14,
+              vx: -Math.sin(a) * 120,
+              vy: -60,
+              size: 7,
+              color: n % 4 ? 0xffffff : col,
+              life: 0.5,
+              gravity: 0,
+              shape: 'circle',
+            });
+            break;
+          }
+          case 'fire': {
+            for (let k = 0; k < 2; k++) {
+              this.fx.spawn({
+                x: p.root.x + (Math.random() - 0.5) * 24,
+                y: p.root.y - p.lift + 30,
+                vx: (Math.random() - 0.5) * 80,
+                vy: 160 + Math.random() * 120,
+                size: 10 + Math.random() * 8,
+                color: n++ % 3 ? 0xff7b29 : 0xffd23f,
+                life: 0.45,
+                gravity: 0,
+                shape: 'circle',
+              });
+            }
+            break;
+          }
+          case 'land':
+            sfx.land();
+            this.dust(p.root.x, p.root.y + 18, col, 10);
+            break;
+          case 'slam':
+            this.shake(8);
+            this.dust(p.root.x, p.root.y + 18, col, 18);
+            break;
+          case 'jump':
+            sfx.jump();
+            this.shake(6);
+            break;
+          case 'burst':
+            this.sparkle(p.root.x, p.root.y - 260, col, 30);
+            break;
+        }
+      },
+      r0,
+    );
   }
 
   /** Screen position (CSS px, relative to the canvas) of a seat's pawn. */

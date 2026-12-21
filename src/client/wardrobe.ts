@@ -1,3 +1,4 @@
+import './game/dance-preview';
 // Wardrobe (pick hats, wall styles, victory dances, see emotes), the XP bar on the results card and
 // the gift-box celebration when something unlocks.
 
@@ -46,7 +47,7 @@ function itemArt(i: CosmeticItem, color: string, big = false): string {
   if (isSlot(i.kind)) return pawnSvg(color, 'classic', { tight: !big, wear: { [i.kind]: i.id } });
   if (i.kind === 'hat') return pawnSvg(color, i.id, { tight: !big, wear: equipped() });
   if (i.kind === 'wall') return wallSvg(color, i.id);
-  if (i.kind === 'dance') return `<span class="dance-wrap dance-${esc(i.id)}">${pawnSvg(color, equipped().hat, { tight: !big, wear: equipped() })}</span>`;
+  if (i.kind === 'dance') return `<victory-preview class="dance-wrap dance-${esc(i.id)}" data-dance="${esc(i.id)}">${pawnSvg(color, equipped().hat, { tight: !big, wear: equipped() })}</victory-preview>`;
   return `<span class="emo">${esc(i.id)}</span>`;
 }
 
@@ -260,7 +261,7 @@ export function openWardrobe(onClose?: () => void) {
       cls: item && (isSlot(item.kind) || item.kind === 'hat') ? 'wd-try' : '',
     });
     pawn.innerHTML = dance
-      ? `<span class="dance-wrap play dance-${esc(dance)}">${avatar}</span>`
+      ? `<victory-preview class="dance-wrap play dance-${esc(dance)}" data-dance="${esc(dance)}">${avatar}</victory-preview>`
       : item?.kind === 'emote' ? `${avatar}<span class="wd-bubble">${esc(item.id)}</span>` : avatar;
     node.querySelector('.wd-wall')!.innerHTML = item?.kind === 'wall' ? wallSvg(c, item.id, 'wd-try') : wallSvg(c, cos.wall);
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));

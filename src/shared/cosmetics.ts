@@ -321,8 +321,7 @@ export const WALLS: CosmeticItem[] = [
 
 /**
  * Victory dances: what the winner's pawn does on the board (and on the results card).
- * The animations live in board.ts (PixiJS) and wardrobe.css (previews). Two are free so
- * everyone has a choice from the start; the rest share a level with another unlock.
+ * Shared choreography lives in client/game/dances.ts.
  */
 export const mythicDances = [
   { kind: 'dance', id: 'prism', name: 'Prism Waltz', level: 48, colors: [0xff74cd, 0x71eeff], shape: 'circle', points: 6 },
@@ -346,6 +345,7 @@ export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'supernova', name: 'Supernova', level: 34 },
   { kind: 'dance', id: 'blossoms', name: 'Thousand Blossoms', level: 37 },
   ...mythicDances,
+  { kind: 'dance', id: 'meltdown', name: 'Meltdown', level: 1 },
 ];
 
 const EMOTE_LEVELS: Record<string, number> = {

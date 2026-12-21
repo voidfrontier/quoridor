@@ -3,14 +3,14 @@ import { jellySvg } from '../game/jelly-svg';
 import { Application } from 'pixi.js';
 import { PawnSprite } from '../game/board';
 import { pawnSvg } from '../game/looks';
-import { playback, type Sheet } from '../game/sheet';
-import { HATS } from '../../shared/cosmetics';
+import { playback } from '../game/sheet';
+import { DANCES, HATS } from '../../shared/cosmetics';
 import { accessories, slots, type Accessories } from '../../shared/accessories';
 import { COLORS, COLOR_NAMES } from '../../shared/protocol';
 import { stages } from '../../shared/evolution';
 import { REWARDS } from '../../shared/achievements';
-import config from './bubbles.json';
-import url from './bubbles.svg?url';
+import { bubbles } from '../game/dance-art';
+import { previewDance } from '../game/dance-preview';
 
 const form = document.querySelector('form')!;
 const preview = document.querySelector('#svg')!;
@@ -56,7 +56,27 @@ app.canvas.style.width = '100%';
 app.canvas.style.height = 'auto';
 let pawn: PawnSprite | undefined;
 let players: ReturnType<typeof playback>[] = [];
-const sheet: Sheet = { ...config, url, slot: 'effect', socket: 'center' };
+const sheet = bubbles;
+let dancing: ReturnType<typeof previewDance> | undefined;
+const dance = document.querySelector<HTMLSelectElement>('#dance')!;
+dance.add(new Option('Gerakan dasar', ''));
+for (const item of DANCES) dance.add(new Option(item.name, item.id));
+dance.value = 'meltdown';
+dance.onchange = () => {
+  progress = 0;
+  play(true);
+  draw();
+};
+for (const [key, delta] of [
+  ['prev', -1],
+  ['next', 1],
+] as const) {
+  document.querySelector<HTMLButtonElement>('#' + key)!.onclick = () => {
+    dance.selectedIndex =
+      1 + ((Math.max(0, dance.selectedIndex - 1) + delta + DANCES.length) % DANCES.length);
+    dance.dispatchEvent(new Event('change'));
+  };
+}
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 let applySvg: ReturnType<typeof jellySvg>;
 const names: Record<Motion, string> = {
@@ -77,7 +97,7 @@ let rate = 1;
 const seek = document.querySelector<HTMLInputElement>('#seek')!;
 const pause = document.querySelector<HTMLButtonElement>('#pause')!;
 const speed = document.querySelector<HTMLButtonElement>('#speed')!;
-const buttons = document.querySelector('#motions')!;
+const buttons = document.querySelector<HTMLElement>('#motions')!;
 function play(active: boolean) {
   playing = active;
   pause.textContent = active ? 'Jeda' : 'Putar';
@@ -115,6 +135,10 @@ play(playing);
 let lastProgress = -1;
 function draw() {
   lastProgress = -1;
+  dancing?.destroy();
+  dancing = undefined;
+  buttons.hidden = !!dance.value;
+  toggle.parentElement!.hidden = !!dance.value;
   for (const player of players) player.destroy();
   players = [];
   pawn?.dispose();
@@ -136,7 +160,9 @@ function draw() {
   pawn.root.position.set(92, (134 * 184) / 128);
   applySvg = jellySvg(svg, COLORS[index], hat.value);
   status.textContent = '';
-  if (toggle.checked) {
+  if (dance.value) {
+    dancing = previewDance(svg, dance.value, pawn);
+  } else if (toggle.checked) {
     const active = (players = [playback(sheet, pawn.slots), playback(sheet, preview.querySelector('svg')!)]);
     Promise.all(active.map((p) => p.ready)).then((ok) => {
       if (active === players)
@@ -150,12 +176,17 @@ app.ticker.add((ticker) => {
   if (!pawn) return;
   const jump = motion === 'jump';
   const moving = jump || motion === 'hop';
-  const duration = moving ? moveTime(jump) : motion === 'melt' ? 1.9 : 1.25;
+  const duration = dancing?.tl.duration() ?? (moving ? moveTime(jump) : motion === 'melt' ? 1.9 : 1.25);
   if (playing) progress = (progress + (ticker.deltaMS * rate) / (1000 * (duration + 0.28))) % 1;
   if (lastProgress === progress) return;
   lastProgress = progress;
   seek.value = String(Math.round(progress * 1000));
   const t = progress * (duration + 0.28);
+  if (dancing) {
+    dancing.seek(Math.min(t, duration));
+    pawn.animateWear(t, !reduced.matches);
+    return;
+  }
   const pose = sampleMotion(motion, t / duration);
   // Compress vertical travel to leave room for the tallest hats on the review cards.
   const air = Math.max(0, Math.min(1, (t - 0.07) / travelTime(jump)));

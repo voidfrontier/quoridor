@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Review Wardrobe · Phase C</title>
+  <title>Review Wardrobe · Phase D</title>
   <style>
     * {
       box-sizing: border-box;
@@ -152,11 +152,17 @@
         margin-top: 6px;
       }
     }
+    #motions[hidden] {
+      display: none;
+    }
+    #motions {
+      margin-top: 12px;
+    }
   </style>
   <main>
     <header>
       <div>
-        <small>PHASE C · LIVING JELLY</small>
+        <small>PHASE D · VICTORY DANCE</small>
         <h1>Review Wardrobe</h1>
       </div>
       <a href="/">Buka game</a>
@@ -172,7 +178,12 @@
       </article>
     </section>
     <div class="controls">
-      <div id="motions" role="group" aria-label="Gerakan"></div>
+      <div class="transport">
+        <button type="button" id="prev" aria-label="Dance sebelumnya">←</button>
+        <select id="dance" aria-label="Victory dance" style="width: auto; margin: 0; flex: 1"></select>
+        <button type="button" id="next" aria-label="Dance berikutnya">→</button>
+      </div>
+      <div id="motions" hidden role="group" aria-label="Gerakan"></div>
       <div class="transport">
         <button id="pause" type="button">Jeda</button>
         <input type="range" min="0" max="1000" value="0" aria-label="Posisi animasi" id="seek" />
@@ -181,8 +192,8 @@
     </div>
     <form></form>
     <p>
-      Ubah kombinasi tanpa menyimpan ke profil. Sayap dan posisi pet di papan disesuaikan dengan lebar petak.
-      Tahap evolusi hanya memengaruhi topi yang mendukungnya.
+      Pilih dance atau gerakan dasar tanpa menyimpan ke profil. Sayap dan posisi pet di papan disesuaikan
+      dengan lebar petak. Tahap evolusi hanya memengaruhi topi yang mendukungnya.
     </p>
     <label><input type="checkbox" id="sheet" /> Uji sprite gelembung di kedua tampilan</label>
     <p role="status"></p>
