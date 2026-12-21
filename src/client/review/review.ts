@@ -1,3 +1,5 @@
+import { motionNames, sampleMotion, moveTime, travelTime, type Motion } from '../game/jelly';
+import { jellySvg } from '../game/jelly-svg';
 import { Application } from 'pixi.js';
 import { PawnSprite } from '../game/board';
 import { pawnSvg } from '../game/looks';
@@ -56,7 +58,63 @@ let pawn: PawnSprite | undefined;
 let players: ReturnType<typeof playback>[] = [];
 const sheet: Sheet = { ...config, url, slot: 'effect', socket: 'center' };
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+let applySvg: ReturnType<typeof jellySvg>;
+const names: Record<Motion, string> = {
+  hop: 'Langkah',
+  jump: 'Lompat',
+  wobble: 'Kenyal',
+  bend: 'Lentur',
+  twist: 'Pilin',
+  melt: 'Meleleh',
+  wink: 'Kedip',
+  shock: 'Kaget',
+  happy: 'Senang',
+};
+let motion: Motion = 'hop';
+let progress = 0;
+let playing = !reduced.matches;
+let rate = 1;
+const seek = document.querySelector<HTMLInputElement>('#seek')!;
+const pause = document.querySelector<HTMLButtonElement>('#pause')!;
+const speed = document.querySelector<HTMLButtonElement>('#speed')!;
+const buttons = document.querySelector('#motions')!;
+function play(active: boolean) {
+  playing = active;
+  pause.textContent = active ? 'Jeda' : 'Putar';
+}
+for (const key of motionNames) {
+  const button = document.createElement('button');
+  button.textContent = names[key];
+  button.dataset.motion = key;
+  button.setAttribute('aria-pressed', String(key === motion));
+  button.onclick = () => {
+    buttons.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', 'true');
+    motion = key;
+    progress = 0;
+    play(true);
+  };
+  buttons.append(button);
+}
+pause.onclick = () => play(!playing);
+speed.onclick = () => {
+  rate = rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1;
+  speed.textContent = rate + '×';
+};
+seek.oninput = () => {
+  play(false);
+  progress = Number(seek.value) / 1000;
+};
+reduced.onchange = () => {
+  if (reduced.matches) {
+    play(false);
+    progress = 0;
+  }
+};
+play(playing);
+let lastProgress = -1;
 function draw() {
+  lastProgress = -1;
   for (const player of players) player.destroy();
   players = [];
   pawn?.dispose();
@@ -69,10 +127,14 @@ function draw() {
   pawn = new PawnSprite(index);
   pawn.setHat(hat.value, formIndex);
   pawn.setWear(wear);
-  pawn.root.scale.set(2);
-  pawn.root.position.set(92, 184);
+
   app.stage.addChild(pawn.root);
   preview.innerHTML = pawnSvg(COLORS[index], hat.value, { wear, form: formIndex });
+  const svg = preview.querySelector('svg')!;
+  svg.setAttribute('viewBox', '-64 -134 128 173');
+  pawn.root.scale.set(184 / 128);
+  pawn.root.position.set(92, (134 * 184) / 128);
+  applySvg = jellySvg(svg, COLORS[index], hat.value);
   status.textContent = '';
   if (toggle.checked) {
     const active = (players = [playback(sheet, pawn.slots), playback(sheet, preview.querySelector('svg')!)]);
@@ -84,9 +146,25 @@ function draw() {
     });
   }
 }
-app.ticker.add(() => {
-  const t = performance.now() / 1000;
-  pawn?.animateWear(t, !reduced.matches);
+app.ticker.add((ticker) => {
+  if (!pawn) return;
+  const jump = motion === 'jump';
+  const moving = jump || motion === 'hop';
+  const duration = moving ? moveTime(jump) : motion === 'melt' ? 1.9 : 1.25;
+  if (playing) progress = (progress + (ticker.deltaMS * rate) / (1000 * (duration + 0.28))) % 1;
+  if (lastProgress === progress) return;
+  lastProgress = progress;
+  seek.value = String(Math.round(progress * 1000));
+  const t = progress * (duration + 0.28);
+  const pose = sampleMotion(motion, t / duration);
+  // Compress vertical travel to leave room for the tallest hats on the review cards.
+  const air = Math.max(0, Math.min(1, (t - 0.07) / travelTime(jump)));
+  const lift = moving ? (jump ? 32 : 19) * 4 * air * (1 - air) : 0;
+  pawn.applyJelly(pose);
+  pawn.body.y = -lift;
+  pawn.updateShadow(lift);
+  pawn.animateWear(t, !reduced.matches);
+  applySvg(pose, lift);
   for (const player of players) player.seek(reduced.matches ? 0 : t);
 });
 form.onchange = toggle.onchange = draw;

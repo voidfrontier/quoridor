@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="id">
   <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Review Wardrobe · Phase A & B</title>
+  <title>Review Wardrobe · Phase C</title>
   <style>
     * {
       box-sizing: border-box;
@@ -107,11 +107,56 @@
         padding: 10px;
       }
     }
+    .controls {
+      margin: 0 0 20px;
+    }
+    #motions,
+    .transport {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      align-items: center;
+      justify-content: center;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid #d9d0f2;
+      background: white;
+      color: #452580;
+      border-radius: 14px;
+      padding: 9px 12px;
+      font: 600 14px system-ui;
+    }
+    button[aria-pressed='true'] {
+      background: #5b35c6;
+      color: white;
+      border-color: #5b35c6;
+    }
+    .transport {
+      margin-top: 12px;
+    }
+    #seek {
+      flex: 1;
+      min-width: 50px;
+      accent-color: #5b35c6;
+    }
+    #pause,
+    #speed {
+      min-width: 65px;
+    }
+    @media (max-width: 510px) {
+      button {
+        padding: 7px 9px;
+      }
+      main {
+        margin-top: 6px;
+      }
+    }
   </style>
   <main>
     <header>
       <div>
-        <small>PHASE A + B</small>
+        <small>PHASE C · LIVING JELLY</small>
         <h1>Review Wardrobe</h1>
       </div>
       <a href="/">Buka game</a>
@@ -126,6 +171,14 @@
         <div id="svg"></div>
       </article>
     </section>
+    <div class="controls">
+      <div id="motions" role="group" aria-label="Gerakan"></div>
+      <div class="transport">
+        <button id="pause" type="button">Jeda</button>
+        <input type="range" min="0" max="1000" value="0" aria-label="Posisi animasi" id="seek" />
+        <button id="speed" type="button" aria-label="Kecepatan">1×</button>
+      </div>
+    </div>
     <form></form>
     <p>
       Ubah kombinasi tanpa menyimpan ke profil. Sayap dan posisi pet di papan disesuaikan dengan lebar petak.

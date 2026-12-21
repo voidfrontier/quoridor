@@ -8,7 +8,7 @@ import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
 import { evolution, evolutionStage } from '../../shared/evolution';
 import { accessoryArt, encodeWear, type Accessories } from '../../shared/accessories';
-import { type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, blossom, hatArt, wallArt } from '../../shared/cosmetics';
+import { type Shape, type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, blossom, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves, team, won,
@@ -18,6 +18,7 @@ import { buzz, sfx } from '../audio';
 import { readLocker } from '../collection';
 import { Particles } from './particles';
 import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
+import { attachments, expressionArt, movement, moveTime, outline, rest, sampleMotion, shadowScale, travelTime, type JellyPose, type Motion } from './jelly';
 import { layers, type Layer } from './rig';
 import { bodyArt, darken, drawShapes } from './looks';
 
@@ -46,7 +47,9 @@ export interface BoardCallbacks {
 
 /** Stops every GSAP tween on a display object, its scale and all its children. */
 function killTweensDeep(node: Container) {
-  gsap.killTweensOf([node, node.scale]);
+  // Kill targets individually so GSAP also cancels uninitialized gaze tweens on a replay seek.
+  gsap.killTweensOf(node);
+  gsap.killTweensOf(node.scale);
   for (const c of node.children) killTweensDeep(c);
 }
 
@@ -112,6 +115,11 @@ export class PawnSprite {
   mood: Mood | null = null;
   private moodTimer = 0;
   private blinkTimer = 0;
+  private readonly baseArt: Shape[];
+  private readonly jellyBase = new Graphics();
+  private expression = new Graphics();
+  private pose = rest;
+  private accent?: {name: Motion; start: number};
 
   constructor(readonly seat: number, hat?: string) {
     const col = SEAT_COLORS[seat];
@@ -122,10 +130,11 @@ export class PawnSprite {
     this.shadow.ellipse(0, 22, 26, 9).fill({ color: 0x000000, alpha: 0.28 });
 
     const art = bodyArt(COLORS[seat]);
+    this.baseArt = art.base!;
     for (const key of layers) {
       const slot = this.body.addChild(this.slots[key]);
       const shapes = art[key];
-      if (shapes) drawShapes(slot.addChild(new Graphics()), shapes, col);
+      if (shapes) drawShapes(slot.addChild(key === 'base' ? this.jellyBase : new Graphics()), shapes, col);
     }
     // Keep both wing tips and the pet inside the 78-unit cell, clear of wall grooves.
     this.leftWing.scale.x = -0.83;
@@ -149,7 +158,7 @@ export class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.slots.face.addChild(this.eyes, this.brows, this.mouth);
+    this.slots.face.addChild(this.eyes, this.brows, this.mouth, this.expression);
     this.slots.outfit.addChild(this.clothing);
     this.slots.faceAccessory.addChild(this.faceAccessory);
     this.slots.head.addChild(this.hat);
@@ -161,6 +170,50 @@ export class PawnSprite {
     this.glow.visible = false;
     this.root.addChild(this.glow, this.sigil, this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
+  }
+
+  // Animate parent slots; hat evolution, reactions and wing flutter own their children.
+  applyJelly(pose: JellyPose) {
+    if (this.root.destroyed || (pose === rest && this.pose === rest)) return;
+    const col = SEAT_COLORS[this.seat];
+    drawShapes(this.jellyBase.clear(), outline(this.baseArt, pose), col);
+    for (const [key, tr] of Object.entries(attachments(pose, this.hatId))) {
+      const slot = this.slots[key as Layer];
+      slot.position.set(tr.x, tr.y);
+      slot.scale.set(tr.sx, tr.sy);
+    }
+    if (this.pose.expression !== pose.expression) {
+      this.eyes.visible = this.brows.visible = this.mouth.visible = pose.expression === 'normal';
+      drawShapes(this.expression.clear(), expressionArt(pose.expression), col);
+    }
+    this.pose = pose;
+  }
+
+  accentMotion(name: Motion) {
+    if (!this.hopping) this.accent = { name, start: performance.now() };
+  }
+
+  updateJelly(now: number, animate: boolean) {
+    if (!animate || (this.accent && this.hopping)) {
+      this.accent = undefined;
+      if (!this.moving || !animate) this.applyJelly(rest);
+    }
+    if (!this.accent) return;
+    const progress = (now - this.accent.start) / 650;
+    if (progress >= 1) {
+      this.accent = undefined;
+      this.applyJelly(rest);
+      return;
+    }
+    const p = sampleMotion(this.accent.name, progress);
+    // Keep the existing sad face visible during a short droop.
+    this.applyJelly(this.accent.name === 'melt'
+      ? { ...p, expression: 'normal', melt: p.melt * 0.32, hatLift: p.hatLift * 0.25 }
+      : p);
+  }
+
+  updateShadow(lift: number) {
+    this.shadow.scale.set(shadowScale(lift, this.pose));
   }
 
   form = 0;
@@ -637,10 +690,12 @@ export class BoardView {
     const p = this.pawns[seat];
     const dx = to.x - from.x, dy = to.y - from.y;
     const isJump = Math.abs(dx) + Math.abs(dy) > 1;
-    p.lookAt(...this.screenDir(dx, dy));
+    const [screenX, screenY] = this.screenDir(dx, dy);
+    p.lookAt(screenX, screenY);
     const tx = cellCenter(to.x), ty = cellCenter(to.y);
     const height = isJump ? 90 : 46;
-    const dur = isJump ? 0.48 : 0.34;
+    const dur = travelTime(isJump);
+    const direction = Math.abs(screenX) < 0.001 ? 0 : Math.sign(screenX);
     p.moving = true;
     if (isJump && p.hatId === 'sleepy') p.reactHat();
     if (isJump) sfx.jump(); else sfx.hop();
@@ -648,6 +703,7 @@ export class BoardView {
       p.hopping = true;
       const tl = this.timeline({
         onComplete: () => {
+          p.applyJelly(rest);
           p.moving = false;
           p.hopping = false;
           sfx.land();
@@ -655,15 +711,21 @@ export class BoardView {
           resolve();
         },
       });
-      tl.to(p.body.scale, { x: 1.2, y: 0.78, duration: 0.07, ease: 'power2.out' })
-        .to(p.root, { x: tx, y: ty, duration: dur, ease: 'power1.inOut' })
+      const clock = { seconds: 0 };
+      const total = moveTime(isJump);
+      tl.to(clock, {
+        seconds: total, duration: total, ease: 'none',
+        onUpdate: () => {
+          if (!this.reducedMotion.matches && !p.root.destroyed) {
+            p.applyJelly(movement(clock.seconds, isJump, direction));
+          }
+        },
+      }, 0)
+        .to(p.root, { x: tx, y: ty, duration: dur, ease: 'power1.inOut' }, 0.07)
         .to(p, {
           lift: height, duration: dur / 2, ease: 'power2.out', yoyo: true, repeat: 1,
         }, '<')
-        .to(p.body.scale, { x: 0.86, y: 1.18, duration: dur / 2 }, '<')
-        .to(p.body, { rotation: -this.viewRotation + (isJump ? Math.PI * 2 * Math.sign(dx || 1) : 0), duration: dur }, '<')
-        .to(p.body.scale, { x: 1.25, y: 0.75, duration: 0.06 })
-        .to(p.body.scale, { x: 1, y: 1, duration: 0.35, ease: 'elastic.out(1.2, 0.4)' });
+        .to(p.body, { rotation: -this.viewRotation + (isJump ? Math.PI * 2 * Math.sign(dx || 1) : 0), duration: dur }, '<');
       if (isJump) tl.set(p.body, { rotation: -this.viewRotation });
     });
   }
@@ -731,6 +793,11 @@ export class BoardView {
     const p = this.pawns[seat];
     if (!p || !p.root.visible || this.destroyed) return;
     p.setMood(mood, ms);
+    if (!this.reducedMotion.matches) {
+      if (mood === 'sad') p.accentMotion('melt');
+      if (mood === 'angry') p.accentMotion('wobble');
+      if (mood === 'smirk') p.accentMotion('bend');
+    }
     const x = p.root.x, y = p.root.y;
     gsap.killTweensOf(p, 'sway');
     switch (mood) {
@@ -814,6 +881,7 @@ export class BoardView {
   emoteHop(seat: number, combo = false) {
     const p = this.pawns[seat];
     if (!p || !p.root.visible || p.hopping || this.destroyed) return;
+    if (!this.reducedMotion.matches) p.accentMotion(combo ? 'happy' : 'wink');
     const h = combo ? 60 : 22;
     this.timeline()
       .to(p.body.scale, { x: 1.15, y: 0.85, duration: 0.06 })
@@ -1452,6 +1520,7 @@ export class BoardView {
       if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
       const animate = !this.reducedMotion.matches;
       p.animateWear(t, animate);
+      p.updateJelly(t * 1000, animate);
       const showAura = this.effects.aura && !p.aura.visible && !p.hopping;
       p.glow.visible = showAura && !p.theme;
       p.sigil.visible = showAura && !!p.theme;
@@ -1469,7 +1538,7 @@ export class BoardView {
       const r = this.viewRotation;
       p.body.x = Math.sin(r) * up + Math.cos(r) * p.sway;
       p.body.y = Math.cos(r) * up - Math.sin(r) * p.sway;
-      p.shadow.scale.set(1 - Math.min(0.5, p.lift / 180));
+      p.updateShadow(animate ? -up : 0);
       if (p.aura.visible) {
         p.aura.scale.set(1 + Math.sin(t * 8) * 0.12);
         if (Math.random() < 0.25) {
