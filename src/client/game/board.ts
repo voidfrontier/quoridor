@@ -6,7 +6,9 @@ import { Application, Container, Graphics, Point, Rectangle, type FederatedPoint
 import { key } from '../../shared/team';
 import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
-import { type Cosmetics, WALL_LEN, WALL_TH, ORBIT, blossom, dragonStage, hatArt, wallArt } from '../../shared/cosmetics';
+import { evolution, evolutionStage } from '../../shared/evolution';
+import { accessoryArt, encodeWear, type Accessories } from '../../shared/accessories';
+import { type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, blossom, hatArt, wallArt } from '../../shared/cosmetics';
 import {
   type Action, type GameState, type Orientation, type Pos, type Wall, SIZE, WSIZE,
   canPlaceWall, distances, goalOf, pawnMoves, team, won,
@@ -60,6 +62,26 @@ class PawnSprite {
   shadow = new Graphics();
   body = new Container();
   glow = new Graphics();
+  sigil = new Graphics({ visible: false });
+  theme?: ReturnType<typeof mythicDance>;
+  trailIndex = 0;
+
+  setDance(id?: string) {
+    const theme = mythicDance(id);
+    if (theme === this.theme) return;
+    this.theme = theme;
+    this.sigil.clear();
+    if (!theme) return;
+    this.sigil.circle(0, 0, 34).stroke({ width: 2, color: theme.colors[0], alpha: 0.85 });
+    for (let i = 0; i < theme.points; i++) {
+      const a = i * 2 * Math.PI / theme.points;
+      const x = 34 * Math.cos(a), y = 34 * Math.sin(a);
+      const color = theme.colors[i % 2];
+      if (theme.shape === 'circle') this.sigil.circle(x, y, 4).fill(color);
+      else if (theme.shape === 'rect') this.sigil.ellipse(x, y, 3, 6).fill(color);
+      else this.sigil.star(x, y, 4, 6, 2).fill(color);
+    }
+  }
   reactionUntil = 0;
   nextTrail = 0;
   moving = false;
@@ -74,6 +96,11 @@ class PawnSprite {
   sway = 0;
   hopping = false;
   moon = new Graphics();
+  private wearId = '';
+  private leftWing = new Graphics();
+  private rightWing = new Graphics();
+  private clothing = new Graphics();
+  private pet = new Graphics();
   hat = new Graphics();
   hatId = 'classic';
   mouth = new Graphics();
@@ -99,7 +126,11 @@ class PawnSprite {
     // Cheeks
     g.circle(-17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
     g.circle(17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
-    this.body.addChild(g);
+    // Keep both wing tips and the pet inside the 78-unit cell, clear of wall grooves.
+    this.leftWing.scale.x = -0.83;
+    this.rightWing.scale.x = 0.83;
+    this.pet.position.x = -6;
+    this.body.addChild(this.leftWing, this.rightWing, g);
 
     for (const ex of [-10, 10]) {
       const white = new Graphics().ellipse(ex, -12, 8, 9).fill(0xffffff);
@@ -117,16 +148,35 @@ class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.body.addChild(this.eyes, this.brows, this.mouth, this.hat, this.moon);
+    this.body.addChild(this.eyes, this.brows, this.mouth, this.clothing, this.hat, this.moon, this.pet);
     drawShapes(this.moon, ORBIT, SEAT_COLORS[this.seat]);
     this.glow.ellipse(0, 18, 33, 13).stroke({ width: 4, color: SEAT_COLORS[seat], alpha: 0.6 })
       .ellipse(0, 18, 30, 10).stroke({ width: 2, color: 0xffffff, alpha: 0.85 });
     this.glow.visible = false;
-    this.root.addChild(this.glow, this.aura, this.ring, this.shadow, this.body);
+    this.root.addChild(this.glow, this.sigil, this.aura, this.ring, this.shadow, this.body);
     this.setHat(hat);
   }
 
   form = 0;
+  setWear(look: Accessories = {}) {
+    const key = encodeWear(look);
+    if (key === this.wearId) return;
+    this.wearId = key;
+    const col = SEAT_COLORS[this.seat];
+    for (const wing of [this.leftWing, this.rightWing]) drawShapes(wing.clear(), accessoryArt(look.wings), col);
+    drawShapes(this.clothing.clear(), [...accessoryArt(look.outfit), ...accessoryArt(look.face)], col);
+    drawShapes(this.pet.clear(), accessoryArt(look.pet), col);
+  }
+
+  animateWear(t: number, motion: boolean) {
+    if (!this.wearId) return;
+    const phase = t * 3 + this.bobPhase;
+    this.pet.y = motion ? 2 * Math.sin(phase) : 0;
+    const scale = motion ? 0.79 + 0.04 * Math.cos(phase * (this.hopping ? 3 : 1)) : 0.83;
+    this.leftWing.scale.x = -scale;
+    this.rightWing.scale.x = scale;
+  }
+
   setHat(id: string | undefined, form = 0) {
     this.form = form;
     this.hat.rotation = this.hat.y = 0;
@@ -134,7 +184,7 @@ class PawnSprite {
     this.moon.visible = id === 'universe';
     this.moon.position.set(29, -45);
     // Keep the highest crown inside the top edge even during idle movement.
-    this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : 1);
+    this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : evolution(id)?.forms ? 0.9 : 1);
     this.reactionUntil = 0;
     this.hat.clear();
     drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
@@ -226,6 +276,7 @@ export class BoardView {
   private pawnsLayer = new Container();
   private readonly effects = readLocker();
   private readonly trails = new Particles(16);
+  private readonly magic = new Particles(24);
   private fx!: Particles;
   private screenFx!: Particles;
   private pawns: PawnSprite[] = [];
@@ -278,7 +329,7 @@ export class BoardView {
     this.drawBoard();
     this.ghost.visible = false;
     this.ghostPawn.visible = false;
-    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.fx.layer);
+    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.magic.layer, this.fx.layer);
     this.root.pivot.set(BOARD / 2, BOARD / 2);
     this.app.stage.addChild(this.root, this.screenFx.layer);
 
@@ -390,7 +441,13 @@ export class BoardView {
     this.looks = looks;
     for (const p of this.pawns) {
       const hat = looks[p.seat]?.hat ?? 'classic';
-      if (p.hatId !== hat) p.setHat(hat);
+      if (p.hatId !== hat) {
+        const state = this.state;
+        const form = state && evolution(hat) ? evolutionStage(distances(state)[p.seat], state.winner === p.seat) : 0;
+        p.setHat(hat, form);
+      }
+      p.setWear(looks[p.seat]);
+      p.setDance(looks[p.seat]?.dance);
     }
   }
 
@@ -399,6 +456,7 @@ export class BoardView {
     await this.ready;
     if (this.destroyed) return;
     this.trails.clear();
+    this.magic.clear();
     // Seeking, replay restarts and rematches replace the winner's sprite.
     this.victoryDance?.kill();
     this.victoryDance = undefined;
@@ -410,6 +468,8 @@ export class BoardView {
     this.pawns = [];
     for (let i = 0; i < s.n; i++) {
       const p = new PawnSprite(i, this.looks[i]?.hat);
+      p.setWear(this.looks[i]);
+      p.setDance(this.looks[i]?.dance);
       p.body.rotation = -this.viewRotation;
       p.shadow.rotation = -this.viewRotation;
       p.root.position.set(cellCenter(s.pawns[i].x), cellCenter(s.pawns[i].y));
@@ -466,13 +526,13 @@ export class BoardView {
     } finally {
       this.busy = false;
     }
-    if (this.destroyed) return;
-    if (a.type === 'wall' && this.state === after) this.reactToWall(seat, before, after);
+    if (this.destroyed || this.state !== after) return;
+    if (a.type === 'wall') this.reactToWall(seat, before, after);
     this.drawTints(after);
     for (let i = 0; i < after.n; i++) {
       if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
     }
-    this.refresh();
+    this.refresh(true);
   }
 
   /**
@@ -487,6 +547,8 @@ export class BoardView {
     this.busy = true;
     this.clearHover();
     this.cancelPending();
+    this.magic.clear();
+    this.trails.clear();
     clearLayer(this.hints);
     this.state = after;
     const kept = new Set(after.walls.map((w) => `${w.x},${w.y},${w.o}`));
@@ -823,6 +885,10 @@ export class BoardView {
     if (this.state?.formation) {
       for (const pawn of this.pawns) if (won(this.state, pawn.seat)) this.sparkle(pawn.root.x, pawn.root.y, SEAT_COLORS[pawn.seat], 40);
     } else if (p) {
+      if (p.theme && this.reducedMotion.matches) {
+        p.setMood('happy', 4000);
+        return;
+      }
       this.dance(p, this.looks[winner]?.dance ?? 'classic');
       this.sparkle(p.root.x, p.root.y, SEAT_COLORS[winner], 40);
     }
@@ -908,6 +974,32 @@ export class BoardView {
     const tl = this.timeline({ onComplete: done });
     this.victoryDance = tl;
     switch (id) {
+      case 'prism':
+      case 'grove':
+      case 'eclipse': {
+        const theme = mythicDance(id)!;
+        const orbit = id === 'eclipse';
+        const height = orbit ? 62 : id === 'grove' ? 46 : 30;
+        for (let step = 0; step < 3; step++) {
+          const side = step === 1 ? -1 : 1;
+          tl.to(p, { sway: id === 'grove' ? 0 : side * 24, lift: height + step * 8, duration: 0.42, ease: 'sine.out' })
+            .to(p.body, { rotation: r0 + (orbit ? Math.PI * 2 * (step + 1) : side * 0.45), duration: 0.42 }, '<')
+            .add(() => {
+              if (this.reducedMotion.matches) return;
+              for (let i = 0; i < theme.points; i++) {
+                const a = i * 2 * Math.PI / theme.points + step;
+                this.magic.spawn({
+                  x: p.root.x + p.body.x, y: p.root.y + p.body.y,
+                  vx: 110 * Math.cos(a), vy: 100 * Math.sin(a) - 30, gravity: 90,
+                  color: theme.colors[i % 2], shape: theme.shape, size: 13, spin: side * 5, life: 0.62,
+                });
+              }
+            })
+            .to(p, { lift: 0, sway: 0, duration: 0.34, ease: 'sine.in' });
+          if (!orbit) tl.to(p.body, { rotation: r0, duration: 0.34 }, '<');
+        }
+        break;
+      }
       case 'wiggle':
         for (let i = 0; i < 8; i++) {
           const d = i % 2 ? -1 : 1;
@@ -1070,7 +1162,23 @@ export class BoardView {
     this.clearHover();
   }
 
-  private refresh() {
+  // Only live actions and linear replay advance with particles. Seek, sync and undo stay quiet.
+  private burstForm(p: PawnSprite, colors: [number, number]) {
+    const a = this.viewRotation;
+    const x = p.root.x - 42 * Math.sin(a), y = p.root.y - 42 * Math.cos(a);
+    const count = p.form === 3 ? 12 : 7;
+    for (let i = 0; i < count; i++) {
+      const angle = 2 * Math.PI * i / count;
+      this.magic.spawn({
+        x, y, vx: 82 * Math.cos(angle), vy: 68 * Math.sin(angle) - 16,
+        shape: p.hatId === 'worldtree' ? 'rect' : p.hatId === 'butterfly' && i % 2 ? 'circle' : 'star',
+        size: 7 + (i % 3) * 2, color: colors[i % 2], spin: i % 2 ? 6 : -6,
+        life: 0.48, gravity: 80, drag: 1,
+      });
+    }
+  }
+
+  private refresh(animateForms = false) {
     const s = this.state;
     if (!s || this.destroyed) return;
     if (s.formation) this.drawMarks(this.marks);
@@ -1092,9 +1200,12 @@ export class BoardView {
       const close = !s.out[i] && s.winner === null && d[i] >= 1 && d[i] <= 2;
       const p = this.pawns[i];
       if (p) p.aura.visible = close;
-      if (p?.hatId === 'dragon') {
-        const form = dragonStage(d[i], s.winner === i);
-        if (form !== p.form) p.setHat('dragon', form);
+      const growth = evolution(p?.hatId);
+      if (p && growth) {
+        const form = evolutionStage(d[i], s.winner === i);
+        const advanced = form > p.form;
+        if (form !== p.form) p.setHat(p.hatId, form);
+        if (animateForms && advanced && !this.reducedMotion.matches) this.burstForm(p, growth.colors);
       }
       if (close && !this.danger.has(i)) {
         this.danger.add(i);
@@ -1315,7 +1426,12 @@ export class BoardView {
     const t = performance.now() / 1000;
     for (const p of this.pawns) {
       const active = this.state?.turn === p.seat && this.state?.winner === null;
-      if (p.hatId === 'dragon') {
+      if (evolution(p.hatId)?.forms) {
+        const wave = this.reducedMotion.matches || p.hopping ? 0 : Math.sin(t * 3 + p.bobPhase);
+        p.hat.scale.x = 0.9 - (p.hatId === 'butterfly' && p.form >= 2 ? Math.abs(wave) * 0.18 : 0);
+        p.hat.rotation = wave * (p.hatId === 'genesis' ? 0.12 : 0.035);
+        p.hat.y = p.hatId === 'worldtree' ? 0 : -2 * Math.abs(wave);
+      } else if (p.hatId === 'dragon') {
         const phase = t * 3 + p.bobPhase;
         const still = this.reducedMotion.matches || p.hopping;
         p.hat.rotation = still ? 0 : Math.sin(phase) * (p.form ? 0.035 : 0.09);
@@ -1328,12 +1444,17 @@ export class BoardView {
       }
       if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
       const animate = !this.reducedMotion.matches;
-      p.glow.visible = this.effects.aura && !p.aura.visible && !p.hopping;
+      p.animateWear(t, animate);
+      const showAura = this.effects.aura && !p.aura.visible && !p.hopping;
+      p.glow.visible = showAura && !p.theme;
+      p.sigil.visible = showAura && !!p.theme;
+      if (p.sigil.visible) p.sigil.rotation = animate ? t * 0.85 : 0;
       if (p.glow.visible) p.glow.alpha = animate ? 0.75 + 0.2 * Math.sin(t * 3) : 0.8;
       if (animate && this.effects.trails && p.moving && t >= p.nextTrail) {
         p.nextTrail = t + 0.045;
         this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: -18, gravity: 0,
-          shape: 'star', size: 13, spin: 3, life: 0.36, color: SEAT_COLORS[p.seat] });
+          shape: p.theme?.shape ?? 'star', size: 13, spin: 3, life: 0.36,
+          color: p.theme?.colors[p.trailIndex++ % 2] ?? SEAT_COLORS[p.seat] });
       }
       const bob = p.hopping ? 0 : Math.sin(t * (active ? 6 : 2.5) + p.bobPhase) * (active ? 5 : 2.5);
       // Lift and bob are along the screen's up direction, so undo the board rotation.
@@ -1358,6 +1479,7 @@ export class BoardView {
       this.pawns[Math.floor(Math.random() * this.pawns.length)].blink();
       this.blinkTimer = 0.8 + Math.random() * 2;
     }
+    this.magic.update(dt);
     this.trails.update(dt);
     this.fx.update(dt);
     this.screenFx.update(dt);

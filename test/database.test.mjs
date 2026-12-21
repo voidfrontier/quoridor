@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
-import { badgeApi, badgePlayer } from '../src/server/achievements';
+import { badgeApi, badgePlayer, verifiedRewards } from '../src/server/achievements';
 import { recordMatch } from '../src/server/db';
 import { Room } from '../src/server/room';
 
@@ -308,4 +308,25 @@ it('requires both the badge cookie and guest ID and keeps progress private', asy
   for (const other of [new Request(url), new Request(url + '4', { headers: { cookie } })]) {
     expect((await (await badgeApi(other, env.DB)).json()).earned).toEqual([]);
   }
+});
+
+it('grants each tier once, checks private ownership and backfills existing totals', async () => {
+  const env = database();
+  const params = new URLSearchParams('title=warrior2&pet=warrior3');
+  for (let i = 0; i < 5; i++) await recordMatch(env, badgeMatch('tier' + i, 0, 0, true));
+  expect(await verifiedRewards(env.DB, 'device', params)).toEqual({ title: 'warrior2' });
+  for (let i = 5; i < 9; i++) await recordMatch(env, badgeMatch('tier' + i, 0, 0, true));
+  const last = badgeMatch('tier9', 1500, 150, true);
+  const [award] = await recordMatch(env, last);
+  expect(award.ids.sort()).toEqual(['architect', 'architect2', 'architect3', 'leap', 'leap2', 'leap3', 'warrior3']);
+  expect(await recordMatch(env, last)).toEqual([]);
+  expect(await verifiedRewards(env.DB, 'other', params)).toEqual({});
+  expect(await verifiedRewards(env.DB, 'device', new URLSearchParams('title=warrior3&pet=warrior2'))).toEqual({});
+  env.sql.exec("DELETE FROM achievement_claims WHERE achievement_id GLOB '*[23]'");
+  const migration = readFileSync('migrations/0006_wardrobe_rewards.sql', 'utf8');
+  env.sql.exec(migration);
+  env.sql.exec(migration);
+  expect(env.sql.prepare('SELECT COUNT(*) AS n FROM achievement_claims').get().n).toBe(9);
+  expect(await verifiedRewards(env.DB, 'device', params)).toEqual({ title: 'warrior2', pet: 'warrior3' });
+  env.sql.close();
 });

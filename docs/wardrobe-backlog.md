@@ -21,7 +21,7 @@ Next form menampilkan tahap Dragon Egg. Telur menetas pada jarak 3–5 langkah, 
 
 ## P2 · Implementasi lokal di codex/wardrobe-p2
 
-- [x] Collection book menghitung item terbuka dan empat lencana set. Filter koleksi, status, dan rarity bekerja bersama di tab aktif. Tiga slot menyimpan hat, wall, dan dance yang sudah dipakai. Wear memeriksa kembali level dan mengganti bagian yang hilang atau terkunci dengan Classic. Save dan Replace menyimpan pilihan aktif, tanpa pratinjau.
+- [x] Collection book menghitung item terbuka dan empat lencana set. Filter koleksi, status, dan rarity bekerja bersama di tab aktif. Tiga slot menyimpan semua item yang sedang dipakai, termasuk aksesori P3. Wear memeriksa kembali level dan mengganti bagian yang hilang atau terkunci dengan Classic. Save dan Replace menyimpan pilihan aktif, tanpa pratinjau.
 - [x] Star trails dan Glow aura berlaku untuk semua pion pada papan berikutnya di perangkat ini. Keduanya awalnya nonaktif. Jejak maksimal 16 partikel per papan, umur 360 ms. Reduced motion mematikan jejak dan denyut aura. Aura peringatan menjelang finis selalu diprioritaskan.
 - [x] Moody Cloud (38) bereaksi jika wall lawan menambah jarak. Sleepy Cat (39) bangun saat lompatan lurus atau diagonal. React menampilkan ekspresi kedua di Wardrobe. Seek membangun ulang pion tanpa reaksi lama dan membersihkan jejak.
 - [x] Rarity dan lencana lokal mengikuti katalog. Level 1–7 Common, 8–17 Rare, 18–28 Epic, 29 ke atas Legendary. Dragon Egg dan Dragon Awakening termasuk Mythic. Rarity hanya label. Lencana lengkap dihitung dari item yang terbuka, tanpa hadiah XP atau klaim berulang.
@@ -75,4 +75,56 @@ Tes SQLite mencakup ambang 500 dan 50, penyimpanan bersamaan, pembatalan transak
 
 Chrome headless pada 375×667 dan 1100×980 menguji filter, tiga slot, reload, ekspresi, dan opsi efek. Papan lokal menguji detour, lompatan, seek, batas jejak dan reduced motion. Pengujian ini tidak mencakup perangkat fisik atau backend hadiah online.
 
+## P3 · Kostum, sayap, wajah, dan companion
+
+| Koleksi | Outfits | Wings | Faces | Pets |
+| --- | --- | --- | --- | --- |
+| Cloud Picnic | Berry Scarf (6) | Cloud Wings (8) | Peach Blush (7) | Mint Slime (10) |
+| Sun Guard | Sun Armor (40) | Ember Wings (41) | Sun Marks (42) | Fire Chick (43) |
+| Moon Parade | Moon Cloak (44) | Luna Wings (45) | Star Freckles (46) | Moon Wisp (47) |
+
+- [x] Keempat slot opsional bisa dipadukan dengan topi dan set lain. Pilih None lalu Remove untuk melepas satu item. Outfit lama mengosongkan slot tambahan saat dipakai kembali.
+- [x] Gerakan sayap dan companion mengikuti pengaturan reduced motion. Ukuran sayap dan posisi companion di papan disesuaikan dengan batas petak.
+- [x] Parameter opsional `wear=1.outfit.wings.face.pet` mendampingi `cos=hat.wall.dance`. Server hanya menerima ID dari kategori yang tepat. Versi asing atau data lama tanpa wear menghasilkan pion tanpa aksesori tambahan. Room dan replay menyimpan ID di objek cos.
+- [x] Chrome headless pada viewport 375×667 dan 1100×900 menguji preview, Remove, pemulihan outfit, posisi empat pion berdampingan dan reduced motion. Uji Wrangler lokal memeriksa kedua klien, penonton, rematch, dan replay, termasuk satu klien tanpa parameter wear.
+
+## P4 · Magical Evolution
+
+| Topi Mythic | Level | 6+ langkah | 3–5 langkah | 1–2 langkah | Menang |
+| --- | --- | --- | --- | --- | --- |
+| Dragon Egg | 30 | Egg | Hatching | Wings | Crowned |
+| Butterfly Dream | 48 | Caterpillar | Cocoon | Butterfly | Fairy |
+| World Tree | 49 | Sprout | Sapling | Tree | Bloom |
+| Cosmic Genesis | 50 | Stardust | Star | Planet | Galaxy |
+
+- [x] Pilih bentuk langsung di Wardrobe atau gunakan Next form. Pratinjau tersedia sebelum unlock. Collection book memberi lencana Magical Evolution setelah ketiga topi baru terbuka.
+- [x] Tahap mengikuti jarak terpendek saat ini. Wall yang memperpanjang rute bisa mengembalikan tahap sebelumnya. Menang karena lawan menyerah tetap menampilkan bentuk terakhir.
+- [x] Kenaikan tahap memicu percikan sesuai topi, maksimal 24 partikel per papan. Undo, seek dan sinkronisasi tidak memicu percikan. Reduced motion menonaktifkan gerakan tambahan dan percikan.
+- [x] Uji lokal Chrome headless, 375×667 dan 1100×950. Uji Wrangler dengan dua pemain dan satu penonton mencakup keempat topi, undo, replay, kemenangan karena penyerahan, dan rematch.
+
 Semua kosmetik wajib mempertahankan aturan, hitbox, dan informasi permainan yang sama.
+
+## P5 — Achievement Expansion
+
+- [x] Tiga tingkat per jalur. Tingkat I mempertahankan badge lama. Tingkat II membuka gelar dan tingkat III membuka companion eksklusif.
+
+| Statistik online | I | II | III |
+| --- | --- | --- | --- |
+| Menang tanpa memasang tembok | 1 | 5 · Pathfinder | 10 · Ember Fox |
+| Tembok terpasang | 500 | 1.000 · Citadel Keeper | 1.500 · Castle Cub |
+| Pion dilompati | 50 | 100 · Sky Dancer | 150 · Moon Bunny |
+
+- [x] Pilih satu gelar dan satu companion di Collection book → Online badges. Pilihan berlaku saat masuk room, terpisah dari slot outfit. Lepas companion online untuk kembali ke pet biasa.
+- [x] Server memeriksa klaim milik guest dan browser yang sama. Klaim tidak menambah XP. Jalankan migrasi D1 0006 sebelum rilis untuk memberikan hadiah dari total lama tanpa menduplikasi klaim.
+- [x] Uji D1 lokal dan Chrome mencakup sepuluh kemenangan tanpa tembok, pemilihan hadiah dan verifikasi di room berikutnya.
+
+## P6 — Seasonal Collections
+
+Ditunda. Tidak menjadi prasyarat P7.
+
+## P7 — Mythic Cosmetics
+
+- [x] Prism Waltz (48), Grove Rising (49) dan Eclipse Orbit (50) hadir bersama topi evolusi di level yang sama. Masing-masing bisa dipilih secara terpisah dari topi lewat Dances.
+- [x] Pratinjau sebelum unlock, milestone Mythic Dances, gerakan kemenangan dan partikel sesuai tema. Pilihan tarian tersimpan di outfit dan replay.
+- [x] Glow aura dan Star trails tetap mengikuti pengaturan lokal penonton. Aura peringatan lebih diutamakan. Reduced motion menonaktifkan jejak serta animasi kemenangan Mythic dan membuat aura statis.
+- [x] Uji Chrome pada pratinjau ponsel dan papan empat pemain. Uji Wrangler lokal memeriksa kedua pemain, penonton, replay, undo dan rematch.

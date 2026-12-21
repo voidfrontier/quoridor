@@ -543,7 +543,7 @@ async function onlineBadges() {
   }
 }
 
-async function wardrobeRoom() {
+async function wardrobeRoom(hat = 'dragon') {
   const { code } = await fetch(BASE + '/api/rooms', {
     method: 'POST', body: JSON.stringify({ size: 2 }),
   }).then(r => r.json());
@@ -552,7 +552,8 @@ async function wardrobeRoom() {
     await c.wait(m => m.t === 'welcome');
     return c;
   };
-  const a = await connect('Sky', 'cos=dragon.magma.awakening');
+  const dance = { butterfly: 'prism', worldtree: 'grove', genesis: 'eclipse' }[hat] ?? 'awakening';
+  const a = await connect('Sky', `cos=${hat}.magma.${dance}&wear=1.knight.ember.sunmark.chick`);
   const b = await connect('Moon', 'cos=universe.galaxy.supernova');
   const w = await connect('Star', 'watch=1');
   const clients = [a, b, w];
@@ -562,7 +563,9 @@ async function wardrobeRoom() {
     const rooms = replies.map(m => m.room);
     const state = rooms[0].game;
     ok(rooms.every(r => JSON.stringify(r.game) === JSON.stringify(state)
-      && r.seats[0].cos.hat === 'dragon' && r.seats[1].cos.wall === 'galaxy'),
+      && r.seats[0].cos.hat === hat && r.seats[0].cos.dance === dance
+      && r.seats[0].cos.pet === 'chick' && r.seats[0].cos.face === 'sunmark'
+      && r.seats[0].cos.wings === 'ember' && r.seats[0].cos.outfit === 'knight' && !r.seats[1].cos.pet && r.seats[1].cos.wall === 'galaxy'),
       'wardrobe: two players and spectator agree on ' + label);
     snapshots.push(state);
     return state;
@@ -588,7 +591,8 @@ async function wardrobeRoom() {
     b.send({ t: 'resign' });
     const final = await sync(m => m.room?.phase === 'ended', 'resignation');
     const { replay } = await a.wait(m => m.t === 'replay');
-    ok(final.winner === 0 && replay.info.seats[0].cos.dance === 'awakening'
+    ok(final.winner === 0 && replay.info.seats[0].cos.hat === hat && replay.info.seats[0].cos.dance === dance
+      && replay.info.seats[0].cos.pet === 'chick' && replay.info.seats[0].cos.wings === 'ember'
       && replay.info.seats[1].cos.hat === 'universe', 'wardrobe: replay retains outfits');
     a.send({ t: 'rematch' });
     b.send({ t: 'rematch' });
@@ -602,8 +606,8 @@ async function wardrobeRoom() {
     try {
       const { frames } = await runner.ssrLoadModule('/src/shared/replay.ts');
       const { distances } = await runner.ssrLoadModule('/src/shared/rules.ts');
-      const { dragonStage } = await runner.ssrLoadModule('/src/shared/cosmetics.ts');
-      const form = state => dragonStage(distances(state)[0], state.winner === 0);
+      const { evolutionStage } = await runner.ssrLoadModule('/src/shared/evolution.ts');
+      const form = state => evolutionStage(distances(state)[0], state.winner === 0);
       const stages = frames(replay).map(form);
       ok(stages.join() === snapshots.slice(0, -1).map(form).join()
         && [...new Set(stages)].join() === '0,1,2,3' && form(next) === 0,
@@ -618,7 +622,9 @@ async function wardrobeRoom() {
 
 try {
   if (process.argv.includes('--badges')) await onlineBadges();
-  else if (process.argv.includes('--wardrobe')) await wardrobeRoom();
+  else if (process.argv.includes('--wardrobe')) {
+    for (const hat of ['dragon', 'butterfly', 'worldtree', 'genesis']) await wardrobeRoom(hat);
+  }
   else {
     await presenceCheck();
     await liveList();

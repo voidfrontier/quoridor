@@ -4,6 +4,9 @@
 // Durable Object only checks that a hat or wall id it is sent exists. Art is a tiny
 // list of shapes so the same data draws the PixiJS board and the DOM previews.
 
+import { evolution } from './evolution';
+export { evolutionStage as dragonStage } from './evolution';
+import { accessories, cleanAccessories, type Slot, type Accessories } from './accessories';
 import { UNLOCK_EMOTES, type Emote } from './protocol';
 
 // ------------------------------------------------------------------ art
@@ -52,13 +55,6 @@ function mirror(shapes: Shape[]): Shape[] {
 
 // Pawn space: the body spans x -28..28, y -34..26 (top of the head is y = -34).
 // Eyes sit at y -12. Hats are drawn on top of the face.
-// Derive the form from the current position so replay and undo need no extra state.
-export function dragonStage(distance: number, won: boolean) {
-  if (won) return 3;
-  if (distance <= 0 || distance > 5) return 0;
-  return distance <= 2 ? 2 : 1;
-}
-
 const horn: Shape[] = [
   { k: 'poly', p: [7,-56,18,-72,19,-50], fill: '#ffd45c', ...O },
 ];
@@ -284,7 +280,7 @@ const WALL_ART: Record<string, Shape[]> = {
 
 // -------------------------------------------------------------- catalog
 
-export type CosmeticKind = 'hat' | 'wall' | 'dance' | 'emote';
+export type CosmeticKind = Slot | 'hat' | 'wall' | 'dance' | 'emote';
 export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
 
 export const HATS: CosmeticItem[] = [
@@ -304,6 +300,9 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'kitsune', name: 'Kitsune Ears', level: 35 },
   { kind: 'hat', id: 'cloud', name: 'Moody Cloud', level: 38 },
   { kind: 'hat', id: 'sleepy', name: 'Sleepy Cat', level: 39 },
+  { kind: 'hat', id: 'butterfly', name: 'Butterfly Dream', level: 48 },
+  { kind: 'hat', id: 'worldtree', name: 'World Tree', level: 49 },
+  { kind: 'hat', id: 'genesis', name: 'Cosmic Genesis', level: 50 },
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -325,6 +324,16 @@ export const WALLS: CosmeticItem[] = [
  * The animations live in board.ts (PixiJS) and wardrobe.css (previews). Two are free so
  * everyone has a choice from the start; the rest share a level with another unlock.
  */
+export const mythicDances = [
+  { kind: 'dance', id: 'prism', name: 'Prism Waltz', level: 48, colors: [0xff74cd, 0x71eeff], shape: 'circle', points: 6 },
+  { kind: 'dance', id: 'grove', name: 'Grove Rising', level: 49, colors: [0x55efac, 0xffdc65], shape: 'rect', points: 8 },
+  { kind: 'dance', id: 'eclipse', name: 'Eclipse Orbit', level: 50, colors: [0xb795ff, 0x79eaff], shape: 'star', points: 5 },
+] as const;
+
+export function mythicDance(id?: string) {
+  return mythicDances.find(d => d.id === id);
+}
+
 export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'classic', name: 'Hop', level: 1 },
   { kind: 'dance', id: 'wiggle', name: 'Wiggle', level: 1 },
@@ -336,6 +345,7 @@ export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'awakening', name: 'Dragon Awakening', level: 31 },
   { kind: 'dance', id: 'supernova', name: 'Supernova', level: 34 },
   { kind: 'dance', id: 'blossoms', name: 'Thousand Blossoms', level: 37 },
+  ...mythicDances,
 ];
 
 const EMOTE_LEVELS: Record<string, number> = {
@@ -345,7 +355,7 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
   kind: 'emote', id: e, name: e, level: EMOTE_LEVELS[e] ?? 99,
 }));
 
-export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS];
+export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS, ...accessories];
 export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
 
 export function hatArt(id: string | undefined, stage = 2, reacting = false): Shape[] {
@@ -363,12 +373,14 @@ export function hatArt(id: string | undefined, stage = 2, reacting = false): Sha
     return face;
   }
   if (id === 'dragon') return DRAGON_FORMS[stage] ?? DRAGON_FORMS[0];
+  const forms = evolution(id)?.forms;
+  if (forms) return forms[stage] ?? forms[0];
   return HAT_ART[id ?? ''] ?? [];
 }
 export function wallArt(id: string | undefined): Shape[] { return WALL_ART[id ?? ''] ?? WALL_ART.classic; }
 
 /** What a player wears, and how they celebrate. Every id defaults to 'classic'. */
-export interface Cosmetics { hat: string; wall: string; dance: string }
+export interface Cosmetics extends Accessories { title?: string; hat: string; wall: string; dance: string }
 export const DEFAULT_COSMETICS: Cosmetics = { hat: 'classic', wall: 'classic', dance: 'classic' };
 
 /** Accept only known ids (the server runs this on what a browser sends). */
@@ -377,7 +389,7 @@ export function cleanCosmetics(raw: unknown): Cosmetics {
   const hat = typeof o.hat === 'string' && HATS.some((h) => h.id === o.hat) ? o.hat : 'classic';
   const wall = typeof o.wall === 'string' && WALLS.some((w) => w.id === o.wall) ? o.wall : 'classic';
   const dance = typeof o.dance === 'string' && DANCES.some((d) => d.id === o.dance) ? o.dance : 'classic';
-  return { hat, wall, dance };
+  return { hat, wall, dance, ...cleanAccessories(o) };
 }
 
 /** Compact form for a WebSocket URL: "hat.wall.dance" (older clients send "hat.wall"). */

@@ -5,15 +5,13 @@ import {
   type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
   MAX_UNLOCK_LEVEL, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
+import { cleanAccessories, slots } from '../shared/accessories';
 import { GM_STORAGE_KEY, isGmSecret } from '../shared/gm';
 
 const KEY = 'qp.progress';
 
-interface Stored {
+interface Stored extends Cosmetics {
   xp: number;
-  hat: string;
-  wall: string;
-  dance: string;
   /** Local date (YYYY-MM-DD) of the last win that got the first-win bonus. */
   winDay: string;
   /** Unlocked items not yet looked at in the wardrobe ("kind:id"). */
@@ -92,6 +90,7 @@ export function wearable(s: Cosmetics): Cosmetics {
   const wall = WALLS.find((w) => w.id === s.wall);
   const dance = DANCES.find((d) => d.id === s.dance);
   return {
+    ...cleanAccessories({ ...s }, lv),
     hat: hat && isUnlocked(hat, lv) ? hat.id : DEFAULT_COSMETICS.hat,
     wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
     dance: dance && isUnlocked(dance, lv) ? dance.id : DEFAULT_COSMETICS.dance,
@@ -99,16 +98,17 @@ export function wearable(s: Cosmetics): Cosmetics {
 }
 
 export function wearOutfit(outfit: Cosmetics) {
-  Object.assign(load(), wearable(outfit));
+  const next = wearable(outfit);
+  for (const k of slots) delete load()[k];
+  Object.assign(load(), next);
   save();
 }
 
 export function equip(item: CosmeticItem): boolean {
   if (item.kind === 'emote' || !isUnlocked(item, level())) return false;
   const s = load();
-  if (item.kind === 'hat') s.hat = item.id;
-  else if (item.kind === 'dance') s.dance = item.id;
-  else s.wall = item.id;
+  if (item.id === 'none' && slots.some(k => k === item.kind)) delete s[item.kind];
+  else s[item.kind] = item.id;
   save();
   return true;
 }

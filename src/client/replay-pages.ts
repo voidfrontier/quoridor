@@ -1,6 +1,9 @@
+import { evolutionStage } from '../shared/evolution';
+import { hasAccessories } from '../shared/accessories';
 import { COLORS } from '../shared/protocol';
 import { distances, wallsPerPlayer, type GameState } from '../shared/rules';
 import type { Replay } from '../shared/replay';
+import { titleName } from '../shared/achievements';
 import { pawnSvg } from './game/looks';
 import { el, esc, toast } from './ui';
 import type { Recording } from './recordings';
@@ -87,10 +90,11 @@ export function addShareButton(parent: HTMLElement, item: Recording) {
   parent.append(copy);
 }
 
-export function avatar(r: Replay, i: number) {
-  const hat = r.info?.seats[i]?.cos?.hat;
-  return hat && hat !== 'classic'
-    ? `<div class="avatar-hat">${pawnSvg(COLORS[i], hat, { tight: true })}</div>`
+export function avatar(r: Replay, i: number, form?: number) {
+  const wear = r.info?.seats[i]?.cos;
+  const hat = wear?.hat;
+  return (hat && hat !== 'classic') || hasAccessories(wear)
+    ? `<div class="avatar-hat">${pawnSvg(COLORS[i], hat, { tight: true, wear, form })}</div>`
     : `<div class="avatar c${i}"></div>`;
 }
 
@@ -106,7 +110,7 @@ export function cards(item: Recording, state: GameState, takeover: boolean[]) {
         (_, k) => `<i class="${k < state.wallsLeft[i] ? '' : 'used'}"></i>`,
       ).join('');
       return `<div class="pcard ${state.turn === i && state.winner === null ? 'turn' : ''} ${state.out[i] ? 'out' : ''} ${hot ? 'hot' : ''}" style="--c:${COLORS[i]}">
-      ${avatar(r, i)}<div class="info"><div class="pname">${esc(name)}</div>
+      ${avatar(r, i, evolutionStage(steps[i], state.winner === i))}<div class="info"><div class="pname">${esc(name)}${titleName(r.info?.seats[i]?.cos?.title) ? ' · ' + titleName(r.info?.seats[i]?.cos?.title) : ''}</div>
       <div class="meta"><span class="pips" title="${state.wallsLeft[i]} walls left">${pips}</span>
       <span class="steps">${state.out[i] ? 'OUT' : '🏁 ' + steps[i]}</span>
       ${who ? `<span class="tag">${who}</span>` : ''}</div></div></div>`;

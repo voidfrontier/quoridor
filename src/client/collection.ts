@@ -1,14 +1,20 @@
-import { ALL_ITEMS, cleanCosmetics, type CosmeticItem, type Cosmetics, isUnlocked } from '../shared/cosmetics';
+import { evolution } from '../shared/evolution';
+import { ALL_ITEMS, mythicDance, cleanCosmetics, type CosmeticItem, type Cosmetics, isUnlocked } from '../shared/cosmetics';
 
 export const collections = [
   { name: 'Baby Dragon', ids: ['dragon', 'magma', 'awakening'] },
   { name: 'Cosmic Dream', ids: ['universe', 'galaxy', 'supernova'] },
   { name: 'Sakura Spirit', ids: ['kitsune', 'sakura', 'blossoms'] },
   { name: 'Living Hats', ids: ['cloud', 'sleepy'] },
+  { name: 'Cloud Picnic', ids: ['scarf', 'blush', 'feather', 'jellypal'] },
+  { name: 'Sun Guard', ids: ['knight', 'ember', 'sunmark', 'chick'] },
+  { name: 'Moon Parade', ids: ['cloak', 'luna', 'stars', 'wisp'] },
+  { name: 'Mythic Dances', ids: ['prism', 'grove', 'eclipse'] },
+  { name: 'Magical Evolution', ids: ['butterfly', 'worldtree', 'genesis'] },
 ];
 
 export function rarity(item: CosmeticItem) {
-  if (item.id === 'dragon' || item.id === 'awakening') return 'Mythic';
+  if (mythicDance(item.id) || evolution(item.id) || item.id === 'awakening') return 'Mythic';
   if (item.level >= 29) return 'Legendary';
   if (item.level >= 18) return 'Epic';
   return item.level >= 8 ? 'Rare' : 'Common';
