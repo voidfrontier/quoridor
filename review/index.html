@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Review Wardrobe · Phase A & B</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #f4f1ff;
+      color: #27174b;
+      font: 16px system-ui;
+    }
+    main {
+      max-width: 850px;
+      margin: 4vh auto;
+      padding: 18px;
+    }
+    header,
+    section {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+    }
+    h1 {
+      font-size: clamp(23px, 4vw, 35px);
+      margin: 5px 0;
+    }
+    small {
+      color: #7858c9;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+    }
+    a {
+      color: white;
+      background: #5b35c6;
+      text-decoration: none;
+      border-radius: 18px;
+      padding: 12px 18px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    section {
+      align-items: stretch;
+      margin: 20px 0;
+    }
+    article,
+    form {
+      border-radius: 22px;
+      background: white;
+      padding: 16px;
+      box-shadow: 0 6px 0 #e4ddfb;
+    }
+    article {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+      font-weight: 700;
+    }
+    article div {
+      display: grid;
+      place-items: center;
+    }
+    canvas,
+    .pawn-svg {
+      width: 100%;
+      max-width: 215px;
+      aspect-ratio: 92/124;
+    }
+    form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr));
+      gap: 14px;
+    }
+    label {
+      font-size: 14px;
+      font-weight: 650;
+      min-width: 0;
+    }
+    select {
+      display: block;
+      width: 100%;
+      padding: 10px;
+      border: 1px solid #d9d0f2;
+      border-radius: 12px;
+      background: #faf9ff;
+      color: inherit;
+      margin-top: 5px;
+      font: inherit;
+    }
+    p {
+      line-height: 1.55;
+      font-size: 14px;
+      color: #584c74;
+    }
+    @media (max-width: 510px) {
+      form {
+        grid-template-columns: 1fr 1fr;
+      }
+      article {
+        padding: 10px;
+        font-size: 13px;
+      }
+      a {
+        padding: 10px;
+      }
+    }
+  </style>
+  <main>
+    <header>
+      <div>
+        <small>PHASE A + B</small>
+        <h1>Review Wardrobe</h1>
+      </div>
+      <a href="/">Buka game</a>
+    </header>
+    <section>
+      <article>
+        Papan · PixiJS
+        <div id="pixi"></div>
+      </article>
+      <article>
+        Wardrobe · SVG
+        <div id="svg"></div>
+      </article>
+    </section>
+    <form></form>
+    <p>
+      Ubah kombinasi tanpa menyimpan ke profil. Sayap dan posisi pet di papan disesuaikan dengan lebar petak.
+      Tahap evolusi hanya memengaruhi topi yang mendukungnya.
+    </p>
+    <label><input type="checkbox" id="sheet" /> Uji sprite gelembung di kedua tampilan</label>
+    <p role="status"></p>
+  </main>
+  <script type="module" src="/src/client/review/review.ts"></script>
+</html>

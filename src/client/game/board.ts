@@ -18,7 +18,8 @@ import { buzz, sfx } from '../audio';
 import { readLocker } from '../collection';
 import { Particles } from './particles';
 import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
-import { darken, drawShapes } from './looks';
+import { layers, type Layer } from './rig';
+import { bodyArt, darken, drawShapes } from './looks';
 
 // Board geometry in "board units"; the whole board is scaled to fit the screen.
 const C = 78; // cell size
@@ -57,10 +58,11 @@ function clearLayer(layer: Container) {
   }
 }
 
-class PawnSprite {
+export class PawnSprite {
   root = new Container();
   shadow = new Graphics();
   body = new Container();
+  readonly slots = Object.fromEntries(layers.map(key => [key, new Container({ label: key })])) as Record<Layer, Container>;
   glow = new Graphics();
   sigil = new Graphics({ visible: false });
   theme?: ReturnType<typeof mythicDance>;
@@ -100,6 +102,7 @@ class PawnSprite {
   private leftWing = new Graphics();
   private rightWing = new Graphics();
   private clothing = new Graphics();
+  private faceAccessory = new Graphics();
   private pet = new Graphics();
   hat = new Graphics();
   hatId = 'classic';
@@ -118,19 +121,17 @@ class PawnSprite {
     this.ring.visible = false;
     this.shadow.ellipse(0, 22, 26, 9).fill({ color: 0x000000, alpha: 0.28 });
 
-    const g = new Graphics();
-    // Blobby body with a darker belly and a shine.
-    g.roundRect(-28, -30, 56, 56, 26).fill(darken(col, 0.72));
-    g.roundRect(-28, -34, 56, 54, 26).fill(col);
-    g.ellipse(-12, -22, 9, 6).fill({ color: 0xffffff, alpha: 0.45 });
-    // Cheeks
-    g.circle(-17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
-    g.circle(17, -2, 5).fill({ color: 0xffffff, alpha: 0.25 });
+    const art = bodyArt(COLORS[seat]);
+    for (const key of layers) {
+      const slot = this.body.addChild(this.slots[key]);
+      const shapes = art[key];
+      if (shapes) drawShapes(slot.addChild(new Graphics()), shapes, col);
+    }
     // Keep both wing tips and the pet inside the 78-unit cell, clear of wall grooves.
     this.leftWing.scale.x = -0.83;
     this.rightWing.scale.x = 0.83;
     this.pet.position.x = -6;
-    this.body.addChild(this.leftWing, this.rightWing, g);
+    this.slots.wings.addChild(this.leftWing, this.rightWing);
 
     for (const ex of [-10, 10]) {
       const white = new Graphics().ellipse(ex, -12, 8, 9).fill(0xffffff);
@@ -148,7 +149,12 @@ class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.body.addChild(this.eyes, this.brows, this.mouth, this.clothing, this.hat, this.moon, this.pet);
+    this.slots.face.addChild(this.eyes, this.brows, this.mouth);
+    this.slots.outfit.addChild(this.clothing);
+    this.slots.faceAccessory.addChild(this.faceAccessory);
+    this.slots.head.addChild(this.hat);
+    this.slots.orbit.addChild(this.moon);
+    this.slots.pet.addChild(this.pet);
     drawShapes(this.moon, ORBIT, SEAT_COLORS[this.seat]);
     this.glow.ellipse(0, 18, 33, 13).stroke({ width: 4, color: SEAT_COLORS[seat], alpha: 0.6 })
       .ellipse(0, 18, 30, 10).stroke({ width: 2, color: 0xffffff, alpha: 0.85 });
@@ -164,7 +170,8 @@ class PawnSprite {
     this.wearId = key;
     const col = SEAT_COLORS[this.seat];
     for (const wing of [this.leftWing, this.rightWing]) drawShapes(wing.clear(), accessoryArt(look.wings), col);
-    drawShapes(this.clothing.clear(), [...accessoryArt(look.outfit), ...accessoryArt(look.face)], col);
+    drawShapes(this.clothing.clear(), accessoryArt(look.outfit), col);
+    drawShapes(this.faceAccessory.clear(), accessoryArt(look.face), col);
     drawShapes(this.pet.clear(), accessoryArt(look.pet), col);
   }
 
@@ -786,7 +793,7 @@ export class BoardView {
     for (const [x, len] of [[-14, 18], [3, 26], [16, 14]] as const) goo.roundRect(x - 3, -30, 6, len, 3).fill(col);
     goo.ellipse(-7, -33, 7, 3.5).fill({ color: hi, alpha: 0.85 });
     goo.alpha = 0.95;
-    p.body.addChild(goo);
+    p.slots.effect.addChild(goo);
     gsap.fromTo(goo.scale, { x: 0.3, y: 0.3 }, { x: 1, y: 1, duration: 0.35, ease: 'back.out(2.5)' });
     gsap.timeline({ onComplete: () => goo.destroy() })
       .to(goo, { y: 10, duration: 2.2, ease: 'power1.in', delay: 0.4 })
@@ -914,7 +921,7 @@ export class BoardView {
 
   private fantasyDance(p: PawnSprite, id: string) {
     p.setMood('happy', 5000);
-    const layer = p.body.addChild(new Container());
+    const layer = p.slots.effect.addChild(new Container());
     const dragon = id === 'awakening';
     const flowers = id === 'blossoms';
     const count = dragon ? 1 : 10;
