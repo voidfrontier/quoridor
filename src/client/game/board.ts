@@ -22,6 +22,8 @@ import { Particles } from './particles';
 import { ANNOY_MIN_STEPS, type Mood, wallImpact } from '../../shared/taunt';
 import { attachments, expressionArt, movement, moveTime, outline, rest, sampleMotion, shadowScale, travelTime, type JellyPose, type Motion } from './jelly';
 import { layers, type Layer } from './rig';
+import { accents, magmaLight, rainbow, type Accent } from './effects';
+import type { Effects, FxSlot } from '../../shared/cosmetics';
 import { bodyArt, darken, drawShapes } from './looks';
 
 // Board geometry in "board units"; the whole board is scaled to fit the screen.
@@ -107,6 +109,7 @@ export class PawnSprite {
   private leftWing = new Graphics();
   private rightWing = new Graphics();
   private clothing = new Graphics();
+  private customEyes = false;
   private faceAccessory = new Graphics();
   private pet = new Graphics();
   hat = new Graphics();
@@ -186,6 +189,7 @@ export class PawnSprite {
     }
     if (this.pose.expression !== pose.expression) {
       this.eyes.visible = this.brows.visible = this.mouth.visible = pose.expression === 'normal';
+      this.faceAccessory.visible = !this.customEyes || pose.expression === 'normal';
       drawShapes(this.expression.clear(), expressionArt(pose.expression), col);
     }
     this.pose = pose;
@@ -219,18 +223,45 @@ export class PawnSprite {
   }
 
   form = 0;
-  setWear(look: Accessories = {}) {
+  private decorationKey = '';
+  private decorations: { art: Graphics; part: Accent }[] = [];
+
+  setWear(look: Accessories & Effects = {}, preview?: FxSlot) {
+    const decor = JSON.stringify([this.hatId, look.skin, look.aura, preview, preview && look[preview]]);
+    if (this.decorationKey !== decor) {
+      this.decorationKey = decor;
+      for (const { art } of this.decorations) art.destroy();
+      this.decorations = accents({ ...look, hat: this.hatId }, preview).map(part => {
+        const art = this.slots[part.layer].addChild(new Graphics());
+        drawShapes(art, part.shapes, SEAT_COLORS[this.seat]);
+        return { art, part };
+      });
+    }
     const key = encodeWear(look);
     if (key === this.wearId) return;
     this.wearId = key;
     const col = SEAT_COLORS[this.seat];
     for (const wing of [this.leftWing, this.rightWing]) drawShapes(wing.clear(), accessoryArt(look.wings), col);
     drawShapes(this.clothing.clear(), accessoryArt(look.outfit), col);
+    this.customEyes = look.face === 'pixel-eyes' || look.face === 'star-eyes';
+    this.faceAccessory.visible = !this.customEyes || this.pose.expression === 'normal';
     drawShapes(this.faceAccessory.clear(), accessoryArt(look.face), col);
     drawShapes(this.pet.clear(), accessoryArt(look.pet), col);
   }
 
-  animateWear(t: number, motion: boolean) {
+  animateWear(t: number, motion: boolean, aura = true) {
+    for (const { art, part } of this.decorations) {
+      art.visible = part.layer !== 'backEffect' || aura;
+      const time = motion ? t : 0;
+      switch (part.motion) {
+        case 'spin': art.rotation = time * 1.6; break;
+        case 'pulse': art.alpha = 0.75 + 0.25 * Math.sin(time * 4); break;
+        case 'drift': art.y = 3 * Math.sin(time * 3); break;
+        case 'rise': art.y = -12 * (time % 1); art.alpha = 1 - time % 1; break;
+        case 'spectrum': art.tint = hex(rainbow[Math.floor(time * 5) % rainbow.length]); break;
+        case 'flicker': art.alpha = Math.sin(time * 19) < -0.5 ? 0.45 : 1; break;
+      }
+    }
     if (!this.wearId) return;
     const phase = t * 3 + this.bobPhase;
     this.pet.y = motion ? 2 * Math.sin(phase) : 0;
@@ -519,6 +550,7 @@ export class BoardView {
     if (this.destroyed) return;
     this.trails.clear();
     this.magic.clear();
+    const entering = !this.state && s.ply === 0 && !this.reducedMotion.matches;
     // Seeking, replay restarts and rematches replace the winner's sprite.
     this.victoryDance?.kill();
     this.victoryDance = undefined;
@@ -541,6 +573,14 @@ export class BoardView {
         p.root.addChildAt(new Graphics().circle(0, 0, 35).stroke({ color: 0x211645, width: 10 }).circle(0, 0, 35).stroke({ color, width: 6 }), 0);
       }
       this.pawnsLayer.addChild(p.root);
+      const look = this.looks[i];
+      if (entering && look?.spawn && p.root.visible) {
+        const flash = p.root.addChild(new Graphics());
+        flash.rotation = p.body.rotation;
+        for (const part of accents({ spawn: look.spawn }, 'spawn')) drawShapes(flash, part.shapes, SEAT_COLORS[i]);
+        gsap.from(p.body, { alpha: 0, duration: 0.48, ease: look.spawn === 'phase' ? 'steps(6)' : 'power2.out' });
+        gsap.to(flash, { alpha: 0, delay: 0.18, duration: 0.55, onComplete: () => flash.destroy() });
+      }
       this.pawns.push(p);
     }
     // Walls
@@ -569,6 +609,11 @@ export class BoardView {
       c.position.set(cellX(w.x + 1) - G / 2, cellX(w.y) + len / 2);
     }
     c.addChild(shadow, body);
+    if (this.looks[by]?.wall === 'magma') {
+      const light = c.addChild(new Graphics({ label: 'magma' }));
+      light.rotation = body.rotation;
+      drawShapes(light, magmaLight, col);
+    }
     this.wallSprites.set(`${w.x},${w.y},${w.o}`, c);
     return c;
   }
@@ -968,6 +1013,18 @@ export class BoardView {
       }
       this.dance(p, this.looks[winner]?.dance ?? 'classic');
       this.sparkle(p.root.x, p.root.y, SEAT_COLORS[winner], 40);
+    }
+    if (!this.reducedMotion.matches) for (const pawn of this.pawns) {
+      const victory = this.looks[pawn.seat]?.victory;
+      if (!victory || (pawn !== p && !(this.state?.formation && won(this.state, pawn.seat)))) continue;
+      const nova = victory === 'nova';
+      for (let i = 0; i < 24; i++) {
+        const angle = i * Math.PI / 12;
+        this.fx.spawn({ x: pawn.root.x + (nova ? 0 : (i - 12) * 6), y: pawn.root.y,
+          vx: Math.cos(angle) * (nova ? 160 : 35), vy: nova ? Math.sin(angle) * 160 : -120 - i * 4,
+          size: 16, life: 1.1, gravity: 80, spin: 3, shape: nova ? 'star' : 'rect',
+          color: nova ? 0xffdc50 : hex(rainbow[i % rainbow.length]) });
+      }
     }
     // Everyone else is a bit gutted.
     for (const o of this.pawns) if (o !== p && o.root.visible && !(this.state?.formation && won(this.state, o.seat))) o.setMood('sad', 4000);
@@ -1443,6 +1500,10 @@ export class BoardView {
   private tick(dms: number) {
     const dt = dms / 1000;
     const t = performance.now() / 1000;
+    for (const wall of this.wallSprites.values()) {
+      const light = wall.children[2];
+      if (light?.label === 'magma') light.alpha = this.reducedMotion.matches ? 0.7 : 0.65 + 0.35 * Math.sin(t * 4);
+    }
     for (const p of this.pawns) {
       const active = this.state?.turn === p.seat && this.state?.winner === null;
       if (evolution(p.hatId)?.forms) {
@@ -1463,16 +1524,23 @@ export class BoardView {
       }
       if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
       const animate = !this.reducedMotion.matches;
-      p.animateWear(t, animate);
+      const look = this.looks[p.seat];
+      p.animateWear(t, animate, this.effects.aura && !p.aura.visible && !p.hopping);
       p.updateJelly(t * 1000, animate);
-      const showAura = this.effects.aura && !p.aura.visible && !p.hopping;
+      const showAura = !look?.aura && this.effects.aura && !p.aura.visible && !p.hopping;
       p.glow.visible = showAura && !p.theme;
       p.sigil.visible = showAura && !!p.theme;
       if (p.sigil.visible) p.sigil.rotation = animate ? t * 0.85 : 0;
       if (p.glow.visible) p.glow.alpha = animate ? 0.75 + 0.2 * Math.sin(t * 3) : 0.8;
       if (animate && this.effects.trails && p.moving && t >= p.nextTrail) {
         p.nextTrail = t + 0.045;
-        this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: -18, gravity: 0,
+        const trail = look?.trail;
+        if (trail) {
+          const echo = trail === 'echo';
+          this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: echo ? 0 : -18, gravity: 0,
+            shape: echo ? 'circle' : 'star', size: echo ? 48 : 14, opacity: echo ? 0.26 : 1, spin: 3, life: 0.36,
+            color: echo ? SEAT_COLORS[p.seat] : trail === 'dust' ? 0xffdc50 : hex(rainbow[p.trailIndex++ % rainbow.length]) });
+        } else this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: -18, gravity: 0,
           shape: p.theme?.shape ?? 'star', size: 13, spin: 3, life: 0.36,
           color: p.theme?.colors[p.trailIndex++ % 2] ?? SEAT_COLORS[p.seat] });
       }

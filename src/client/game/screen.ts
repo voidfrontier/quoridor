@@ -458,8 +458,8 @@ export class GameScreen {
   private avatar(seat: number, cls = '', distance = 0) {
     const wear = this.s.seats[seat]?.cos;
     const hat = wear?.hat;
-    if ((cls !== 'big' || this.s.state.formation) && (!hat || hat === 'classic') && !hasAccessories(wear)) return `<div class="avatar c${seat} ${cls}"></div>`;
-    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, wear, form: evolutionStage(distance, this.s.state.winner === seat) })}</div>`;
+    if ((cls !== 'big' || this.s.state.formation) && (!hat || hat === 'classic') && !hasAccessories(wear) && !wear?.skin && !wear?.aura) return `<div class="avatar c${seat} ${cls}"></div>`;
+    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, wear, preview: cls === 'big' ? 'victory' : undefined, form: evolutionStage(distance, this.s.state.winner === seat) })}</div>`;
   }
 
   private nameOf(seat: number) {

@@ -2,9 +2,9 @@ import { motionNames, sampleMotion, moveTime, travelTime, type Motion } from '..
 import { jellySvg } from '../game/jelly-svg';
 import { Application } from 'pixi.js';
 import { PawnSprite } from '../game/board';
-import { pawnSvg } from '../game/looks';
+import { pawnSvg, wallSvg } from '../game/looks';
 import { playback } from '../game/sheet';
-import { DANCES, HATS } from '../../shared/cosmetics';
+import { DANCES, HATS, WALLS, effects, fxSlots, type Effects, type FxSlot } from '../../shared/cosmetics';
 import { accessories, slots, type Accessories } from '../../shared/accessories';
 import { COLORS, COLOR_NAMES } from '../../shared/protocol';
 import { stages } from '../../shared/evolution';
@@ -25,7 +25,7 @@ function menu(label: string, items: readonly { name: string; id: string }[], ini
   form.append(parent);
   return select;
 }
-const hat = menu('Topi', HATS, 'dragon');
+const hat = menu('Topi', HATS, 'prism-tiara');
 const stage = menu(
   'Evolusi',
   stages.map((name, i) => ({ name, id: String(i) })),
@@ -38,6 +38,33 @@ const wearMenus = slots.map((key, i) =>
     ...REWARDS.filter((r) => r.kind === key),
   ]),
 );
+const defaults: Effects = {
+  skin: 'galaxy-skin',
+  aura: 'cosmic',
+  trail: 'rainbow',
+  spawn: 'portal',
+  victory: 'nova',
+};
+const fxMenus = fxSlots.map((key, i) =>
+  menu(
+    ['Skin', 'Aura', 'Trail', 'Spawn', 'Victory FX'][i],
+    [{ id: '', name: 'Tanpa efek' }, ...effects.filter((item) => item.kind === key)],
+    defaults[key],
+  ),
+);
+const eventMenu = menu('Contoh efek', [
+  { id: '', name: 'Normal' },
+  { id: 'trail', name: 'Bergerak' },
+  { id: 'spawn', name: 'Masuk' },
+  { id: 'victory', name: 'Menang' },
+]);
+fxSlots.forEach((key, i) => {
+  if (key !== 'skin' && key !== 'aura')
+    fxMenus[i].onchange = () => {
+      eventMenu.value = key;
+    };
+});
+const wall = menu('Dinding', WALLS, 'magma');
 const seat = menu(
   'Warna',
   COLOR_NAMES.map((name, i) => ({ name, id: String(i) })),
@@ -91,6 +118,7 @@ const names: Record<Motion, string> = {
   happy: 'Senang',
 };
 let motion: Motion = 'hop';
+let effectsTimeline: Animation[] = [];
 let progress = 0;
 let playing = !reduced.matches;
 let rate = 1;
@@ -142,7 +170,12 @@ function draw() {
   for (const player of players) player.destroy();
   players = [];
   pawn?.dispose();
-  const wear: Accessories = {};
+  const wear: Accessories & Effects = {};
+  const event = (eventMenu.value || undefined) as FxSlot | undefined;
+  fxSlots.forEach((key, i) => {
+    if (fxMenus[i].value) wear[key] = fxMenus[i].value;
+  });
+  document.querySelector('#wall')!.innerHTML = wallSvg(COLORS[seat.selectedIndex], wall.value);
   slots.forEach((key, i) => {
     if (wearMenus[i].value) wear[key] = wearMenus[i].value;
   });
@@ -150,14 +183,18 @@ function draw() {
     formIndex = stage.selectedIndex;
   pawn = new PawnSprite(index);
   pawn.setHat(hat.value, formIndex);
-  pawn.setWear(wear);
+  pawn.setWear(wear, event);
 
   app.stage.addChild(pawn.root);
-  preview.innerHTML = pawnSvg(COLORS[index], hat.value, { wear, form: formIndex });
+  preview.innerHTML = pawnSvg(COLORS[index], hat.value, { wear, preview: event, form: formIndex });
   const svg = preview.querySelector('svg')!;
   svg.setAttribute('viewBox', '-64 -134 128 173');
   pawn.root.scale.set(184 / 128);
   pawn.root.position.set(92, (134 * 184) / 128);
+  effectsTimeline = svg.getAnimations({ subtree: true }).filter(animation =>
+    animation instanceof CSSAnimation && animation.animationName.startsWith('jfx-')
+  );
+  for (const animation of effectsTimeline) animation.pause();
   applySvg = jellySvg(svg, COLORS[index], hat.value);
   status.textContent = '';
   if (dance.value) {
@@ -182,6 +219,7 @@ app.ticker.add((ticker) => {
   lastProgress = progress;
   seek.value = String(Math.round(progress * 1000));
   const t = progress * (duration + 0.28);
+  for (const animation of effectsTimeline) animation.currentTime = t * 1000;
   if (dancing) {
     dancing.seek(Math.min(t, duration));
     pawn.animateWear(t, !reduced.matches);

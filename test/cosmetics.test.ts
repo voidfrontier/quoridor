@@ -125,7 +125,11 @@ describe('Fantasy collections', () => {
   });
 
   it('keeps previous unlocks and appends the new collection levels', () => {
-    expect(unlocksBetween(28, 37).map(item => item.level).sort((a, b) => a - b))
-      .toEqual([29, 30, 31, 32, 33, 34, 35, 36, 37]);
+    const rewards = unlocksBetween(28, 37);
+    expect(Object.fromEntries(rewards.map(item => [item.id, item.level]))).toEqual({
+      magma: 29, dragon: 30, awakening: 31, universe: 32, galaxy: 33, supernova: 34,
+      kitsune: 35, sakura: 36, blossoms: 37,
+      lava: 29, flame: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37,
+    });
   });
 });

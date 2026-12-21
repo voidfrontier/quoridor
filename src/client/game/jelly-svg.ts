@@ -27,6 +27,7 @@ export function jellySvg(svg: SVGSVGElement, color: string, hat: string) {
       slots[key].setAttribute('transform', `translate(${x} ${y}) scale(${sx} ${sy})`);
     }
     if (pose.expression !== previous.expression) {
+      if (svg.hasAttribute('data-custom-eyes')) slots.faceAccessory.style.visibility = pose.expression === 'normal' ? '' : 'hidden';
       slots.face.innerHTML =
         pose.expression === 'normal' ? original : shapesSvg(expressionArt(pose.expression), color);
     }

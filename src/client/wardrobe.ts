@@ -10,7 +10,7 @@ import { evolution, stages } from '../shared/evolution';
 import { guest } from './guest';
 import './taunt.css';
 import {
-  ALL_ITEMS, type CosmeticItem, type CosmeticKind, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
+  ALL_ITEMS, type CosmeticItem, type CosmeticKind, type FxSlot, effects, fxSlots, DANCES, EMOTE_ITEMS, FIRST_WIN_BONUS, HATS, MAX_UNLOCK_LEVEL, WALLS,
   mythicDance, isUnlocked, levelProgress, nextUnlock,
 } from '../shared/cosmetics';
 import { COLORS, COLOR_NAMES } from '../shared/protocol';
@@ -31,20 +31,22 @@ const badgeArt: Record<Track, string> = {
 
 const KIND_LABEL: Record<CosmeticKind, string> = {
   hat: 'Hat', wall: 'Wall', dance: 'Victory dance', emote: 'Emote',
+  skin: 'Skin', aura: 'Aura', trail: 'Trail', spawn: 'Spawn', victory: 'Victory FX',
   outfit: 'Outfit', wings: 'Wings', face: 'Face', pet: 'Companion',
 };
-const isSlot = (kind: CosmeticKind): kind is Slot => slots.some(k => k === kind);
+const isFx = (kind: CosmeticKind): kind is FxSlot => fxSlots.some(k => k === kind);
+const isSlot = (kind: CosmeticKind): kind is Slot | FxSlot => slots.some(k => k === kind) || isFx(kind);
 function listFor(kind: CosmeticKind): CosmeticItem[] {
   if (isSlot(kind)) return [
     { kind, id: 'none', name: 'None', level: 1 },
-    ...accessories.filter(i => i.kind === kind),
+    ...(isFx(kind)?effects:accessories).filter(i => i.kind === kind),
   ];
   return { hat: HATS, wall: WALLS, dance: DANCES, emote: EMOTE_ITEMS }[kind];
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function itemArt(i: CosmeticItem, color: string, big = false): string {
-  if (isSlot(i.kind)) return pawnSvg(color, 'classic', { tight: !big, wear: { [i.kind]: i.id } });
+  if (isSlot(i.kind)) return pawnSvg(color, 'classic', { tight: !big, wear: i.id==='none'?{}:{ [i.kind]: i.id }, preview:isFx(i.kind)?i.kind:undefined });
   if (i.kind === 'hat') return pawnSvg(color, i.id, { tight: !big, wear: equipped() });
   if (i.kind === 'wall') return wallSvg(color, i.id);
   if (i.kind === 'dance') return `<victory-preview class="dance-wrap dance-${esc(i.id)}" data-dance="${esc(i.id)}">${pawnSvg(color, equipped().hat, { tight: !big, wear: equipped() })}</victory-preview>`;
@@ -132,6 +134,7 @@ export function openWardrobe(onClose?: () => void) {
           <button data-tab="wall">Walls<i hidden></i></button>
           <button data-tab="dance">Dances<i hidden></i></button>
           <button data-tab="emote">Emotes<i hidden></i></button>
+          ${fxSlots.map(key => '<button data-tab="'+key+'">'+KIND_LABEL[key]+'<i hidden></i></button>').join('')}
         </div>
         <div class="wd-grid"></div>
         <details class="wd-how">
@@ -256,6 +259,7 @@ export function openWardrobe(onClose?: () => void) {
     }
     const avatar = pawnSvg(c, hat, {
       wear,
+      preview: item && isFx(item.kind) ? item.kind : undefined,
       form: dance ? 3 : form,
       reacting: item?.kind === 'hat' && form === 1,
       cls: item && (isSlot(item.kind) || item.kind === 'hat') ? 'wd-try' : '',
@@ -271,6 +275,8 @@ export function openWardrobe(onClose?: () => void) {
     const equippedNow = item.kind !== 'emote' && (cos[item.kind] ?? 'none') === item.id;
     const status = !open ? '🔒 Level ' + item.level : equippedNow ? 'Equipped' : 'Unlocked';
     note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${item.id === 'none' ? '' : rarity(item) + ' · '}${status}
+      ${isFx(item.kind)?'<br>Local board effect · Preview only until equipped.':''}
+      ${(item.kind === 'trail' || item.kind === 'aura') && item.id !== 'none' ? '<br>Equipping enables this effect for all pawns on this device.' : ''}
       ${mythicDance(dance) ? '<br>Enable Glow aura and Star trails in Collection book for matching effects.' : ''}
       ${item.id === 'cloud' ? '<br>Storms when a wall lengthens your route.' : ''}
       ${item.id === 'sleepy' ? '<br>Wakes when you jump over a pawn.' : ''}
@@ -386,6 +392,11 @@ export function openWardrobe(onClose?: () => void) {
     if (preview && act) {
       if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level())) {
         equip(preview);
+        if (preview.id !== 'none' && (preview.kind === 'trail' || preview.kind === 'aura')) {
+          locker[preview.kind === 'trail' ? 'trails' : 'aura'] = true;
+          persist();
+          renderBook();
+        }
         sfx.select();
         buzz(15);
         track('cosmetic_equipped', { kind: preview.kind, item: preview.id, level: level() });

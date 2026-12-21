@@ -26,10 +26,10 @@ describe('Wardrobe layers', () => {
     expect(parseLocker({ slots: [look, { ...look, ...extras }] }).slots).toEqual([look, { ...look, ...extras }, null]);
   });
 
-  it('provides three illustrations for each new slot', () => {
+  it('keeps the original outfits and adds two illustrations per expanded slot', () => {
     for (const slot of slots) {
       const items = accessories.filter(i => i.kind === slot);
-      expect(items).toHaveLength(3);
+      expect(items).toHaveLength(slot==='outfit'?3:5);
       for (const item of items) expect(accessoryArt(item.id).length).toBeGreaterThan(0);
     }
     expect(accessoryArt('constructor')).toEqual([]);

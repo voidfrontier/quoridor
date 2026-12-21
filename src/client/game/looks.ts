@@ -2,6 +2,9 @@
 // for menus, so both always match.
 
 import { jellyArt, layers, type Layer } from './rig';
+import './effects.css';
+import { accents, magmaLight } from './effects';
+import type { Effects, FxSlot } from '../../shared/cosmetics';
 import { evolution } from '../../shared/evolution';
 import { accessoryArt, hasAccessories, type Accessories } from '../../shared/accessories';
 import { type Graphics, GraphicsPath } from 'pixi.js';
@@ -69,9 +72,9 @@ function faceSvg() {
  * A pawn wearing a hat, as inline SVG. `tight` crops to the head for small avatars
  * (tall hats poke out of the box, which is fine with overflow: visible).
  */
-export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: Accessories; tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
+export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: Accessories & Effects; preview?: FxSlot; tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
   const wear = opts.wear;
-  const vb = opts.tight ? (hasAccessories(wear) ? '-46 -48 92 82' : '-34 -40 68 68') : '-46 -92 92 124';
+  const vb = opts.tight ? (hasAccessories(wear) || wear?.aura || opts.preview ? '-46 -48 92 82' : '-34 -40 68 68') : '-46 -92 92 124';
   const wings = shapesSvg(accessoryArt(wear?.wings), color);
   const art = bodyArt(color);
   const hatClass = hat === 'dragon' ? 'dragon-idle' : evolution(hat)?.forms ? `evolving ${hat}` : '';
@@ -84,10 +87,14 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
     orbit: hat === 'universe' ? `<g transform="translate(0 -45)"><g class="tiny-moon">${shapesSvg(ORBIT, color)}</g></g>` : '',
     pet: wear?.pet ? `<g class="wd-pet">${shapesSvg(accessoryArt(wear.pet), color)}</g>` : '',
   };
+  for (const part of accents({...wear,hat},opts.preview)) {
+    content[part.layer] = (content[part.layer] ?? shapesSvg(art[part.layer] ?? [],color)) +
+      '<g class="jfx-'+part.motion+'">'+shapesSvg(part.shapes,color)+'</g>';
+  }
   const groups = layers.map(key =>
     `<g data-slot="${key}">${content[key] ?? shapesSvg(art[key] ?? [], color)}</g>`
   ).join('');
-  return `<svg data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
+  return `<svg ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
     <g data-body="">${groups}</g></svg>`;
 }
@@ -98,5 +105,5 @@ export function wallSvg(color: string, style: string | undefined, cls = ''): str
   const hl = WALL_LEN / 2, ht = WALL_TH / 2;
   return `<svg class="wall-svg ${style === 'magma' ? 'magma-scale' : style === 'galaxy' ? 'galaxy-rift' : style === 'sakura' ? 'sakura-wood' : ''} ${cls}" viewBox="${-hl - 8} ${-ht - 8} ${WALL_LEN + 16} ${WALL_TH + 20}" aria-hidden="true">
     <rect x="${-hl}" y="${-ht + 4}" width="${WALL_LEN}" height="${WALL_TH}" rx="${ht}" fill="${toHex(darken(c, 0.6))}"/>
-    ${shapesSvg(wallArt(style), color)}</svg>`;
+    ${shapesSvg(wallArt(style), color)}${style==='magma'?'<g class="jfx-pulse">'+shapesSvg(magmaLight,color)+'</g>':''}</svg>`;
 }
