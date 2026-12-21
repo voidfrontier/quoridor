@@ -1,3 +1,4 @@
+import { encodeEffects, decodeEffects } from '../src/shared/cosmetics';
 import { describe, expect, it } from 'vitest';
 import {
   effects,
@@ -26,5 +27,18 @@ describe('Wardrobe effects', () => {
       old,
     ]);
     expect(encodeCosmetics(next)).toBe(encodeCosmetics(old));
+  });
+});
+
+describe('Compact multiplayer FX', () => {
+  it.each(effects)('round trips $id independently of catalog order', ({ kind, id }) => {
+    const look = { [kind]: id };
+    expect(decodeEffects(encodeEffects(look))).toEqual(look);
+  });
+  it('ignores malformed, legacy and unknown fields', () => {
+    expect(encodeEffects({})).toBe('');
+    for (const value of [null, '', '2abcde', '1000000', '1!!123', '1zzzzz'])
+      expect(decodeEffects(value)).toEqual({});
+    expect(decodeEffects('14z321')).toEqual({ skin: 'gojo', trail: 'echo', spawn: 'phase', victory: 'nova' });
   });
 });

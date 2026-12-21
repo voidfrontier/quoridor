@@ -2,7 +2,7 @@ import { portraitFor, gojo } from './sorcerers';
 // PixiJS board: renders the game state, animates every move and wall with
 // GSAP, and turns pointer input into actions.
 
-import { choreograph, danceTrack } from './dances';
+import { choreograph, jellyDance, danceTrack } from './dances';
 import { danceArt, isFantasy } from './dance-art';
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
@@ -860,7 +860,7 @@ export class BoardView {
     p.setMood(mood, ms);
     if (!this.reducedMotion.matches) {
       if (mood === 'sad') p.accentMotion('melt');
-      if (mood === 'angry') p.accentMotion('wobble');
+      if (mood === 'angry') p.accentMotion('focus');
       if (mood === 'smirk') p.accentMotion('bend');
     }
     const x = p.root.x, y = p.root.y;
@@ -946,7 +946,7 @@ export class BoardView {
   emoteHop(seat: number, combo = false) {
     const p = this.pawns[seat];
     if (!p || !p.root.visible || p.hopping || this.destroyed) return;
-    if (!this.reducedMotion.matches) p.accentMotion(combo ? 'happy' : 'wink');
+    if (!this.reducedMotion.matches) p.accentMotion(combo ? 'laugh' : 'wink');
     const h = combo ? 60 : 22;
     this.timeline()
       .to(p.body.scale, { x: 1.15, y: 0.85, duration: 0.06 })
@@ -1077,7 +1077,7 @@ export class BoardView {
     const rainbow = [0xff5a5f, 0xffc93c, 0x59d86b, 0x3ec1ff, 0x8f63ff, 0xff6fcf];
     let n = 0;
     const track = danceTrack();
-    const art = danceArt(id, p.slots, COLORS[p.seat]);
+    const art = danceArt(id, p.slots, COLORS[p.seat], false, this.looks[p.seat]?.skin);
     p.hopping = !isFantasy(id);
     const done = () => {
       art.destroy();
@@ -1086,14 +1086,14 @@ export class BoardView {
       p.lift = p.sway = 0;
       p.body.rotation = r0;
       p.body.scale.set(1);
-      if (id === 'meltdown') p.applyJelly(rest);
+      if (jellyDance(id)) p.applyJelly(rest);
     };
     const tl = this.timeline({
       onComplete: done,
       onInterrupt: done,
       onUpdate: () => {
         if (p.root.destroyed) return;
-        if (id === 'meltdown') p.applyJelly({ ...track.jelly });
+        if (jellyDance(id)) p.applyJelly({ ...track.jelly });
         art.render(track);
       },
     });
@@ -1543,7 +1543,8 @@ export class BoardView {
       if (p.reactionUntil && t * 1000 >= p.reactionUntil) p.setHat(p.hatId, p.form);
       const animate = !this.reducedMotion.matches;
       const look = this.looks[p.seat];
-      p.animateWear(t, animate, this.effects.aura && !p.aura.visible && !p.hopping);
+      const signature = look?.dance === 'levitate' || look?.dance === 'crosscut';
+      p.animateWear(t, animate, this.effects.aura && !p.aura.visible && (!p.hopping || (signature && !p.moving)));
       p.updateJelly(t * 1000, animate);
       const showAura = !look?.aura && this.effects.aura && !p.aura.visible && !p.hopping;
       p.glow.visible = showAura && !p.theme;

@@ -1,7 +1,7 @@
 import type { Shape } from '../../shared/cosmetics';
 import type { Layer } from './rig';
 
-export type Expression = 'normal' | 'shock' | 'wink' | 'happy';
+export type Expression = 'normal' | 'shock' | 'wink' | 'happy' | 'focus' | 'laugh';
 export interface JellyPose {
   squash: number;
   bend: number;
@@ -30,6 +30,8 @@ export const motionNames = [
   'wink',
   'shock',
   'happy',
+  'focus',
+  'laugh',
 ] as const;
 export type Motion = (typeof motionNames)[number];
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -95,6 +97,19 @@ export function sampleMotion(name: Motion, progress: number): JellyPose {
       p.hatLift = 12 * pulse((t - 0.72) / 0.23);
       p.expression = t < 0.1 ? 'normal' : t < 0.6 ? 'shock' : t > 0.82 ? 'happy' : 'normal';
       break;
+    case 'focus':
+      p.bend = -8 * envelope;
+      p.twist = 4 * envelope * Math.sin(4 * Math.PI * t);
+      p.squash = 0.18 * pulse(t / 0.65) - 0.09 * pulse((t - 0.55) / 0.35);
+      p.hatLift = 6 * pulse((t - 0.58) / 0.38);
+      if (t > 0.12 && t < 0.85) p.expression = 'focus';
+      break;
+    case 'laugh':
+      p.squash = 0.15 * Math.sin(6 * Math.PI * t) * envelope;
+      p.wave = 0.09 * Math.sin(8 * Math.PI * t) * envelope;
+      p.hatLift = Math.max(0, -p.squash * 65);
+      if (t > 0.1 && t < 0.9) p.expression = 'laugh';
+      break;
     case 'wink':
     case 'shock':
     case 'happy':
@@ -116,6 +131,13 @@ function section(p: JellyPose, y: number) {
   const x = p.bend * h * h + p.twist * Math.sin(2 * Math.PI * h);
   return { x, y: 26 * (1 - sy), sx, sy };
 }
+// The outline samples the same four arcs for every moving pawn.
+const arcs = Array.from({ length: 4 }, (_, corner) =>
+  Array.from({ length: 13 }, (_, i) => {
+    const angle = ((corner + i / 12) * Math.PI) / 2;
+    return [Math.cos(angle), Math.sin(angle)];
+  }),
+);
 export function outline(base: Shape[], p: JellyPose): Shape[] {
   if (!(p.squash || p.bend || p.twist || p.wave || p.melt)) return base;
   return base.map((s) => {
@@ -125,10 +147,9 @@ export function outline(base: Shape[], p: JellyPose): Shape[] {
     for (let corner = 0; corner < 4; corner++) {
       const cx = s.x + (corner === 0 || corner === 3 ? s.w - radius : radius);
       const cy = s.y + (corner < 2 ? s.h - radius : radius);
-      for (let i = 0; i <= 12; i++) {
-        const angle = ((corner + i / 12) * Math.PI) / 2;
-        const x = cx + radius * Math.cos(angle),
-          y = cy + radius * Math.sin(angle);
+      for (const [cos, sin] of arcs[corner]) {
+        const x = cx + radius * cos,
+          y = cy + radius * sin;
         const row = section(p, y);
         points.push(row.x + x * row.sx, row.y + y * row.sy);
       }
@@ -167,6 +188,24 @@ export function shadowScale(height: number, p: JellyPose) {
 export function expressionArt(expression: Expression): Shape[] {
   if (expression === 'normal') return [];
   const ink = '#1d1240';
+  if (expression === 'laugh')
+    return [
+      { k: 'path', d: 'M-17 -10 Q-11 -21 -5 -10 M5 -10 Q11 -21 17 -10', fill: null, stroke: ink, sw: 3 },
+      { k: 'path', d: 'M-10 -1 Q0 2 10 -1 Q0 22 -10 -1 Z', fill: ink },
+      { k: 'ellipse', x: 0, y: 6, rx: 4, ry: 2, fill: '#ff789d' },
+    ];
+  if (expression === 'focus')
+    return [
+      {
+        k: 'path',
+        d: 'M-19 -17 L-4 -11 Q-16 -3 -19 -17 Z M19 -17 L4 -11 Q16 -3 19 -17 Z',
+        fill: '#ffffff',
+        stroke: ink,
+        sw: 2,
+      },
+      ...[-11, 11].map((x): Shape => ({ k: 'circle', x, y: -12, r: 2.7, fill: ink })),
+      { k: 'path', d: 'M-6 5 Q1 7 7 1', fill: null, stroke: ink, sw: 2.6 },
+    ];
   const shapes: Shape[] = [];
   for (const x of [-10, 10]) {
     if (expression === 'wink' && x === 10)

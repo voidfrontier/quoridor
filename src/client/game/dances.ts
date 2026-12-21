@@ -12,6 +12,8 @@ export function danceTrack() {
 }
 export type DanceTrack = ReturnType<typeof danceTrack>;
 
+export const jellyDance = (id: string) => ['meltdown', 'levitate', 'crosscut'].includes(id);
+
 export function choreograph(
   tl: gsap.core.Timeline,
   id: string,
@@ -29,6 +31,43 @@ export function choreograph(
         duration: 0.35,
       });
       break;
+    case 'levitate': {
+      const j = track.jelly;
+      tl.set(j, { expression: 'focus' })
+        .to(j, { squash: 0.24, bend: -4, duration: 0.3, ease: 'power2.in' })
+        .add(() => emit('jump'))
+        .to(p, { lift: 54, duration: 0.5, ease: 'power3.out' })
+        .to(j, { squash: -0.14, bend: 0, hatLift: 12, duration: 0.5 }, '<')
+        .set(j, { expression: 'laugh' })
+        .to(p, { sway: 14, duration: 0.3, ease: 'sine.inOut' })
+        .to(p, { sway: -14, duration: 0.6, ease: 'sine.inOut' })
+        .to(p, { sway: 0, duration: 0.3, ease: 'sine.inOut' })
+        .to(j, { twist: 5, wave: 0.12, duration: 0.3, yoyo: true, repeat: 3 }, 0.8)
+        .to(p, { lift: 0, duration: 0.32, ease: 'power2.in' }, 2)
+        .add(() => emit('land'))
+        .to(j, { squash: 0.22, hatLift: 0, duration: 0.08 })
+        .to(j, { squash: 0, duration: 0.4, ease: 'elastic.out(1,.45)' })
+        .set(j, { expression: 'normal' })
+        .to(track, { progress: 1, duration: 2.8, ease: 'none' }, 0);
+      break;
+    }
+    case 'crosscut': {
+      const j = track.jelly;
+      tl.set(j, { expression: 'focus' }).to(j, { squash: 0.2, bend: -9, duration: 0.32 });
+      for (const d of [1, -1, 1]) {
+        tl.to(p, { sway: d * 24, lift: 19, duration: 0.16, ease: 'power3.out' })
+          .to(j, { bend: d * 9, twist: -d * 4, squash: -0.1, hatLift: 7, duration: 0.16 }, '<')
+          .to(p, { lift: 0, duration: 0.24, ease: 'power2.in' })
+          .to(j, { squash: 0.16, hatLift: 0, duration: 0.24 }, '<')
+          .add(() => emit('land'));
+      }
+      tl.set(j, { expression: 'wink' })
+        .to(p, { sway: 0, duration: 0.42, ease: 'back.out' })
+        .to(j, { squash: 0, twist: 0, bend: 0, duration: 0.6, ease: 'elastic.out(1,.5)' }, '<')
+        .set(j, { expression: 'normal' })
+        .to(track, { progress: 1, duration: 2.12, ease: 'none' }, 0);
+      break;
+    }
     case 'meltdown': {
       const j = track.jelly;
       tl.set(j, { expression: 'shock' })

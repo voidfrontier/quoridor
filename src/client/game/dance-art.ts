@@ -46,7 +46,30 @@ const spark = (fill: string): Shape => ({
   p: [0, -12, 3, -3, 9, 0, 3, 3, 0, 12, -3, 3, -9, 0, -3, -3],
   fill,
 });
-export function danceArt(id: string, target: Target, color: string, preview = false) {
+export function danceArt(id: string, target: Target, color: string, preview = false, skin?: string) {
+  const floating = id === 'levitate';
+  const colors =
+    skin === 'gojo'
+      ? ['#48bcff', '#a16aff']
+      : skin === 'sukuna'
+        ? ['#ff344d', '#571535']
+        : [color, floating ? '#76dcff' : '#ff3255'];
+  const signature = Array.from({ length: floating ? 6 : id === 'crosscut' ? 3 : 0 }, (_, i) => {
+    const fill = colors[i % 2];
+    return piece(
+      target,
+      color,
+      floating
+        ? [
+            { k: 'circle', x: 0, y: 0, r: 7, fill, alpha: 0.35 },
+            { k: 'circle', x: 0, y: 0, r: 4, fill, stroke: '#ffffff', sw: 1.3 },
+          ]
+        : [
+            { k: 'path', d: 'M-54 0 Q-7 -9 54 -2 Q6 0 -54 0 Z', fill, stroke: fill, sw: 1 },
+            { k: 'path', d: 'M-39 -1 Q-10 -6 38 -3', fill: null, stroke: '#ffffff', sw: 1 },
+          ],
+    );
+  });
   const sheet = id === 'meltdown' ? playback(bubbles, target) : undefined;
   const dragon = id === 'awakening',
     flowers = id === 'blossoms';
@@ -111,6 +134,28 @@ export function danceArt(id: string, target: Target, color: string, preview = fa
       sheet?.seek(track.bubbles);
       halo?.pose(0, 0, 0, 0.8);
       const progress = track.progress;
+      signature.forEach((part, i) => {
+        if (floating) {
+          const a = progress * Math.PI * 4 + (i * Math.PI) / 3;
+          const radius = 42 + 6 * Math.sin(progress * Math.PI * 6);
+          part.pose(
+            Math.cos(a) * radius,
+            Math.sin(a) * radius - 9,
+            0,
+            Math.min(1, progress * 6, (1 - progress) * 6),
+            0.85 + 0.2 * Math.sin(a),
+          );
+        } else {
+          const u = (progress * 2.12 - 0.32 - i * 0.4) / 0.46;
+          part.pose(
+            0,
+            -12 + 12 * Math.max(0, Math.min(1, u)),
+            [-0.62, 0.62, -0.2][i],
+            u < 0 || u > 1 ? 0 : Math.sin(u * Math.PI),
+            Math.min(1, Math.max(0, u * 4)),
+          );
+        }
+      });
       pieces.forEach((part, i) => {
         const a = progress * Math.PI * 4 + (i * Math.PI * 2) / pieces.length;
         const radius = dragon ? 46 : flowers ? 47 : 39 + progress * 35;
@@ -135,6 +180,7 @@ export function danceArt(id: string, target: Target, color: string, preview = fa
     },
     destroy() {
       sheet?.destroy();
+      signature.forEach((p) => p.destroy());
       pieces.forEach((p) => p.destroy());
       flame?.destroy();
       halo?.destroy();

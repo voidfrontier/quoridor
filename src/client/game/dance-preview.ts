@@ -1,6 +1,6 @@
 import { gsap } from 'gsap';
 import { danceArt } from './dance-art';
-import { choreograph, danceState, danceTrack } from './dances';
+import { choreograph, jellyDance, danceState, danceTrack } from './dances';
 import { jellySvg } from './jelly-svg';
 import { rest } from './jelly';
 import type { PawnSprite } from './board';
@@ -30,8 +30,8 @@ export function previewDance(svg: SVGSVGElement, id: string, pawn?: PawnSprite) 
     spins || id === 'supernova'
       ? 124 / scale + 18
       : 248 / scale - (id === 'blossoms' || id === 'awakening' ? 55 : 42);
-  const effects = [danceArt(id, svg, color!, true)];
-  if (pawn) effects.push(danceArt(id, pawn.slots, color!, true));
+  const effects = [danceArt(id, svg, color!, true, svg.dataset.skin)];
+  if (pawn) effects.push(danceArt(id, pawn.slots, color!, true, svg.dataset.skin));
   const tl = choreograph(gsap.timeline({ paused: true }), id, state, track);
   const original = svg.getAttribute('viewBox')!;
   svg.setAttribute('viewBox', `${-width / 2} ${-top} ${width} ${248 / scale}`);
@@ -44,7 +44,7 @@ export function previewDance(svg: SVGSVGElement, id: string, pawn?: PawnSprite) 
     const { body: b } = state;
     const x = state.sway * 0.6;
     const y = Math.min(state.lift * 0.48, 34);
-    const pose = id === 'meltdown' ? { ...track.jelly } : rest;
+    const pose = jellyDance(id) ? { ...track.jelly } : rest;
     jelly(pose, y);
     body.setAttribute(
       'transform',

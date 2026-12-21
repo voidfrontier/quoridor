@@ -12,7 +12,7 @@ import {
 import { expire, toggle, validTarget } from '../shared/team';
 import { LIVE_REFRESH_MS, LIVE_WATCHER_SYNC_MS, type LiveUpdate } from '../shared/live';
 import { decodeWear } from '../shared/accessories';
-import { type Cosmetics, decodeCosmetics } from '../shared/cosmetics';
+import { type Cosmetics, decodeCosmetics, decodeEffects } from '../shared/cosmetics';
 import { isGmSecret } from '../shared/gm';
 import { EmoteGate, admit } from '../shared/spectate';
 import { TAUNT_MIN_STEPS, biggestDetour, isSticker, randomTaunt, wallImpact } from '../shared/taunt';
@@ -193,7 +193,7 @@ export class Room extends DurableObject<Env> {
     const name = cleanName(url.searchParams.get('name'));
     const watch = url.searchParams.get('watch') === '1';
     // Standard unlocks live in the browser. Online rewards require a private claim.
-    const cos = { ...decodeCosmetics(url.searchParams.get('cos')), ...decodeWear(url.searchParams.get('wear')) };
+    const cos = { ...decodeCosmetics(url.searchParams.get('cos')), ...decodeWear(url.searchParams.get('wear')), ...decodeEffects(url.searchParams.get('fx')) };
     const gm = await isGmSecret(url.searchParams.get('gm'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 

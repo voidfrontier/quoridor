@@ -34,6 +34,8 @@ describe('shared victory choreography', () => {
     grove: 2.28,
     eclipse: 2.28,
     meltdown: 2.74,
+    levitate: 2.8,
+    crosscut: 2.12,
   };
   it.each(DANCES)('keeps $id aligned with a rotated board', ({ id }) => {
     const a = sample(id),
@@ -57,6 +59,15 @@ describe('shared victory choreography', () => {
     if (id === 'flip') expect(a.cues).toEqual(['land', 'land', 'land']);
     a.tl.kill();
     b.tl.kill();
+  });
+  it.each(['levitate', 'crosscut'])('restores %s after a backwards seek', (id) => {
+    const { tl, track, state } = sample(id);
+    tl.progress(0.5, true);
+    expect(track.jelly.expression).not.toBe('normal');
+    tl.progress(0.1, true).progress(1, true);
+    expect(track.jelly).toMatchObject(danceTrack().jelly);
+    expect(state.sway).toBe(0);
+    tl.kill();
   });
   it('plays Meltdown in order and permits silent backward seeking', () => {
     const { state, track, tl, cues } = sample('meltdown');

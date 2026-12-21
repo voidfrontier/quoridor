@@ -63,7 +63,7 @@ describe('Living Jelly', () => {
   });
   it('keeps the permanent face separate from temporary expressions', () => {
     expect(expressionArt('normal')).toEqual([]);
-    for (const name of ['wink', 'happy', 'shock'] as const) {
+    for (const name of ['wink', 'happy', 'shock', 'laugh', 'focus'] as const) {
       expect(sampleMotion(name, 0.5).expression).toBe(name);
       expect(expressionArt(name).length).toBeGreaterThan(0);
     }

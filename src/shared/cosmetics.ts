@@ -292,6 +292,8 @@ export type CosmeticKind = FxSlot | Slot | 'hat' | 'wall' | 'dance' | 'emote';
 export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
 
 export const effects: CosmeticItem[] = [
+  { kind: 'aura', id: 'orbit-blue', name: 'Azure Orbit', level: 1 },
+  { kind: 'aura', id: 'rift-red', name: 'Crimson Rift', level: 1 },
   { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 1 },
   { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 1 },
   {kind:'skin', id:'galaxy-skin',name:'Galaxy',level:32},
@@ -316,6 +318,30 @@ export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effec
     const item=effects.find(i=>i.kind===key && i.id===raw[key] && i.level<=level);
     if(item) result[key]=item.id;
   }
+  return result;
+}
+
+// Version 1: one digit per slot. Append only, never reorder or reuse a code.
+const wireEffects = {
+  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna'],
+  aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
+  trail: ['', 'rainbow', 'dust', 'echo'],
+  spawn: ['', 'portal', 'phase'],
+  victory: ['', 'nova', 'aurora'],
+} satisfies Record<FxSlot, string[]>;
+
+export function encodeEffects(look: Effects): string {
+  const digits = fxSlots.map(key => Math.max(0, wireEffects[key].indexOf(look[key] ?? '')).toString(36)).join('');
+  return digits === '00000' ? '' : '1' + digits;
+}
+
+export function decodeEffects(value?: string | null): Effects {
+  const result: Effects = {};
+  if (!value || value.length !== 6 || !/^1[0-9a-z]{5}$/.test(value)) return result;
+  fxSlots.forEach((key, index) => {
+    const id = wireEffects[key][parseInt(value[index + 1], 36)];
+    if (id) result[key] = id;
+  });
   return result;
 }
 
@@ -382,6 +408,8 @@ export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'supernova', name: 'Supernova', level: 34 },
   { kind: 'dance', id: 'blossoms', name: 'Thousand Blossoms', level: 37 },
   ...mythicDances,
+  { kind: 'dance', id: 'levitate', name: 'Gravity Bloom', level: 1 },
+  { kind: 'dance', id: 'crosscut', name: 'Crimson Cross', level: 1 },
   { kind: 'dance', id: 'meltdown', name: 'Meltdown', level: 1 },
 ];
 

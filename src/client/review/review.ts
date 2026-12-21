@@ -40,7 +40,7 @@ const wearMenus = slots.map((key, i) =>
 );
 const defaults: Effects = {
   skin: 'gojo',
-  aura: '',
+  aura: 'orbit-blue',
   trail: 'rainbow',
   spawn: 'portal',
   victory: 'nova',
@@ -88,7 +88,7 @@ let dancing: ReturnType<typeof previewDance> | undefined;
 const dance = document.querySelector<HTMLSelectElement>('#dance')!;
 dance.add(new Option('Gerakan dasar', ''));
 for (const item of DANCES) dance.add(new Option(item.name, item.id));
-dance.value = '';
+dance.value = 'levitate';
 dance.onchange = () => {
   progress = 0;
   play(true);
@@ -116,6 +116,8 @@ const names: Record<Motion, string> = {
   wink: 'Kedip',
   shock: 'Kaget',
   happy: 'Senang',
+  focus: 'Fokus',
+  laugh: 'Tertawa',
 };
 let motion: Motion = 'hop';
 let effectsTimeline: Animation[] = [];
@@ -191,9 +193,9 @@ function draw() {
   svg.setAttribute('viewBox', '-64 -134 128 173');
   pawn.root.scale.set(184 / 128);
   pawn.root.position.set(92, (134 * 184) / 128);
-  effectsTimeline = svg.getAnimations({ subtree: true }).filter(animation =>
-    animation instanceof CSSAnimation && animation.animationName.startsWith('jfx-')
-  );
+  effectsTimeline = svg
+    .getAnimations({ subtree: true })
+    .filter((animation) => animation instanceof CSSAnimation && animation.animationName.startsWith('jfx-'));
   for (const animation of effectsTimeline) animation.pause();
   applySvg = jellySvg(svg, COLORS[index], hat.value);
   status.textContent = '';
@@ -236,5 +238,19 @@ app.ticker.add((ticker) => {
   applySvg(pose, lift);
   for (const player of players) player.seek(reduced.matches ? 0 : t);
 });
+for (const [skin, aura, id] of [
+  ['gojo', 'orbit-blue', 'levitate'],
+  ['sukuna', 'rift-red', 'crosscut'],
+]) {
+  document.querySelector<HTMLButtonElement>('#' + skin + '-demo')!.onclick = () => {
+    hat.value = 'classic';
+    eventMenu.value = '';
+    for (const select of wearMenus) select.value = '';
+    fxMenus[fxSlots.indexOf('skin')].value = skin;
+    fxMenus[fxSlots.indexOf('aura')].value = aura;
+    dance.value = id;
+    dance.dispatchEvent(new Event('change'));
+  };
+}
 form.onchange = toggle.onchange = draw;
 draw();

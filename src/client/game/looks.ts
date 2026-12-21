@@ -96,7 +96,7 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
   const groups = layers.map(key =>
     `<g data-slot="${key}">${content[key] ?? shapesSvg(art[key] ?? [], color)}</g>`
   ).join('');
-  return `<svg ${wear?.skin === 'gojo' ? 'data-blindfold' : ''} ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
+  return `<svg data-skin="${wear?.skin?.replace(/[^a-z0-9-]/g,'') ?? ''}" ${wear?.skin === 'gojo' ? 'data-blindfold' : ''} ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
     <g data-body="">${groups}</g></svg>`;
 }

@@ -91,6 +91,26 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
         ),
       );
   }
+  if (c.aura === 'orbit-blue') {
+    add(
+      'backEffect',
+      'spin',
+      oval(0, -2, 39, 24, '#448aff', 3),
+      dot(-39, -2, 5, ice),
+      dot(39, -2, 5, '#ae72ff'),
+    );
+    add('backEffect', 'pulse', oval(0, -4, 34, 35, ice, 5, 0.45));
+  }
+  if (c.aura === 'rift-red') {
+    add('backEffect', 'pulse', oval(0, -4, 33, 34, '#a31745', 6, 0.6));
+    add(
+      'backEffect',
+      'flicker',
+      ...[-1, 1].map((d) =>
+        poly([d * 41, -34, d * 26, -9, d * 36, -14, d * 25, 23, d * 42, -21, d * 33, -16], '#ff3245'),
+      ),
+    );
+  }
   if (c.aura === 'flame') {
     add('backEffect', 'rise', dot(-25, -28, 6, '#776787', 0.48), dot(21, -33, 5, '#776787', 0.4));
     add(

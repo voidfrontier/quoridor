@@ -275,7 +275,7 @@ export function openWardrobe(onClose?: () => void) {
     const equippedNow = item.kind !== 'emote' && (cos[item.kind] ?? 'none') === item.id;
     const status = !open ? '🔒 Level ' + item.level : equippedNow ? 'Equipped' : 'Unlocked';
     note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${item.id === 'none' ? '' : rarity(item) + ' · '}${status}
-      ${isFx(item.kind)?'<br>Local board effect · Preview only until equipped.':''}
+      ${isFx(item.kind)?'<br>Synced on your next match · Preview only until equipped.':''}
       ${(item.kind === 'trail' || item.kind === 'aura') && item.id !== 'none' ? '<br>Equipping enables this effect for all pawns on this device.' : ''}
       ${mythicDance(dance) ? '<br>Enable Glow aura and Star trails in Collection book for matching effects.' : ''}
       ${item.id === 'cloud' ? '<br>Storms when a wall lengthens your route.' : ''}

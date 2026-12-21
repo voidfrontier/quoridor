@@ -7,7 +7,7 @@ import { guest } from './guest';
 import { equipped, gmProof } from './progress';
 import { selectedRewards } from './rewards';
 import { encodeWear } from '../shared/accessories';
-import { encodeCosmetics } from '../shared/cosmetics';
+import { encodeCosmetics, encodeEffects } from '../shared/cosmetics';
 
 function wsUrl(path: string): string {
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -45,6 +45,8 @@ export class RoomConnection {
     const q = new URLSearchParams({ pid: g.id, name: g.name, cos: encodeCosmetics(look) });
     const wear = encodeWear(look);
     if (wear) q.set('wear', wear);
+    const fx = encodeEffects(look);
+    if (!this.watch && fx) q.set('fx', fx);
     if (this.watch) q.set('watch', '1');
     else for (const r of selectedRewards()) q.set(r.kind, r.id);
     const gm = gmProof();
