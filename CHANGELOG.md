@@ -2,13 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.0](https://github.com/voidfrontier/quoridor/compare/v1.10.0...v1.11.0) (2026-12-21)
 
 ### Features
 
-- **Wardrobe expansion** adds 12 accessories, three evolving hats and three Mythic dances. Earn titles and exclusive companions through online badge tiers. ([#50](https://github.com/voidfrontier/quoridor/pull/50), [4c0c445](https://github.com/voidfrontier/quoridor/commit/4c0c44544f7650dffa21074eb24745aac1dd6245))
-- **2v2 Team Battle** lets four players team up online, share private tactical pings, and win when either teammate reaches the opposite edge. Results count toward wins and games without changing Elo. ([#49](https://github.com/voidfrontier/quoridor/pull/49), [dc8d7a3](https://github.com/voidfrontier/quoridor/commit/dc8d7a32185a2891b01993c365b9e328fbec2a48))
 - **Wardrobe** lets you try fantasy collections before unlocking them, save three outfits, and earn badges in online matches. ([#47](https://github.com/voidfrontier/quoridor/pull/47), [2cb7029](https://github.com/voidfrontier/quoridor/commit/2cb7029929800824224273bc9ae405edf699de0e))
+- **2v2 Team Battle** lets four players team up online, share private tactical pings, and win when either teammate reaches the opposite edge. Results count toward wins and games without changing Elo. ([#49](https://github.com/voidfrontier/quoridor/pull/49), [dc8d7a3](https://github.com/voidfrontier/quoridor/commit/dc8d7a32185a2891b01993c365b9e328fbec2a48))
+- **Wardrobe expansion** adds 12 accessories, three evolving hats and three Mythic dances. Earn titles and exclusive companions through online badge tiers. ([#50](https://github.com/voidfrontier/quoridor/pull/50), [4c0c445](https://github.com/voidfrontier/quoridor/commit/4c0c44544f7650dffa21074eb24745aac1dd6245))
 
 ## [1.10.0](https://github.com/voidfrontier/quoridor/compare/v1.9.1...v1.10.0) (2026-12-19)
 
