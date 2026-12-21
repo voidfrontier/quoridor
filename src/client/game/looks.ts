@@ -1,3 +1,4 @@
+import { portraitFor } from './sorcerers';
 // Draws cosmetic art (src/shared/cosmetics.ts) on the PixiJS board and as inline SVG
 // for menus, so both always match.
 
@@ -74,13 +75,14 @@ function faceSvg() {
  */
 export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: Accessories & Effects; preview?: FxSlot; tight?: boolean; form?: number; reacting?: boolean; cls?: string } = {}): string {
   const wear = opts.wear;
+  const character = portraitFor(wear?.skin);
   const vb = opts.tight ? (hasAccessories(wear) || wear?.aura || opts.preview ? '-46 -48 92 82' : '-34 -40 68 68') : '-46 -92 92 124';
   const wings = shapesSvg(accessoryArt(wear?.wings), color);
   const art = bodyArt(color);
   const hatClass = hat === 'dragon' ? 'dragon-idle' : evolution(hat)?.forms ? `evolving ${hat}` : '';
   const content: Partial<Record<Layer, string>> = {
     wings: wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : '',
-    face: faceSvg(),
+    face: character ? shapesSvg([...character.eyes, ...character.smile], color) : faceSvg(),
     outfit: shapesSvg(accessoryArt(wear?.outfit), color),
     faceAccessory: shapesSvg(accessoryArt(wear?.face), color),
     head: `<g class="${hatClass}">${shapesSvg(hatArt(hat, opts.form, opts.reacting), color)}</g>`,
@@ -94,7 +96,7 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
   const groups = layers.map(key =>
     `<g data-slot="${key}">${content[key] ?? shapesSvg(art[key] ?? [], color)}</g>`
   ).join('');
-  return `<svg ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
+  return `<svg ${wear?.skin === 'gojo' ? 'data-blindfold' : ''} ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
     <g data-body="">${groups}</g></svg>`;
 }

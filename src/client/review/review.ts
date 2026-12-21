@@ -25,7 +25,7 @@ function menu(label: string, items: readonly { name: string; id: string }[], ini
   form.append(parent);
   return select;
 }
-const hat = menu('Topi', HATS, 'prism-tiara');
+const hat = menu('Topi', HATS, 'classic');
 const stage = menu(
   'Evolusi',
   stages.map((name, i) => ({ name, id: String(i) })),
@@ -39,8 +39,8 @@ const wearMenus = slots.map((key, i) =>
   ]),
 );
 const defaults: Effects = {
-  skin: 'galaxy-skin',
-  aura: 'cosmic',
+  skin: 'gojo',
+  aura: '',
   trail: 'rainbow',
   spawn: 'portal',
   victory: 'nova',
@@ -88,7 +88,7 @@ let dancing: ReturnType<typeof previewDance> | undefined;
 const dance = document.querySelector<HTMLSelectElement>('#dance')!;
 dance.add(new Option('Gerakan dasar', ''));
 for (const item of DANCES) dance.add(new Option(item.name, item.id));
-dance.value = 'meltdown';
+dance.value = '';
 dance.onchange = () => {
   progress = 0;
   play(true);

@@ -1,3 +1,4 @@
+import { portraitFor, gojo } from './sorcerers';
 // PixiJS board: renders the game state, animates every move and wall with
 // GSAP, and turns pointer input into actions.
 
@@ -109,6 +110,16 @@ export class PawnSprite {
   private leftWing = new Graphics();
   private rightWing = new Graphics();
   private clothing = new Graphics();
+  private characterFace = new Graphics();
+  private character?: ReturnType<typeof portraitFor>;
+
+  private refreshExpression(expression: JellyPose['expression']) {
+    const normal = expression === 'normal';
+    this.eyes.visible = this.brows.visible = this.mouth.visible = normal && !this.character;
+    this.characterFace.visible = normal && !!this.character;
+    this.faceAccessory.visible = !this.customEyes || normal;
+  }
+
   private customEyes = false;
   private faceAccessory = new Graphics();
   private pet = new Graphics();
@@ -163,7 +174,7 @@ export class PawnSprite {
     this.halfLids.visible = false;
     this.eyes.addChild(this.halfLids, this.lids);
     this.drawFace(null);
-    this.slots.face.addChild(this.eyes, this.brows, this.mouth, this.expression);
+    this.slots.face.addChild(this.eyes, this.brows, this.mouth, this.expression, this.characterFace);
     this.slots.outfit.addChild(this.clothing);
     this.slots.faceAccessory.addChild(this.faceAccessory);
     this.slots.head.addChild(this.hat);
@@ -188,9 +199,9 @@ export class PawnSprite {
       slot.scale.set(tr.sx, tr.sy);
     }
     if (this.pose.expression !== pose.expression) {
-      this.eyes.visible = this.brows.visible = this.mouth.visible = pose.expression === 'normal';
-      this.faceAccessory.visible = !this.customEyes || pose.expression === 'normal';
+      this.refreshExpression(pose.expression);
       drawShapes(this.expression.clear(), expressionArt(pose.expression), col);
+      if (this.character === gojo && pose.expression !== 'normal') drawShapes(this.expression, gojo.eyes, col);
     }
     this.pose = pose;
   }
@@ -227,6 +238,13 @@ export class PawnSprite {
   private decorations: { art: Graphics; part: Accent }[] = [];
 
   setWear(look: Accessories & Effects = {}, preview?: FxSlot) {
+    const character = portraitFor(look.skin);
+    if (character !== this.character) {
+      this.character = character;
+      this.characterFace.clear();
+      if (character) drawShapes(this.characterFace, [...character.eyes, ...character.smile], SEAT_COLORS[this.seat]);
+      this.refreshExpression(this.pose.expression);
+    }
     const decor = JSON.stringify([this.hatId, look.skin, look.aura, preview, preview && look[preview]]);
     if (this.decorationKey !== decor) {
       this.decorationKey = decor;
@@ -244,7 +262,7 @@ export class PawnSprite {
     for (const wing of [this.leftWing, this.rightWing]) drawShapes(wing.clear(), accessoryArt(look.wings), col);
     drawShapes(this.clothing.clear(), accessoryArt(look.outfit), col);
     this.customEyes = look.face === 'pixel-eyes' || look.face === 'star-eyes';
-    this.faceAccessory.visible = !this.customEyes || this.pose.expression === 'normal';
+    this.refreshExpression(this.pose.expression);
     drawShapes(this.faceAccessory.clear(), accessoryArt(look.face), col);
     drawShapes(this.pet.clear(), accessoryArt(look.pet), col);
   }

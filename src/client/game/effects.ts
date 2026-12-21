@@ -1,3 +1,4 @@
+import { portraitFor } from './sorcerers';
 import type { Cosmetics, Shape, FxSlot } from '../../shared/cosmetics';
 import type { Layer } from './rig';
 
@@ -56,6 +57,8 @@ export const magmaLight = Array.from({ length: 7 }, (_, i) => dot(-60 + i * 20, 
 export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
   const parts: Accent[] = [];
   const add = (layer: Layer, motion: Motion, ...shapes: Shape[]) => parts.push({ layer, motion, shapes });
+  const character = portraitFor(c.skin);
+  if (character) add('cheeks', 'still', ...character.portrait);
   if (c.hat === 'prism-tiara') {
     add('head', 'pulse', star(-24, -52, 6), star(24, -52, 6));
     add('head', 'spectrum', star(0, -64, 7));

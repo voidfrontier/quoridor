@@ -292,6 +292,8 @@ export type CosmeticKind = FxSlot | Slot | 'hat' | 'wall' | 'dance' | 'emote';
 export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
 
 export const effects: CosmeticItem[] = [
+  { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 1 },
+  { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 1 },
   {kind:'skin', id:'galaxy-skin',name:'Galaxy',level:32},
   {kind:'skin', id:'lava',name:'Lava',level:29},
   {kind:'skin', id:'holo',name:'Hologram',level:18},

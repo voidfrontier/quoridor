@@ -1,3 +1,4 @@
+import { gojo } from './sorcerers';
 import { attachments, expressionArt, outline, rest, shadowScale, type JellyPose } from './jelly';
 import { bodyArt, shapesSvg } from './looks';
 import { layers } from './rig';
@@ -29,7 +30,7 @@ export function jellySvg(svg: SVGSVGElement, color: string, hat: string) {
     if (pose.expression !== previous.expression) {
       if (svg.hasAttribute('data-custom-eyes')) slots.faceAccessory.style.visibility = pose.expression === 'normal' ? '' : 'hidden';
       slots.face.innerHTML =
-        pose.expression === 'normal' ? original : shapesSvg(expressionArt(pose.expression), color);
+        pose.expression === 'normal' ? original : shapesSvg([...expressionArt(pose.expression), ...(svg.hasAttribute('data-blindfold') ? gojo.eyes : [])], color);
     }
     previous = pose;
   };

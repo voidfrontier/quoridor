@@ -1,5 +1,20 @@
 # Backlog Wardrobe
 
+## Wardrobe setelah Phase E · codex/wardrobe-engine-v2
+
+### Skin karakter · Tersedia lokal
+
+- [x] Gojo Satoru — rambut putih, penutup mata hitam dan kerah ungu.
+- [x] Ryomen Sukuna — rambut merah muda, pola wajah dan mata merah.
+
+Kedua skin tersedia sejak level 1 dan mempertahankan bentuk jelly tanpa tangan dan kaki. Gunakan topi Classic dan kosongkan aksesori wajah untuk melihat desain lengkap. Sinkronisasi online mengikuti Phase F.
+
+### Fase yang ditunda
+
+- [ ] **Phase F · Backlog** — Sinkronkan Skin, Aura, Trail, Spawn FX dan Victory FX di multiplayer. Validasi ID di server dan uji kompatibilitas klien lama, penonton, replay serta performa empat pemain.
+- [ ] **Phase G · Ditahan** — Tunda peningkatan ekspresi, deformasi jelly dan kualitas animasi sampai ada keputusan untuk melanjutkan.
+- [ ] **Phase H · Backlog** — Eksplorasi koleksi baru, variasi dance dan interaksi khusus antara wardrobe dan dance.
+
 ## P1 · Selesai di branch codex/wardrobe-p0-p1
 
 | Koleksi | Hat | Wall | Victory dance |
