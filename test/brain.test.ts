@@ -11,6 +11,49 @@ function seeded(seed: number) {
 
 const fast = { budgetMs: 1e9, maxDepth: 2 };
 
+describe('bots without walls', () => {
+  const bots = [
+    ...(['easy', 'medium', 'hard', 'champion'] as const).map(level =>
+      (s: GameState) => chooseAction(s, level, () => 0.3)),
+    (s: GameState) => think(s, { ...fast, rng: () => 0.3 }).action,
+  ];
+
+  it('keeps advancing even when the opponent will finish next turn', () => {
+    for (const n of [2, 4] as const) {
+      const s = newGame(n);
+      s.wallsLeft.fill(0);
+      s.pawns[0] = { x: 4, y: 5 };
+      s.pawns[1] = n === 2 ? { x: 1, y: 7 } : { x: 7, y: 4 };
+      for (const bot of bots) expect(bot(s)).toEqual({ type: 'move', x: 4, y: 4 });
+    }
+  });
+
+  it('chooses the equally short route that denies a jump while the opponent still has walls', () => {
+    const s = newGame(2);
+    s.wallsLeft[0] = 0;
+    s.h[2 * 8 + 4] = 1;
+    s.pawns = [{ x: 4, y: 5 }, { x: 4, y: 3 }];
+    for (const bot of bots) expect(bot(s)).toEqual({ type: 'move', x: 3, y: 5 });
+  });
+
+  it('follows the parallel formation goal for the second seat', () => {
+    const s = newGame(4, 'Parallel');
+    s.turn = 1;
+    s.wallsLeft.fill(0);
+    for (const bot of bots) expect(bot(s)).toEqual({ type: 'move', x: 2, y: 7 });
+  });
+
+  it('takes winning jumps straight ahead and diagonally at the edge', () => {
+    const s = newGame(2);
+    s.wallsLeft.fill(0);
+    s.pawns = [{ x: 4, y: 2 }, { x: 4, y: 1 }];
+    for (const bot of bots) expect(bot(s)).toEqual({ type: 'move', x: 4, y: 0 });
+    s.pawns = [{ x: 4, y: 1 }, { x: 4, y: 0 }];
+    s.v[4] = 1;
+    for (const bot of bots) expect(bot(s)).toEqual({ type: 'move', x: 3, y: 0 });
+  });
+});
+
 describe('champion bot', () => {
   it('only plays legal moves, in 2 and 4 player games', () => {
     for (const n of [2, 4] as const) {

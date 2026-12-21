@@ -8,7 +8,7 @@
 import {
   type Action, type GameState, type Pos, type Wall, WSIZE,
   applyAction, canPlaceWall, cloneState, distanceToGoal, goalOf, pawnMoves,
-  shortestPath,
+  shortestPath, team,
 } from './rules';
 
 export type BotLevel = 'easy' | 'medium' | 'hard' | 'champion';
@@ -76,6 +76,33 @@ function activeOpponents(s: GameState, seat: number): number[] {
 
 export const EVAL = { wallWeight: 4 };
 
+/** Without walls, keep the shortest safe routes. Let deeper searches break ties. */
+export function raceMoves(s: GameState): Pos[] {
+  const seat = s.turn;
+  const goal = goalOf(s.n, seat, s.formation);
+  const opponents = activeOpponents(s, seat).filter(o =>
+    !s.formation || team(s.formation, o) !== team(s.formation, seat));
+  const next = cloneState(s);
+  const ranked = pawnMoves(s, seat).map(move => {
+    const distance = distanceToGoal(s.h, s.v, move.x, move.y, goal);
+    next.pawns[seat] = move;
+    // Recompute legal replies with the pawn in place, including diagonal jumps.
+    let reply = Infinity;
+    for (const o of opponents) {
+      for (const p of pawnMoves(next, o)) {
+        const d = distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, o, s.formation));
+        if (d >= 0) reply = Math.min(reply, d);
+      }
+    }
+    const priority = distance === 0 ? 0 : reply === 0 ? 2 : 1;
+    return { move, priority, distance: distance < 0 ? Infinity : distance, reply };
+  });
+  const compare = (a: typeof ranked[number], b: typeof ranked[number]) =>
+    a.priority - b.priority || a.distance - b.distance || b.reply - a.reply;
+  ranked.sort(compare);
+  return ranked.filter(r => !compare(r, ranked[0])).map(r => r.move);
+}
+
 /** Static evaluation from `seat`'s point of view. Larger is better. */
 export function evaluate(s: GameState, seat: number): number {
   if (s.winner !== null) return s.winner === seat ? 10000 - s.ply : -10000 + s.ply;
@@ -139,7 +166,12 @@ function pick<T>(arr: T[], rng: Rng): T {
 /** Choose an action for the current seat. */
 export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.random): Action {
   const seat = s.turn;
+  const race = s.wallsLeft[seat] === 0 ? raceMoves(s) : null;
   const opps = activeOpponents(s, seat);
+  const canBlock = opps.some(o => s.wallsLeft[o] > 0);
+  if (race && ((!canBlock && race.length === 1) || level === 'easy' || level === 'medium')) {
+    return { type: 'move', ...race[0] };
+  }
 
   // Always take an immediate win.
   for (const m of pawnMoves(s, seat)) {
@@ -174,8 +206,11 @@ export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.rand
   }
 
   // hard (and the champion's synchronous stand-in)
+  // When walls can still change the route, search detours too and prefer
+  // progress on tied scores. A full pawn step is worth ten points.
+  const acts: Action[] = race && !canBlock ? race.map(m => ({ type: 'move', ...m })) : legalActions(s, seat, true);
+  const progress = (a: Action) => race?.some(m => m.x === a.x && m.y === a.y) ? 1 : 0;
   if (s.n === 2) {
-    const acts = legalActions(s, seat, true);
     // Order: pawn moves first (cheap and usually good) for better pruning.
     let best: Action = bestPawnMove(s, seat);
     let bestV = -Infinity;
@@ -185,14 +220,13 @@ export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.rand
       const s1 = after(s, seat, a);
       // Break search ties toward immediate progress so the bot never dithers.
       const v = alphaBeta(s1, seat, depth - 1, alpha, Infinity)
-        + evaluate(s1, seat) * 0.02 + rng() * 0.01;
+        + evaluate(s1, seat) * 0.02 + progress(a) + rng() * 0.01;
       if (v > bestV) { bestV = v; best = a; }
       alpha = Math.max(alpha, bestV - 5);
     }
     return best;
   }
   // 4 players: one-ply plus a look at the most dangerous opponent's best reply.
-  const acts = legalActions(s, seat, true);
   let best: Action = bestPawnMove(s, seat);
   let bestV = -Infinity;
   for (const a of acts) {
@@ -203,7 +237,7 @@ export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.rand
       const reply = chooseAction(s1, 'medium', () => 0.5);
       v = Math.min(v, evaluate(after(s1, nx, reply), seat));
     }
-    v += rng() * 0.01;
+    v += progress(a) + rng() * 0.01;
     if (v > bestV) { bestV = v; best = a; }
   }
   return best;
