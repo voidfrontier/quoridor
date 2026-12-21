@@ -20,7 +20,7 @@ type Rng = () => number;
 
 /** Best pawn step along the shortest path (the "auto move" on timeouts). */
 export function bestPawnMove(s: GameState, seat: number): Action {
-  const goal = goalOf(s.n, seat);
+  const goal = goalOf(s.n, seat, s.formation);
   let best: Pos | null = null;
   let bestD = Infinity;
   for (const m of pawnMoves(s, seat)) {
@@ -48,7 +48,7 @@ export function candidateWalls(s: GameState, seat: number, targets: number[]): W
   };
   for (const t of targets) {
     const p = s.pawns[t];
-    const path = shortestPath(s.h, s.v, p.x, p.y, goalOf(s.n, t));
+    const path = shortestPath(s.h, s.v, p.x, p.y, goalOf(s.n, t, s.formation));
     if (!path) continue;
     // Walls blocking the first few steps matter most.
     for (let i = 0; i < Math.min(path.length - 1, 5); i++) {
@@ -80,12 +80,12 @@ export const EVAL = { wallWeight: 4 };
 export function evaluate(s: GameState, seat: number): number {
   if (s.winner !== null) return s.winner === seat ? 10000 - s.ply : -10000 + s.ply;
   const myP = s.pawns[seat];
-  const myD = distanceToGoal(s.h, s.v, myP.x, myP.y, goalOf(s.n, seat));
+  const myD = distanceToGoal(s.h, s.v, myP.x, myP.y, goalOf(s.n, seat, s.formation));
   let oppBest = Infinity;
   let oppWalls = 0;
   for (const o of activeOpponents(s, seat)) {
     const p = s.pawns[o];
-    const d = distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, o));
+    const d = distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, o, s.formation));
     if (d < oppBest) { oppBest = d; oppWalls = s.wallsLeft[o]; }
   }
   if (oppBest === Infinity) oppBest = 20;
@@ -143,7 +143,7 @@ export function chooseAction(s: GameState, level: BotLevel, rng: Rng = Math.rand
 
   // Always take an immediate win.
   for (const m of pawnMoves(s, seat)) {
-    if (distanceToGoal(s.h, s.v, m.x, m.y, goalOf(s.n, seat)) === 0) {
+    if (distanceToGoal(s.h, s.v, m.x, m.y, goalOf(s.n, seat, s.formation)) === 0) {
       return { type: 'move', x: m.x, y: m.y };
     }
   }

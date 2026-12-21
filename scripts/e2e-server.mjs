@@ -110,7 +110,42 @@ async function privateRoom2p() {
   return p1;
 }
 
+async function teamBattle() {
+  const { code } = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 4, battle: true }) }).then(r => r.json());
+  const players = [];
+  for (const name of ['Alpha', 'Beta', 'Gamma', 'Delta']) {
+    const p = client(`/api/rooms/${code}/ws?pid=${pid()}&name=${name}`);
+    players.push(p);
+    await p.wait(m => m.t === 'welcome');
+  }
+  const [a, b, c, d] = players;
+  a.send({ t: 'formation', choice: 'Parallel' });
+  await b.wait(m => m.room?.battle === 'Parallel');
+  a.send({ t: 'start' });
+  const started = await Promise.all(players.map(p => p.wait(m => m.t === 'welcome' && m.room.phase === 'playing')));
+  ok(started.map(m => m.seat).join() === '2,3,0,1', 'team seat mapping');
+  c.send({ t: 'mark', target: { type: 'pawn', seat: 1 } });
+  await d.wait(m => m.t === 'marks' && m.marks.length === 1);
+  const order = [c, d, a, b];
+  for (let ply = 0; ply < 29; ply++) {
+    const seat = ply % 4, k = Math.floor(ply / 4);
+    const x = seat === 0 ? 6 : seat === 3 ? (k % 2 ? 8 : 7) : k % 2 ? 2 : 1;
+    const y = seat === 0 ? 7 - k : seat === 1 ? 8 : 0;
+    order[seat].send({ t: 'action', ply, a: { type: 'move', x, y } });
+    await c.wait(m => m.t === 'played' && m.room.game.ply === ply + 1);
+  }
+  const end = await a.wait(m => m.t === 'played' && m.room.phase === 'ended');
+  ok(end.room.game.winner === 0 && end.room.game.formation === 'Parallel', 'parallel team finishes');
+  ok(!a.msgs.some(m => m.t === 'marks' && m.marks.length), 'opponents never receive team targets');
+  for (const p of players) p.send({ t: 'rematch' });
+  const next = await a.wait(m => m.t === 'room' && m.room.game?.turn === 1 && m.room.game.ply === 0);
+  ok(next.room.game.formation === 'Parallel' && next.room.seats[2].name === 'Alpha', 'rematch retains formation and team');
+  for (const p of players) p.ws.close();
+}
+
 async function botGame4p() {
+  // Exercise both online four-player modes against the same worker.
+  await teamBattle();
   const r = await fetch(BASE + '/api/rooms', { method: 'POST', body: JSON.stringify({ size: 4 }) }).then((r) => r.json());
   const a = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Solo`);
   await a.wait((m) => m.t === 'welcome');

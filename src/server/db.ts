@@ -13,6 +13,8 @@ export interface MatchRecord {
   winner: number | null;
   plies: number;
   startedAt: number;
+  /** Present for unrated Team Battle, excluding forfeited seats. */
+  winners?: number[];
 }
 
 const expected = (a: number, b: number) => 1 / (1 + 10 ** ((b - a) / 400));
@@ -49,7 +51,7 @@ export async function recordMatch(env: Env, m: MatchRecord) {
       ratings[h.seat] = rows.results.find((r) => r.id === h.pid)?.rating ?? 1000;
     }
   }
-  const deltas = ratingChanges(ratings, m.winner);
+  const deltas = ratingChanges(ratings, m.winners ? null : m.winner);
 
   const insert = await env.DB.prepare(
     `INSERT INTO matches (room_code, size, matchmade, winner_seat, plies, players, started_at, ended_at, result_id)
@@ -65,7 +67,7 @@ export async function recordMatch(env: Env, m: MatchRecord) {
   const statements = [insert];
   const claims: { index: number; pid: string; player: string }[] = [];
   for (const h of humans) {
-    const won = m.winner === h.seat ? 1 : 0;
+    const won = (m.winners ? m.winners.includes(h.seat) : m.winner === h.seat) ? 1 : 0;
     statements.push(
       env.DB.prepare(
         `INSERT INTO players (id, name, rating, games, wins, created_at, updated_at)

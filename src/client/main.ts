@@ -2,6 +2,7 @@ import './style.css';
 import './spectate.css';
 import { BADGES } from '../shared/achievements';
 import type { BotLevel } from '../shared/bot';
+import { teamLobby, slotControls, bindTeam, colorSeat } from './team-lobby';
 import { COLOR_NAMES, COLORS, FATAL_ROOM_ERRORS, type RoomView, isValidCode } from '../shared/protocol';
 import { MAX_UNDOS } from '../shared/undo';
 import type { PlayerCount } from '../shared/rules';
@@ -214,24 +215,27 @@ function quickMatch() {
         <h2>⚡ Quick Match</h2>
         <p class="muted center">Get matched with random players online.</p>
         ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
+        <div class="battle-options" hidden>${seg('battle', [['ffa', 'Free For All'], ['team', '2v2 Team Battle']], 'ffa')}</div>
         <p class="muted center sizehint">Classic duel: 10 walls each.</p>
         <button class="btn" data-act="go">Find a match</button>
       </div>
     </div>`);
-  bindSegs(node, (_, v) => {
-    size = v === '4' ? 4 : 2;
-    node.querySelector('.sizehint')!.textContent = size === 4
+  let battle = false;
+  bindSegs(node, (name, v) => {
+    if (name === 'battle') battle = v === 'team'; else size = v === '4' ? 4 : 2;
+    node.querySelector<HTMLElement>('.battle-options')!.hidden = size !== 4;
+    node.querySelector('.sizehint')!.textContent = size === 4 && battle ? 'Four humans · Opposite · Unrated' : size === 4
       ? 'Four-way chaos: 5 walls each. Bots fill empty seats after 45s.' : 'Classic duel: 10 walls each.';
   });
   node.addEventListener('click', (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
     if (a === 'back') menu();
-    if (a === 'go') matchmaking(size);
+    if (a === 'go') matchmaking(size, size === 4 && battle);
   });
   show(node);
 }
 
-function matchmaking(size: PlayerCount) {
+function matchmaking(size: PlayerCount, battle = false) {
   const started = Date.now();
   let since = started;
   let waiting = 1;
@@ -268,13 +272,13 @@ function matchmaking(size: PlayerCount) {
     track('matchmaking_failed', { players: size, wait_s: waited() });
     toast(code === 1013 ? 'Could not start a match. Please try again.' : 'Lost connection to matchmaking.');
     menu();
-  });
+  }, battle);
   const timer = window.setInterval(() => {
     const secs = Math.floor((Date.now() - started) / 1000);
     node.querySelector('.bigtime')!.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
     if (size === 4) {
       const fill = Math.max(0, Math.ceil((since + 45_000 - Date.now()) / 1000));
-      status.textContent = `${waiting} of 4 players here · bots join in ${fill}s`;
+      status.textContent = battle ? `${waiting} of 4 players · Team Battle` : `${waiting} of 4 players here · bots join in ${fill}s`;
     } else {
       status.textContent = waiting > 1 ? 'Preparing match…' : 'Waiting for an opponent…';
       if (secs >= 20) node.querySelector<HTMLElement>('[data-act=bot]')!.hidden = false;
@@ -310,6 +314,7 @@ function friends() {
       <div class="card stack">
         <h2>🎉 Play with Friends</h2>
         ${seg('size', [['2', '2 Players'], ['4', '4 Players']], '2')}
+        <div class="battle-options" hidden>${seg('battle', [['ffa', 'Free For All'], ['team', '2v2 Team Battle']], 'ffa')}</div>
         <button class="btn blue" data-act="create">Create a room</button>
         <h3 class="center">or join with a code</h3>
         <div class="row">
@@ -322,7 +327,11 @@ function friends() {
         <p class="muted center">Game already started? You can still watch it live.</p>
       </div>
     </div>`);
-  bindSegs(node, (_, v) => { size = v === '4' ? 4 : 2; });
+  let battle = false;
+  bindSegs(node, (name, v) => {
+    if (name === 'battle') battle = v === 'team'; else size = v === '4' ? 4 : 2;
+    node.querySelector<HTMLElement>('.battle-options')!.hidden = size !== 4;
+  });
   const input = node.querySelector<HTMLInputElement>('input')!;
   const join = async (watch: boolean) => {
     const code = input.value.trim().toUpperCase();
@@ -347,7 +356,7 @@ function friends() {
     if (a === 'create') {
       b!.disabled = true;
       try {
-        const code = await createRoom(size);
+        const code = await createRoom(size, size === 4 && battle);
         track('room_created', { players: size });
         joinRoom(code, 'friends');
       } catch (err) {
@@ -454,22 +463,26 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
     const isHost = seat >= 0 && room.hostSeat === seat;
     const watching = seat < 0;
     const link = `${location.origin}/?room=${room.code}`;
-    const seats = room.seats.map((s, i) => {
+    const mySlot = seat;
+    const seats = room.seats.map((s, slot) => {
       const tags: string[] = [];
       if (s.gm && !s.empty) tags.push(GM_TAG);
-      if (i === room.hostSeat && !s.empty && !s.bot) tags.push('<span class="tag host">HOST</span>');
+      if (slot === room.hostSeat && !s.empty && !s.bot) tags.push('<span class="tag host">HOST</span>');
       if (s.bot) tags.push(`<span class="tag bot">BOT · ${s.level}</span>`);
-      const controls = isHost && !room.matchmade && i !== seat
+      // Lobby slots are stable across formations, board colors follow clockwise seats.
+      const i = colorSeat(room, slot);
+      const seat = mySlot < 0 ? -1 : colorSeat(room, mySlot);
+      const controls = isHost && !(room.battle && s.empty) && !room.matchmade && slot !== mySlot
         ? (s.empty
-          ? `<select data-addbot="${i}"><option value="">+ Add bot</option><option value="easy">Easy bot</option><option value="medium">Medium bot</option><option value="hard">Hard bot</option></select>`
-          : `<button class="btn small white" data-kick="${i}">✕</button>`)
+          ? `<select data-addbot="${slot}"><option value="">+ Add bot</option><option value="easy">Easy bot</option><option value="medium">Medium bot</option><option value="hard">Hard bot</option></select>`
+          : `<button class="btn small white" data-kick="${slot}">✕</button>`)
         : '';
       return `<div class="seat ${s.empty ? 'empty' : ''} ${i === seat ? 'me' : ''}">
         ${s.cos && s.cos.hat !== 'classic' && !s.empty
           ? `<div class="avatar-hat">${pawnSvg(COLORS[i], s.cos.hat, { tight: true })}</div>`
           : `<div class="avatar c${i}" ${s.empty ? 'style="opacity:.3"' : ''}></div>`}
-        <div class="name">${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}</div>
-        ${tags.join('')}${controls}</div>`;
+        <div class="name">${room.battle ? `<span class="team-label ${slot < 2 ? 'A' : 'B'}">${['A1', 'A2', 'B1', 'B2'][slot]}</span>` : ''}${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}</div>
+        ${tags.join('')}${slotControls(room, slot, mySlot)}${controls}</div>`;
     }).join('');
     const node = el(`
       <div class="screen">
@@ -482,6 +495,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
             <button class="btn small white" data-act="copy">📋 Copy link</button>
             ${'share' in navigator ? '<button class="btn small white" data-act="share">📤 Share</button>' : ''}
           </div>`}
+          ${teamLobby(room, seat)}
           <div class="seats">${seats}</div>
           ${room.matchmade || watching ? '' : `
           <label class="listed-toggle ${isHost ? '' : 'readonly'}">
@@ -491,7 +505,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
           </label>`}
           ${room.spectators > 0 ? `<p class="muted center">👀 ${room.spectators} watching</p>` : ''}
           ${watching ? '<p class="muted center">👀 You are watching. The game shows up here when it starts.</p>' : room.matchmade ? '' : isHost
-            ? '<button class="btn green" data-act="start">▶ Start game</button><p class="muted center">Empty seats become medium bots.</p>'
+      ? room.battle ? `<button class="btn green" data-act="start" ${room.seats.every(s => s.connected && !s.empty) ? '' : 'disabled'}>Start Team Battle</button>` : '<button class="btn green" data-act="start">▶ Start game</button><p class="muted center">Empty seats become medium bots.</p>'
             : '<p class="muted center">Waiting for the host to start…</p>'}
         </div>
       </div>`);
@@ -519,6 +533,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
         if (s.value) conn.send({ t: 'addBot', seat: Number(s.dataset.addbot), level: s.value as BotLevel });
       });
     });
+    if (room.battle) bindTeam(node, conn);
     if (lobbyNode) node.style.animation = 'none';
     lobbyNode = node;
     app.replaceChildren(node);

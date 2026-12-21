@@ -92,9 +92,10 @@ export class RoomConnection {
 export class MatchQueue {
   private ws: WebSocket;
   private done = false;
-  constructor(size: PlayerCount, onMsg: (m: MatchServerMsg) => void, onDrop: (code: number) => void) {
+  constructor(size: PlayerCount, onMsg: (m: MatchServerMsg) => void, onDrop: (code: number) => void, battle = false) {
     const g = guest();
     const q = new URLSearchParams({ pid: g.id, name: g.name, size: String(size) });
+    if (battle) q.set('battle', '1');
     this.ws = new WebSocket(wsUrl(`/api/match?${q}`));
     this.ws.onmessage = (ev) => {
       try {
@@ -111,8 +112,8 @@ export class MatchQueue {
   }
 }
 
-export async function createRoom(size: PlayerCount): Promise<string> {
-  const r = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ size }) });
+export async function createRoom(size: PlayerCount, battle = false): Promise<string> {
+  const r = await fetch('/api/rooms', { method: 'POST', body: JSON.stringify({ size, ...(battle && { battle }) }) });
   if (!r.ok) throw new Error('Could not create a room. Try again.');
   return ((await r.json()) as { code: string }).code;
 }

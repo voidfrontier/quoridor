@@ -12,6 +12,7 @@ type Event =
   | { t: 'out'; seat: number };
 
 export interface ReplayInfo {
+  formation?: GameState['formation'];
   mode: 'quick' | 'friends' | 'bot' | 'hotseat';
   seats: { cos?: Cosmetics; bot: boolean }[];
 }
@@ -50,7 +51,7 @@ export function append(r: Replay | undefined, event: Event) {
 
 // Reactions share the previous immutable frame. Seeks never rerun bots.
 export function frames(r: Replay) {
-  let state = newGame(r.names.length === 4 ? 4 : 2);
+  let state = newGame(r.names.length === 4 ? 4 : 2, r.info?.formation);
   state.turn = r.first;
   const result = [state];
   for (const e of r.events) {

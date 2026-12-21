@@ -24,7 +24,18 @@ export type Action =
 
 export type PlayerCount = 2 | 4;
 
+export type Formation = 'Opposite' | 'Adjacent' | 'Parallel';
+// Clockwise board seats (south, west, north, east) mapped to lobby slots A1,A2,B1,B2.
+export const slots: Record<Formation, number[]> = {
+  Opposite: [1, 3, 0, 2], Adjacent: [2, 1, 0, 3], Parallel: [2, 3, 0, 1],
+};
+export function team(f: Formation, seat: number) { return slots[f][seat] < 2 ? 'A' : 'B'; }
+export function won(s: GameState, seat: number) {
+  return s.winner !== null && !s.out[seat] && (s.formation ? team(s.formation, seat) === team(s.formation, s.winner) : s.winner === seat);
+}
+
 export interface GameState {
+  formation?: Formation;
   n: PlayerCount;
   /** Pawn position per seat. */
   pawns: Pos[];
@@ -47,12 +58,14 @@ export interface GameState {
  *  4p (clockwise): seat0 bottom, seat1 left, seat2 top, seat3 right. */
 export type Goal = 'top' | 'bottom' | 'left' | 'right';
 
-export function goalOf(n: PlayerCount, seat: number): Goal {
+export function goalOf(n: PlayerCount, seat: number, f?: Formation): Goal {
+  if (f === 'Parallel') return seat < 2 ? 'top' : 'bottom';
   if (n === 2) return seat === 0 ? 'top' : 'bottom';
   return (['top', 'right', 'bottom', 'left'] as Goal[])[seat];
 }
 
-export function startOf(n: PlayerCount, seat: number): Pos {
+export function startOf(n: PlayerCount, seat: number, f?: Formation): Pos {
+  if (f === 'Parallel') return { x: [6, 2, 2, 6][seat], y: seat < 2 ? 8 : 0 };
   const mid = (SIZE - 1) / 2;
   if (n === 2) return seat === 0 ? { x: mid, y: SIZE - 1 } : { x: mid, y: 0 };
   return [
@@ -76,12 +89,10 @@ export function isGoal(goal: Goal, x: number, y: number): boolean {
   }
 }
 
-export function newGame(n: PlayerCount): GameState {
-  const pawns: Pos[] = [];
-  for (let i = 0; i < n; i++) pawns.push(startOf(n, i));
-  return {
+export function newGame(n: PlayerCount, formation?: Formation): GameState {
+  const game: GameState = {
     n,
-    pawns,
+    pawns: [],
     wallsLeft: new Array(n).fill(wallsPerPlayer(n)),
     walls: [],
     h: new Array(WSIZE * WSIZE).fill(0),
@@ -91,11 +102,19 @@ export function newGame(n: PlayerCount): GameState {
     winner: null,
     ply: 0,
   };
+  setupPawns(game, formation);
+  return game;
+}
+
+/** Called only on fresh boards, after any lobby seating has been resolved. */
+export function setupPawns(game: GameState, formation?: Formation) {
+  if (game.n === 4 && formation) game.formation = formation;
+  game.pawns = Array.from({ length: game.n }, (_, i) => startOf(game.n, i, game.formation));
 }
 
 export function cloneState(s: GameState): GameState {
   return {
-    n: s.n,
+    n: s.n, ...(s.formation && { formation: s.formation }),
     pawns: s.pawns.map((p) => ({ x: p.x, y: p.y })),
     wallsLeft: s.wallsLeft.slice(),
     walls: s.walls.map((w) => ({ ...w })),
@@ -238,7 +257,7 @@ export function wallKeepsPaths(s: GameState, w: Wall): boolean {
   for (let i = 0; i < s.n && ok; i++) {
     if (s.out[i]) continue;
     const p = s.pawns[i];
-    if (distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, i)) < 0) ok = false;
+    if (distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, i, s.formation)) < 0) ok = false;
   }
   grid[k] = 0;
   return ok;
@@ -282,7 +301,7 @@ export function nextSeat(s: GameState, seat: number): number {
 export function applyAction(s: GameState, seat: number, a: Action): void {
   if (a.type === 'move') {
     s.pawns[seat] = { x: a.x, y: a.y };
-    if (isGoal(goalOf(s.n, seat), a.x, a.y)) s.winner = seat;
+    if (isGoal(goalOf(s.n, seat, s.formation), a.x, a.y)) s.winner = seat;
   } else {
     (a.o === 'h' ? s.h : s.v)[wi(a.x, a.y)] = 1;
     s.walls.push({ x: a.x, y: a.y, o: a.o, by: seat });
@@ -305,13 +324,13 @@ export function forfeit(s: GameState, seat: number): void {
   if (s.winner !== null || s.out[seat]) return;
   s.out[seat] = true;
   const active = s.out.map((o, i) => (o ? -1 : i)).filter((i) => i >= 0);
-  if (active.length === 1) { s.winner = active[0]; return; }
+  if (active.length === 1 || (s.formation && active.every(i => team(s.formation!, i) === team(s.formation!, active[0])))) { s.winner = active[0]; return; }
   if (s.turn === seat) s.turn = nextSeat(s, seat);
 }
 
 /** Steps left for each seat (-1 for seats that are out). */
 export function distances(s: GameState): number[] {
   return s.pawns.map((p, i) =>
-    s.out[i] ? -1 : distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, i)),
+    s.out[i] ? -1 : distanceToGoal(s.h, s.v, p.x, p.y, goalOf(s.n, i, s.formation)),
   );
 }
