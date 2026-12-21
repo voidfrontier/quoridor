@@ -12,6 +12,7 @@
 // server, where Workers CPU limits would not allow it.
 
 import { type Action, type GameState, type Goal, goalOf } from './rules';
+import { raceMoves } from './bot';
 
 const S = 9;
 const W = 8;
@@ -85,7 +86,7 @@ class Board {
       b.pawn[i] = s.pawns[i].y * S + s.pawns[i].x;
       b.out[i] = s.out[i] ? 1 : 0;
       b.walls[i] = s.wallsLeft[i];
-      b.goal[i] = GOAL_CODE[goalOf(s.n, i)];
+      b.goal[i] = GOAL_CODE[goalOf(s.n, i, s.formation)];
     }
     b.active = s.out.filter((o) => !o).length;
     for (let k = 0; k < W * W; k++) {
@@ -437,6 +438,17 @@ export function think(s: GameState, opts: ThinkOptions = {}): ThinkResult {
 
   // Root moves: all of them, ordered by static score.
   let root = e.gen(true, 0, 999);
+  const race = s.wallsLeft[me] === 0 ? raceMoves(s).map(p => p.y * S + p.x) : [];
+  const canBlock = s.wallsLeft.some((count, i) => i !== me && !s.out[i] && count > 0);
+  if (race.length) {
+    if (!canBlock) root = root.filter(m => race.includes(m.code));
+    else {
+      // Keep detours available against future walls. The 4p rollout blends
+      // 20% of this score into its result, enough to outweigh random noise.
+      for (const m of root) if (race.includes(m.code)) m.v += 1;
+      root.sort((a, b) => b.v - a.v);
+    }
+  }
   if (!root.length) {
     // Should not happen (a pawn can always move), but stay legal.
     const cells: number[] = [];
@@ -444,7 +456,7 @@ export function think(s: GameState, opts: ThinkOptions = {}): ThinkResult {
     return { action: toAction(cells[0]), depth: 0, score: 0, nodes: e.nodes };
   }
   let bestCode = root[0].code, bestScore = root[0].v, done = 1;
-  if (root[0].v >= WIN - 1000) return { action: toAction(bestCode), depth: 1, score: bestScore, nodes: e.nodes };
+  if (root.length === 1 || root[0].v >= WIN - 1000) return { action: toAction(bestCode), depth: 1, score: bestScore, nodes: e.nodes };
 
   if (b.n === 4) return think4(e, root, opts.maxDepth ?? 2, rng);
 
@@ -456,7 +468,8 @@ export function think(s: GameState, opts: ThinkOptions = {}): ThinkResult {
       const u = e.make(me, mv.code, next(me));
       const won = mv.code < WALL && isGoalCell(b.goal[me], mv.code);
       // Tiny noise so equal moves vary between games; never enough to change a real choice.
-      const v = (won ? mv.v : e.search(depth - 1, alpha, Infinity, false, 1)) + rng() * 0.2;
+      const bonus = canBlock && race.includes(mv.code) ? 0.25 : 0;
+      const v = (won ? mv.v : e.search(depth - 1, alpha - bonus, Infinity, false, 1)) + bonus + rng() * 0.2;
       e.unmake(u);
       if (e.stopped) break;
       scored.push({ ...mv, v });
