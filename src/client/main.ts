@@ -1,4 +1,5 @@
 import './style.css';
+import type * as TournamentModule from './tournament';
 import './spectate.css';
 import { AWARDS, titleName } from '../shared/achievements';
 import type { BotLevel } from '../shared/bot';
@@ -78,7 +79,16 @@ async function showWhatsNew(source: Exclude<WhatsNewSource, 'auto'>) {
   else app.querySelector('.wn-dot')?.setAttribute('hidden', '');
 }
 
+let cups: typeof TournamentModule | undefined;
+const cupNav = { show, home: menu, room: (code: string, watch: boolean) => joinRoom(code, 'quick', {watch}) };
+async function tournaments(id = '') {
+  cups ??= await import('./tournament');
+  setUrlRoom(null);
+  cups.hub(cupNav,id);
+}
+
 function menu() {
+  cups?.release();
   setUrlRoom(null);
   startMusic('menu');
   setPresence('menu');
@@ -112,6 +122,7 @@ function menu() {
           <button class="btn blue" data-act="friends"><span class="emoji">🎉</span> Play with Friends</button>
           <button class="btn green" data-act="bot"><span class="emoji">🤖</span> Vs Bot</button>
           <button class="btn purple" data-act="hotseat"><span class="emoji">📱</span> Pass &amp; Play</button>
+          <button class="btn" data-act="cup">🏆 Tournament Hub</button>
           <button class="btn ghost" data-act="replays">🎬 Replays</button>
           <button class="btn live-btn" data-act="live"><span class="live-dot" aria-hidden="true"></span> Watch Live Games <span class="live-n" hidden></span></button>
         </div>
@@ -147,6 +158,7 @@ function menu() {
       case 'friends': return friends();
       case 'bot': return localSetup('bot');
       case 'hotseat': return localSetup('hotseat');
+      case 'cup': void tournaments(); return;
       case 'live': return liveGames();
       case 'replays': return openLibrary();
       case 'lb': track('leaderboard_opened'); return leaderboard();
@@ -163,8 +175,13 @@ function menu() {
     if (unseen) node.querySelector('.wn-dot')?.removeAttribute('hidden');
   });
   fetchProfile(g.id).then((p) => {
-    if (p && p.games > 0) {
+    if (p && (p.games > 0 || p.trophies?.length)) {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
+      for (const t of p.trophies ?? []) {
+        const trophy = el('<button class="btn ghost">🏆</button>');
+        trophy.textContent = "🏆 " + t.title; trophy.title = new Date(t.ended).toLocaleDateString();
+        trophy.onclick = () => void tournaments(t.id); node.querySelector(".stats")!.append(trophy);
+      }
     }
   }).catch(() => { /* offline is fine */ });
   show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); });
@@ -208,6 +225,7 @@ function bindSegs(node: HTMLElement, onChange: (name: string, v: string) => void
 // ----------------------------------------------------------- quick match
 
 function quickMatch() {
+  if (cups?.occupied()) return toast('Tournament active · try Vs Bot while waiting');
   let size: PlayerCount = 2;
   const node = el(`
     <div class="screen">
@@ -308,6 +326,7 @@ function matchmaking(size: PlayerCount, battle = false) {
 // --------------------------------------------------------------- friends
 
 function friends() {
+  if (cups?.occupied()) return toast('Tournament active · try Vs Bot while waiting');
   let size: PlayerCount = 2;
   const node = el(`
     <div class="screen">
@@ -414,7 +433,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
     game = new GameScreen({
       session,
       kind: room.matchmade ? 'quick' : kind,
-      title: room.matchmade ? 'Quick Match' : `Room ${room.code}`,
+      title: room.tournament ? 'Tournament' : room.matchmade ? 'Quick Match' : `Room ${room.code}`,
       onExit: () => { session?.leave(); menu(); },
     });
     lobbyNode = null;
@@ -446,8 +465,10 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
         if (!opts.watch && m.room.phase !== 'lobby') toast('This game already started. You are watching 👀');
         else if (!opts.watch) toast('This room is full. You are watching 👀');
       }
+      if (m.room.tournament && !m.room.game && m.room.phase === 'ended') { menu(); return; }
       if (m.room.phase === 'lobby') lobby(m.room); else enterGame(m.room);
     } else if (m.t === 'room' && !game) {
+      if (m.room.tournament && !m.room.game && m.room.phase === 'ended') { toast('Walkover'); return; }
       if (m.room.phase === 'lobby') lobby(m.room);
       else { sfx.start(); enterGame(m.room); }
     } else if (m.t === 'error' && !game) {
@@ -510,6 +531,15 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
             : '<p class="muted center">Waiting for the host to start…</p>'}
         </div>
       </div>`);
+    if (room.tournament?.deadline) {
+      const end = Date.now() + room.tournament.deadline - room.now;
+      const label = node.querySelector('h2')!;
+      const tick = () => {
+        label.textContent = 'Tournament · ' + Math.max(0, Math.ceil((end - Date.now()) / 1000)) + 's';
+        if (node.isConnected && Date.now() < end) setTimeout(tick, 1000);
+      };
+      setTimeout(tick, 0);
+    }
     node.addEventListener('click', async (e) => {
       const t = e.target as HTMLElement;
       const a = t.closest<HTMLElement>('[data-act]')?.dataset.act;
@@ -664,7 +694,9 @@ onProgress(() => registerProps({ level: xpLevel() }));
 const gmChecked = initGm();
 initPwa();
 startPresence();
-if (isValidCode(deepRoom)) {
+const cupId = params.get('cup') ?? '';
+if (/^[A-Z0-9]{10}$/.test(cupId) && !isValidCode(deepRoom)) void tournaments(cupId);
+else if (isValidCode(deepRoom)) {
   const watch = params.get('watch') === '1';
   if (!watch) track('room_joined', { via: 'link' });
   // Wait for the GM check so the room hears about it on the first connection.
@@ -676,3 +708,7 @@ else {
   else void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
 }
 
+
+if ((!cupId || deepRoom) && localStorage.getItem('qp.tournaments')) {
+  void import('./tournament').then(module => { cups = module; module.restore(cupNav); });
+}

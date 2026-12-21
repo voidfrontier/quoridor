@@ -1,0 +1,120 @@
+.cup .card {
+  width: min(820px, 100%);
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+.cup header,
+.cup nav,
+.cup footer,
+.cup .entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.cup header h2 {
+  margin: 0;
+  flex: 1;
+}
+.cup .btn {
+  font-size: 15px;
+  width: auto;
+  min-height: 36px;
+  padding: 8px 14px;
+}
+.cup .cup-list,
+.cup form {
+  display: grid;
+  gap: 16px;
+  padding: 16px 0;
+}
+.cup .cup-list button,
+.cup article div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.cup form label {
+  font-weight: 700;
+}
+.cup input:not([type='checkbox']),
+.cup select {
+  display: block;
+  width: 100%;
+  padding: 11px;
+  border: 2px solid #dfd7fa;
+  border-radius: 14px;
+  font: inherit;
+  color: inherit;
+  background: white;
+  margin-top: 6px;
+}
+.cup .entry {
+  border-top: 1px solid #ded6ef;
+  padding-top: 10px;
+}
+.cup .entry strong {
+  flex: 1;
+}
+.cup .matches {
+  display: grid;
+  gap: 14px;
+  overflow: auto;
+  padding: 8px;
+}
+.cup .grid {
+  grid-template-rows: repeat(2, auto);
+  grid-auto-flow: column;
+  grid-auto-columns: 15em;
+  font-size: calc(17px * var(--zoom));
+  scroll-snap-type: x proximity;
+}
+.cup article {
+  background: #fff;
+  border: 2px solid #e4ddf8;
+  border-radius: 16px;
+  line-height: 1.7;
+  padding: 12px;
+  scroll-snap-align: start;
+}
+.cup article.mine {
+  border-color: #7751e9;
+  background: #f5f0ff;
+}
+.cup article .won {
+  color: #087758;
+  font-weight: 800;
+}
+.cup small {
+  color: var(--ink-soft);
+}
+.cup article button {
+  margin: 6px 0;
+}
+
+.cup .tree {
+  position: relative;
+  display: flex;
+  gap: 36px;
+  font-size: calc(17px * var(--zoom));
+  max-height: 65vh;
+  align-items: stretch;
+}
+.cup .tree section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 0 0 15em;
+}
+.cup .tree article {
+  margin-block: auto;
+  position: relative;
+}
+.cup .tree svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
