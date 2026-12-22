@@ -2,11 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.8](https://github.com/voidfrontier/quoridor/compare/v1.11.7...v1.11.8) (2026-12-22)
 
 ### Features
 
 - **Daily Journey** adds login streaks, rotating daily quests, bonus XP and the Starlight Traveler collection. Complete daily goals on 7, 14 and 30 days to unlock a companion, wings and crown; progress works offline and completed Journey days never reset. ([#68](https://github.com/voidfrontier/quoridor/pull/68), [7567a9a](https://github.com/voidfrontier/quoridor/commit/7567a9a08cf0aaba31e4ae46382381226101ec1c))
+
+### Documentation
+
+- curate Daily Journey release notes ([82e6be4](https://github.com/voidfrontier/quoridor/commit/82e6be4c72e2abc018de4bf25db970d7f8cb9bc0))
 
 ## [1.11.7](https://github.com/voidfrontier/quoridor/compare/v1.11.6...v1.11.7) (2026-12-22)
 
