@@ -34,9 +34,18 @@ it('coalesces changes while sending and replaces Quick Match with Spectate', asy
   await first;
   expect(send).toHaveBeenCalledTimes(2);
   expect(send.mock.calls[0][1].body).toContain('?quick=4&battle=1');
+  expect(send.mock.calls[0][1].body).not.toContain('copy_text');
   expect(send.mock.calls[1][0]).toMatch(/editMessageText$/);
   expect(JSON.parse(send.mock.calls[1][1].body).message_id).toBe(17);
   expect(send.mock.calls[1][1].body).toContain('?room=ABCDEF&watch=1');
+  const matched = JSON.parse(send.mock.calls[1][1].body);
+  expect(matched.text).toContain('Room code: ABCDEF');
+  expect(matched.reply_markup.inline_keyboard).toEqual([
+    [
+      { text: 'Spectate', url: 'https://game.example/?room=ABCDEF&watch=1' },
+      { text: 'Copy Code', copy_text: { text: 'ABCDEF' } },
+    ],
+  ]);
   expect(save).not.toHaveBeenCalled();
 });
 
