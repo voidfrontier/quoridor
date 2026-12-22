@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { community } from '../src/server/community';
+import { decodePortrait } from '../src/shared/community';
 
 function setup() {
   const sql = new DatabaseSync(':memory:');
@@ -159,10 +160,14 @@ it('keeps recorded Champion looks in links and public reads while dropping unkno
   const expected = [{ bot: false, cos: player }, { bot: true, cos: bot }];
   const link = await packReplay(replay);
   const path = '/' + crypto.randomUUID().replace(/^(.{14})4/, '$1b');
-  expect((await request(path, 'PUT', key, { replay, expires: replay.started + lifetime })).ok).toBe(true);
+  expect((await request(path, 'PUT', key, { replay, expires: replay.started + lifetime, includePortraits: true })).ok).toBe(true);
   replay.info.seats[0].cos.skin = 'holo';
   expect((await unpackReplay(link)).info.seats).toEqual(expected);
   const [entry] = (await (await request()).json()).entries;
+  expect(entry.portraits.map(decodePortrait)).toEqual([
+    { hat: 'party', wall: 'classic', dance: 'classic', skin: 'lava', outfit: 'scarf', wings: 'feather',
+      pet: 'jellypal', face: 'blush', aura: 'volt' }, bot,
+  ]);
   const published = await (await request('/' + entry.id)).json();
   expect(published.info.seats).toEqual(expected);
   sql.close();
@@ -201,7 +206,7 @@ it('binds online uploads to match, participant, expiry and exact replay includin
     first: 0,
     names: ['A', 'B', 'C', 'D'],
     reactions: 0,
-    info: { mode: 'friends', formation: 'Parallel', seats: Array(4).fill({ bot: false }) },
+    info: { mode: 'friends', formation: 'Parallel', seats: [{ bot: false, cos: { hat: 'starlight-crown', wings: 'starlight-wings', skin: 'gojo', title: 'private' } }, ...Array(3).fill({ bot: false })] },
     events: [
       { t: 'out', seat: 0, ms: 5 },
       { t: 'out', seat: 1, ms: 10 },
@@ -209,7 +214,7 @@ it('binds online uploads to match, participant, expiry and exact replay includin
   };
   const expires = replay.started + lifetime;
   const proof = await replayProof(db, code, key, expires, replay);
-  const body = { replay, expires, proof };
+  const body = { replay, expires, proof, includePortraits: true };
   const upload = (token, data) => request('/' + code, 'PUT', token, data);
   expect((await upload(other, body)).ok).toBe(false);
   expect((await upload(key, { ...body, expires: expires - 1 })).ok).toBe(false);
@@ -218,6 +223,10 @@ it('binds online uploads to match, participant, expiry and exact replay includin
   expect((await upload(key, body)).ok).toBe(true);
   const entry = (await (await request()).json()).entries[0];
   expect(entry.team).toBe(true);
+  expect(decodePortrait(entry.portraits[0])).toEqual({ hat: 'starlight-crown', wall: 'classic', dance: 'classic', wings: 'starlight-wings', skin: 'gojo' });
+  expect(entry.portraits.slice(1)).toEqual([null, null, null]);
+  expect(JSON.stringify(entry)).not.toContain('private');
+  expect((await (await request('/' + entry.id)).json()).info.seats[0].cos).toBeUndefined();
   expect((await (await request('/' + entry.id)).json()).info.formation).toBe('Parallel');
   expect((await unpackReplay(await packReplay(replay))).info.formation).toBe('Parallel');
   sql.close();

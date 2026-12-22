@@ -64,7 +64,7 @@ metadata or a share code appear under All with an unknown mode.
   last room save may be lost if a room hibernates before its next checkpoint.
 
 **Community Replays** lists 20 published matches per page. Choose **Publish replay** on the results
-screen or in **My Replays**. Ask the other players first. Nicknames, moves and reactions become public.
+screen or in **My Replays**. Ask the other players first. Nicknames, moves and reactions become public. New publications also show recorded pawn appearances in the community listing with explicit confirmation; older entries keep plain avatars.
 Quick Match, public and private rooms, and Team Battle use server-signed recordings. Vs Bot Champion
 is labeled local. The server checks legal play and a finished game but cannot verify the bot's identity.
 
