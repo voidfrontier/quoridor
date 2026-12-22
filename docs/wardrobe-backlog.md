@@ -7,7 +7,7 @@
 - [x] Gojo Satoru — rambut putih, penutup mata hitam dan kerah ungu.
 - [x] Ryomen Sukuna — rambut merah muda, pola wajah dan mata merah.
 
-Gojo Satoru terbuka di level 40 dan Ryomen Sukuna di level 45. Keduanya mempertahankan bentuk jelly tanpa tangan dan kaki. Gunakan topi Classic dan kosongkan aksesori wajah untuk melihat desain lengkap. Sinkronisasi tersedia saat klien dan server menggunakan Phase F.
+Gojo Satoru terbuka di level 20 dan Ryomen Sukuna di level 25. Keduanya mempertahankan bentuk jelly tanpa tangan dan kaki. Gunakan topi Classic dan kosongkan aksesori wajah untuk melihat desain lengkap. Sinkronisasi tersedia saat klien dan server menggunakan Phase F.
 
 ### Phase F–H · Implementasi lokal
 

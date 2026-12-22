@@ -12,8 +12,8 @@ import { accents } from '../src/client/game/effects';
 
 describe('Wardrobe effects', () => {
   it.each([
-    ['gojo', 40],
-    ['sukuna', 45],
+    ['gojo', 20],
+    ['sukuna', 25],
   ] as const)('locks %s until level %i without losing saved outfits', (skin, level) => {
     const slot = parseLocker({ slots: [{ ...DEFAULT_COSMETICS, skin }] }).slots[0];
     expect(slot?.skin).toBe(skin);

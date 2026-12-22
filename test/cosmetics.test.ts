@@ -23,11 +23,16 @@ describe('levels', () => {
 });
 
 describe('unlock ladder', () => {
-  it('unlocks something at every level from 2 to the top, never more than two things', () => {
+  it('unlocks something at every level from 2 to the top, with three rewards only at 20 and 25', () => {
     for (let lv = 2; lv <= MAX_UNLOCK_LEVEL; lv++) {
       const n = ALL_ITEMS.filter((i) => i.level === lv).length;
       expect(n, `level ${lv}`).toBeGreaterThanOrEqual(1);
-      expect(n, `level ${lv}`).toBeLessThanOrEqual(2);
+      if (lv === 20 || lv === 25) {
+        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
+          .toEqual(lv === 20 ? ['gojo', 'volt', '👀'] : ['echo', 'sukuna', '💯']);
+      } else {
+        expect(n, `level ${lv}`).toBeLessThanOrEqual(2);
+      }
     }
   });
   it('gives everyone a choice of victory dance from the start', () => {

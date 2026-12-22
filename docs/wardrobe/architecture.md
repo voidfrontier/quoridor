@@ -13,7 +13,7 @@ Semua jalur di tabel relatif terhadap `src/`.
 
 ## Aliran data
 
-1. ALL_ITEMS menggabungkan katalog. Gunakan ID stabil huruf kecil, angka dan tanda hubung. Pengecualian yang sudah ada mencakup classic dan emoji. Level 1 langsung tersedia. Level 2–50 memuat satu atau dua hadiah per level. Jangan memindahkan hadiah lama untuk membuat ruang.
+1. ALL_ITEMS menggabungkan katalog. Gunakan ID stabil huruf kecil, angka dan tanda hubung. Pengecualian yang sudah ada mencakup classic dan emoji. Level 1 langsung tersedia. Level 2–50 memuat satu atau dua hadiah per level, kecuali level 20 dan 25 yang masing-masing memuat tiga hadiah termasuk skin karakter. Jangan memindahkan hadiah lama untuk membuat ruang.
 2. `client/wardrobe.ts` membuat pratinjau sementara. Equip melewati `client/progress.ts` dan menyimpan `qp.progress`. `client/collection.ts` memulihkan tiga slot serta pengaturan perangkat dari `qp.wardrobe.v1`. Periksa cleanCosmetics, wearable dan wearOutfit saat menambah slot.
 3. `client/game/rig.ts` menentukan urutan layer. `looks.ts` menyediakan drawShapes untuk PixiJS dan shapesSvg untuk SVG. PawnSprite mengelola node di board.ts, sedangkan pawnSvg membentuk grup data-slot. Pertahankan nama layer dan kecocokan transformasi.
 4. GameScreen memakai pilihan kursi untuk papan serta avatar. Replay mengisi BoardView dari info.seats. Data yang hilang harus tetap bisa dibuka.
