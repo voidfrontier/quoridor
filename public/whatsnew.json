@@ -1,6 +1,20 @@
 {
-  "latest": "1.11.8",
+  "latest": "1.11.9",
   "releases": [
+    {
+      "version": "1.11.9",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Show off your equipped wardrobe in the room lobby without extra network requests"
+        },
+        {
+          "kind": "new",
+          "text": "Community Replays shows equipped pawn appearances on newly published matches"
+        }
+      ]
+    },
     {
       "version": "1.11.8",
       "date": "2026-12-22",
@@ -174,24 +188,6 @@
         {
           "kind": "fix",
           "text": "Stop a finished room from re-firing its alarm in a tight loop"
-        }
-      ]
-    },
-    {
-      "version": "1.7.0",
-      "date": "2026-12-06",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Throw stickers across the board from pawn to pawn"
-        },
-        {
-          "kind": "fix",
-          "text": "Grow the iOS home-screen app to the full screen height"
-        },
-        {
-          "kind": "fix",
-          "text": "Stop leaking board tweens, timers and old menus after leaving a game"
         }
       ]
     }
