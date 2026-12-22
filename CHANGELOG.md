@@ -2,12 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.14](https://github.com/voidfrontier/quoridor/compare/v1.11.13...v1.11.14) (2026-12-22)
 
 ### Features
 
-- Beat a GM in a 1v1 Quick Match to earn the Kingslayer badge, GM Slayer title, Royal Tyrant pet and 500 bonus XP once. Rematches do not count. ([#78](https://github.com/voidfrontier/quoridor/pull/78), [c27b52a](https://github.com/voidfrontier/quoridor/commit/c27b52a13f55673e36a9e3aae6eb6e1a70ee9464))
 - Complete a daily quest by opening a replay, copying its link, watching a Community game or publishing with consent. The replay activity rotates daily and the match goal stays available. ([#77](https://github.com/voidfrontier/quoridor/pull/77), [56ec2ba](https://github.com/voidfrontier/quoridor/commit/56ec2bab0d1954b271eaf043506903bb755d20d2))
+- Beat a GM in a 1v1 Quick Match to earn the Kingslayer badge, GM Slayer title, Royal Tyrant pet and 500 bonus XP once. Rematches do not count. ([#78](https://github.com/voidfrontier/quoridor/pull/78), [c27b52a](https://github.com/voidfrontier/quoridor/commit/c27b52a13f55673e36a9e3aae6eb6e1a70ee9464))
 
 ## [1.11.13](https://github.com/voidfrontier/quoridor/compare/v1.11.12...v1.11.13) (2026-12-22)
 

@@ -1,6 +1,20 @@
 {
-  "latest": "1.11.13",
+  "latest": "1.11.14",
   "releases": [
+    {
+      "version": "1.11.14",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Try a different replay activity each day or finish the usual match goal for the same reward"
+        },
+        {
+          "kind": "new",
+          "text": "Unlock Kingslayer rewards for beating a GM in Quick Match 1v1"
+        }
+      ]
+    },
     {
       "version": "1.11.13",
       "date": "2026-12-22",
@@ -186,16 +200,6 @@
         {
           "kind": "new",
           "text": "Watch replays on the full board, rotate the view and jump straight to moves, emotes and throws"
-        }
-      ]
-    },
-    {
-      "version": "1.9.0",
-      "date": "2026-12-19",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Record and play match replays with reactions and expiring Quick Match links"
         }
       ]
     }
