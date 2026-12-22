@@ -1,0 +1,4 @@
+interface:
+  display_name: "Quoridor Wardrobe"
+  short_description: "Build and verify jelly cosmetics and dances"
+  default_prompt: "Use $wardrobe to add a jelly collection and verify multiplayer compatibility."
