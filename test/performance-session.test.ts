@@ -135,11 +135,11 @@ it('measures bot computation, not the artificial thinking delay', async () => {
 it('measures Champion dispatch-to-response and drops cancelled or background-crossing jobs', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   vi.stubGlobal('window', { setTimeout, clearTimeout });
-  let fake: TestWorker | undefined;
+  const workers: TestWorker[] = [];
   class TestWorker {
     onmessage?: (event: { data: { id: number; action: Action } }) => void;
     private request?: { id: number; state: GameState };
-    constructor() { fake = this; }
+    constructor() { workers.push(this); }
     postMessage(request: { id: number; state: GameState }) { this.request = request; }
     respond() {
       const request = this.request!;
@@ -160,7 +160,7 @@ it('measures Champion dispatch-to-response and drops cancelled or background-cro
 
   const cancelled = await start();
   cancelled.leave();
-  fake!.respond();
+  workers.at(-1)!.respond();
   vi.advanceTimersByTime(800);
   await Promise.resolve();
   expect(recordPerfOperation).not.toHaveBeenCalled();
@@ -168,7 +168,7 @@ it('measures Champion dispatch-to-response and drops cancelled or background-cro
   now.mockReturnValue(100);
   const active = await start();
   now.mockReturnValue(142);
-  fake!.respond();
+  workers.at(-1)!.respond();
   now.mockReturnValue(900);
   vi.advanceTimersByTime(800);
   await Promise.resolve();
@@ -181,7 +181,7 @@ it('measures Champion dispatch-to-response and drops cancelled or background-cro
   vi.mocked(recordPerfOperation).mockClear();
   const crossed = await start();
   vi.mocked(perfEpoch).mockReturnValue(1);
-  fake!.respond();
+  workers.at(-1)!.respond();
   vi.advanceTimersByTime(800);
   await Promise.resolve();
   expect(recordPerfOperation).not.toHaveBeenCalled();
