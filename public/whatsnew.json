@@ -1,6 +1,20 @@
 {
-  "latest": "1.11.3",
+  "latest": "1.11.4",
   "releases": [
+    {
+      "version": "1.11.4",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Give Champion the Gojo skin and signature taunts"
+        },
+        {
+          "kind": "fix",
+          "text": "Restore wall preview opacity after invalid placement"
+        }
+      ]
+    },
     {
       "version": "1.11.3",
       "date": "2026-12-22",
@@ -186,24 +200,6 @@
         {
           "kind": "fix",
           "text": "Start every turn in Move mode on touch screens"
-        }
-      ]
-    },
-    {
-      "version": "1.4.0",
-      "date": "2026-12-04",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Live Games list to watch public games"
-        },
-        {
-          "kind": "fix",
-          "text": "Backgrounds are calmer, sit still during a game, and there is a plain Solid option"
-        },
-        {
-          "kind": "fix",
-          "text": "Plain Solid background by default"
         }
       ]
     }
