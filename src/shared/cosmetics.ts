@@ -104,6 +104,14 @@ export function blossom(x: number, y: number, radius: number): Shape[] {
 }
 
 const HAT_ART: Record<string, Shape[]> = {
+  'starlight-crown': [
+    { k: 'path', d: 'M-24 -32 L-24 -49 L-13 -43 L0 -66 L13 -43 L24 -49 L24 -32 Q0 -25 -24 -32 Z', fill: '#6943ac', ...O },
+    { k: 'path', d: 'M-23 -34 L-23 -47 L-13 -40 L0 -62 L13 -40 L23 -47 L23 -34', fill: null, stroke: '#ffd77a', sw: 3.2 },
+    { k: 'path', d: 'M-22 -35 Q0 -29 22 -35', fill: null, stroke: '#ffd77a', sw: 4 },
+    { k: 'poly', p: star(0,-47,10,0.33,4), fill: '#abedff', stroke: '#fff8e0', sw: 1.4 },
+    { k: 'circle', x: -15, y: -36, r: 2.5, fill: '#f6c7ff' },
+    { k: 'circle', x: 15, y: -36, r: 2.5, fill: '#f6c7ff' },
+  ],
   'prism-tiara': [
     { k:'poly',p:[-21,-30,-24,-51,-10,-42,0,-62,10,-42,24,-51,21,-30],fill:'#6935cf',...O },
     { k:'poly',p:[-20,-33,0,-43,20,-33],fill:'#dc92ff' },
@@ -289,7 +297,11 @@ export const fxSlots = ['skin','aura','trail','spawn','victory'] as const;
 export type FxSlot = typeof fxSlots[number];
 export type Effects = Partial<Record<FxSlot,string>>;
 export type CosmeticKind = FxSlot | Slot | 'hat' | 'wall' | 'dance' | 'emote';
-export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
+export interface CosmeticItem {
+  kind: CosmeticKind; id: string; name: string; level: number;
+  /** A Daily Journey collectible uses this milestone instead of XP level. */
+  journeyDays?: 7 | 14 | 30;
+}
 
 export const effects: CosmeticItem[] = [
   { kind: 'aura', id: 'orbit-blue', name: 'Azure Orbit', level: 1 },
@@ -366,6 +378,7 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'worldtree', name: 'World Tree', level: 49 },
   { kind: 'hat', id: 'prism-tiara', name: 'Prism Tiara', level: 28 },
   { kind: 'hat', id: 'genesis', name: 'Cosmic Genesis', level: 50 },
+  { kind: 'hat', id: 'starlight-crown', name: 'Starlight Crown', level: 1, journeyDays: 30 },
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -421,7 +434,12 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
 }));
 
 export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS, ...accessories, ...effects];
-export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
+export type JourneyCosmetic = CosmeticItem & { journeyDays: 7 | 14 | 30 };
+/** Starlight Traveler set, ordered by completed journey-day milestone. */
+export const JOURNEY_COSMETICS = ALL_ITEMS
+  .filter((i): i is JourneyCosmetic => i.journeyDays !== undefined)
+  .sort((a, b) => a.journeyDays - b.journeyDays);
+export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.filter(i => i.journeyDays === undefined).map(i => i.level));
 
 export function hatArt(id: string | undefined, stage = 2, reacting = false): Shape[] {
   if (id === 'sleepy' || id === 'cloud') {
@@ -487,16 +505,18 @@ export function levelProgress(xp: number): { level: number; into: number; need: 
   return { level, into: xp - xpForLevel(level), need: xpToNext(level) };
 }
 
-export function isUnlocked(item: CosmeticItem, level: number): boolean { return level >= item.level; }
+export function isUnlocked(item: CosmeticItem, level: number, journeyDays = 0): boolean {
+  return item.journeyDays === undefined ? level >= item.level : journeyDays >= item.journeyDays;
+}
 
 /** Items that unlock when going from level `from` to level `to`. */
 export function unlocksBetween(from: number, to: number): CosmeticItem[] {
-  return ALL_ITEMS.filter((i) => i.level > from && i.level <= to);
+  return ALL_ITEMS.filter((i) => i.journeyDays === undefined && i.level > from && i.level <= to);
 }
 
 /** The next item still locked at `level`, if any. */
 export function nextUnlock(level: number): CosmeticItem | null {
-  return ALL_ITEMS.filter((i) => i.level > level).sort((a, b) => a.level - b.level)[0] ?? null;
+  return ALL_ITEMS.filter((i) => i.journeyDays === undefined && i.level > level).sort((a, b) => a.level - b.level)[0] ?? null;
 }
 
 export function unlockedEmotes(level: number): Emote[] {

@@ -77,6 +77,27 @@ Watchers send no `match_started` / `match_ended`; their time in a room is `spect
 `spectate_ended`.
 PostHog also captures `$pageview`, autocapture clicks and web vitals.
 
+## Daily Journey
+
+Daily Journey uses local progress and the existing analytics transport, with no
+new analytics endpoint or Cloudflare request. See [daily journey](daily-journey.md)
+for reward rules and the validation matrix.
+
+| Event | When |
+| --- | --- |
+| `daily_journey_opened` | Player opens the Daily Journey detail card |
+| `daily_checkin` | One local calendar-day check-in was granted |
+| `daily_quest_completed` | Each quest crosses its target once for that day |
+| `daily_reward_claimed` | Daily two-quest reward or all-three bonus granted automatically, not on visual reveal |
+| `streak_milestone_reached` | Consecutive check-in bonus milestone granted |
+| `journey_milestone_reached` | Earned collection entitlement on 7/14/30 completed quest days |
+
+Grant events include local day, streak, active days, journey days and relevant
+quest/reward ID and XP. These events are **local reports, not authoritative
+proof of competitive achievements**. Don't derive XP grants from telemetry.
+Use completed matches per guest, D1/D7 retention, quest completion, reward
+conversion and XP per active day to evaluate the feature.
+
 ## Vs Bot results
 
 Keep legacy dashboards on `result` if needed. The existing terminal events

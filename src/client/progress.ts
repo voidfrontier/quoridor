@@ -3,10 +3,15 @@
 
 import {
   type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
-  MAX_UNLOCK_LEVEL, cleanEffects, fxSlots, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
+  MAX_UNLOCK_LEVEL, JOURNEY_COSMETICS, cleanEffects, fxSlots, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
 import { cleanAccessories, slots } from '../shared/accessories';
 import { GM_STORAGE_KEY, isGmSecret } from '../shared/gm';
+import {
+  type JourneyState, type JourneyUpdate, type JourneyReward, cleanJourney, checkIn, recordJourneyMatch,
+  revealJourneyRewards, journeyView, localDayKey, earnedJourneyDays, hasJourneyReceipt,
+} from '../shared/daily-journey';
+import { track } from './analytics';
 
 const KEY = 'qp.progress';
 
@@ -16,15 +21,23 @@ interface Stored extends Cosmetics {
   winDay: string;
   /** Unlocked items not yet looked at in the wardrobe ("kind:id"). */
   fresh: string[];
+  journey: JourneyState;
 }
 
 let cache: Stored | null = null;
 const listeners = new Set<() => void>();
+let storageAvailable = true;
+let mutationQueue: Promise<unknown> = Promise.resolve();
 
-function load(): Stored {
-  if (cache) return cache;
+function load(refresh = false): Stored {
+  if (cache && (!refresh || !storageAvailable)) return cache;
   let raw: Partial<Stored> = {};
-  try { raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}; } catch { /* private mode or junk */ }
+  try {
+    let value: string | null;
+    try { value = localStorage.getItem(KEY); }
+    catch { storageAvailable = false; if (cache) return cache; value = null; }
+    raw = JSON.parse(value ?? '{}') ?? {};
+  } catch { /* corrupt JSON: recover safely */ }
   const xp = Number.isFinite(raw.xp) ? Math.max(0, Math.floor(raw.xp!)) : 0;
   const cos = cleanCosmetics(raw);
   cache = {
@@ -32,13 +45,52 @@ function load(): Stored {
     ...cos,
     winDay: typeof raw.winDay === 'string' ? raw.winDay : '',
     fresh: Array.isArray(raw.fresh) ? raw.fresh.filter((x) => typeof x === 'string').slice(0, 40) : [],
+    journey: cleanJourney(raw.journey),
   };
   return cache;
 }
 
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch { /* private mode */ }
+function notifyProgress() {
   for (const l of listeners) l();
+}
+
+function save() {
+  const { journey, ...rest } = load();
+  // Keep the original on-disk shape until a first check-in creates a day.
+  // Journey rewards and XP thereafter are written in the same snapshot.
+  try { localStorage.setItem(KEY, JSON.stringify(journey.day ? { ...rest, journey } : rest)); }
+  catch { storageAvailable = false; /* this browser session can still play */ }
+  notifyProgress();
+}
+
+/** Serialize mutations both in this document and, using Web Locks where supported,
+ * across tabs. Always reload inside the lock. The fallback is best effort for browsers
+ * without locks: local rewards are not a server-trusted entitlement. */
+function mutate<T>(operation: (state: Stored) => T): Promise<T> {
+  const run = async () => {
+    const apply = () => operation(load(true));
+    if (typeof navigator !== 'undefined' && navigator.locks) {
+      let entered = false;
+      try {
+        return await navigator.locks.request(KEY, () => { entered = true; return apply(); });
+      } catch (error) {
+        if (entered) throw error; // never replay a mutation that already started
+      }
+    }
+    return apply();
+  };
+  const task = mutationQueue.then(run, run);
+  mutationQueue = task.then(() => undefined, () => undefined);
+  return task;
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', event => {
+    if (storageAvailable && (event.key === KEY || event.key === null)) {
+      cache = null;
+      notifyProgress();
+    }
+  });
 }
 
 export function onProgress(l: () => void) { listeners.add(l); return () => { listeners.delete(l); }; }
@@ -76,6 +128,8 @@ export function deactivateGm() {
 export function gmProof(): string | null { return gmSecret; }
 
 export function xp(): number { return load().xp; }
+/** Eligibility (GM can preview everything); Daily Journey status itself uses real days. */
+export function journeyDays(): number { return isGm() ? 30 : earnedJourneyDays(load().journey); }
 /** Level used for unlocks: a GM has everything. */
 export function level(): number { return isGm() ? Math.max(MAX_UNLOCK_LEVEL, levelFor(load().xp)) : levelFor(load().xp); }
 
@@ -90,43 +144,42 @@ export function wearable(s: Cosmetics): Cosmetics {
   const wall = WALLS.find((w) => w.id === s.wall);
   const dance = DANCES.find((d) => d.id === s.dance);
   return {
-    ...cleanAccessories({ ...s }, lv),
+    ...cleanAccessories({ ...s }, lv, journeyDays()),
     ...cleanEffects({ ...s }, lv),
-    hat: hat && isUnlocked(hat, lv) ? hat.id : DEFAULT_COSMETICS.hat,
-    wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
-    dance: dance && isUnlocked(dance, lv) ? dance.id : DEFAULT_COSMETICS.dance,
+    hat: hat && isUnlocked(hat, lv, journeyDays()) ? hat.id : DEFAULT_COSMETICS.hat,
+    wall: wall && isUnlocked(wall, lv, journeyDays()) ? wall.id : DEFAULT_COSMETICS.wall,
+    dance: dance && isUnlocked(dance, lv, journeyDays()) ? dance.id : DEFAULT_COSMETICS.dance,
   };
 }
 
-export function wearOutfit(outfit: Cosmetics) {
-  const next = wearable(outfit);
-  for (const k of [...slots,...fxSlots]) delete load()[k];
-  Object.assign(load(), next);
-  save();
+export function wearOutfit(outfit: Cosmetics): Promise<void> {
+  return mutate(s => {
+    const next = wearable(outfit);
+    for (const k of [...slots,...fxSlots]) delete s[k];
+    Object.assign(s, next);
+    save();
+  });
 }
 
-export function equip(item: CosmeticItem): boolean {
-  if (item.kind === 'emote' || !isUnlocked(item, level())) return false;
-  const s = load();
-  if (item.id === 'none' && [...slots,...fxSlots].some(k => k === item.kind)) delete s[item.kind];
-  else s[item.kind] = item.id;
-  save();
-  return true;
+export function equip(item: CosmeticItem): Promise<boolean> {
+  return mutate(s => {
+    if (item.kind === 'emote' || !isUnlocked(item, level(), journeyDays())) return false;
+    if (item.id === 'none' && [...slots,...fxSlots].some(k => k === item.kind)) delete s[item.kind];
+    else s[item.kind] = item.id;
+    save();
+    return true;
+  });
 }
 
 const freshKey = (i: CosmeticItem) => `${i.kind}:${i.id}`;
 export function isFresh(i: CosmeticItem): boolean { return load().fresh.includes(freshKey(i)); }
 export function freshCount(): number { return load().fresh.length; }
-export function markSeen(kind?: CosmeticItem['kind']) {
-  const s = load();
-  const before = s.fresh.length;
-  s.fresh = kind ? s.fresh.filter((k) => !k.startsWith(kind + ':')) : [];
-  if (s.fresh.length !== before) save();
-}
-
-function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+export function markSeen(kind?: CosmeticItem['kind']): Promise<void> {
+  return mutate(s => {
+    const before = s.fresh.length;
+    s.fresh = kind ? s.fresh.filter((k) => !k.startsWith(kind + ':')) : [];
+    if (s.fresh.length !== before) save();
+  });
 }
 
 export interface XpResult {
@@ -139,20 +192,89 @@ export interface XpResult {
   unlocked: CosmeticItem[];
 }
 
-/** Add the XP for a finished game and report what changed. */
-export function awardGame(game: Omit<XpGame, 'firstWinToday'>): XpResult {
-  const s = load();
-  const day = today();
-  const lines = xpForGame({ ...game, firstWinToday: s.winDay !== day });
-  const gained = lines.reduce((n, l) => n + l.xp, 0);
-  const before = s.xp;
-  const levelBefore = levelFor(before);
-  s.xp = before + gained;
-  if (lines.some((l) => l.label === 'First win today')) s.winDay = day;
-  const levelAfter = levelFor(s.xp);
-  const unlocked = isGm() ? [] : unlocksBetween(levelBefore, levelAfter);
+function rewardLines(rewards: JourneyReward[]): XpLine[] {
+  return rewards.filter(r => r.xp > 0).map(r => ({ label: r.label, xp: r.xp }));
+}
+
+function rememberUnlocks(s: Stored, before: number, beforeDays: number): CosmeticItem[] {
+  if (isGm()) return [];
+  const beforeLv = levelFor(before), afterLv = levelFor(s.xp);
+  const afterDays = earnedJourneyDays(s.journey);
+  const unlocked = [
+    ...unlocksBetween(beforeLv, afterLv),
+    ...JOURNEY_COSMETICS.filter(i => !isUnlocked(i, beforeLv, beforeDays) && isUnlocked(i, afterLv, afterDays)),
+  ];
   for (const u of unlocked) if (!s.fresh.includes(freshKey(u))) s.fresh.push(freshKey(u));
-  if (gained) save();
-  return { lines, gained, before, after: s.xp, levelBefore, levelAfter, unlocked };
+  return unlocked;
+}
+
+function trackJourney(update: JourneyUpdate) {
+  const j = journeyView(update.state, update.state.day);
+  const common = { journey_day: j.day, streak: j.streak, active_days: j.activeDays, journey_days: j.journeyDays };
+  if (update.checkin) track('daily_checkin', { ...common, xp: update.rewards.find(r => r.kind === 'checkin')?.xp ?? 0 });
+  for (const id of update.completedQuestIds) track('daily_quest_completed', { ...common, quest_id: id });
+  for (const r of update.rewards) {
+    if (r.kind === 'daily' || r.kind === 'full') track('daily_reward_claimed', { ...common, reward_id: r.id, reward_kind: r.kind, xp: r.xp });
+    else if (r.kind === 'streak') track('streak_milestone_reached', { ...common, reward_id: r.id, xp: r.xp });
+    else if (r.kind === 'collection') track('journey_milestone_reached', { ...common, reward_id: r.id, milestone: r.collectible });
+  }
+}
+
+export function journeyStatus() {
+  const s = load(), day = localDayKey();
+  return { ...journeyView(s.journey, day), firstWinToday: s.winDay === day, storageAvailable };
+}
+
+/** Called on app entry/focus and visible midnight. No API, polling or duplicate writes. */
+export function refreshJourney(): Promise<void> {
+  return mutate(s => {
+    const before = s.xp, days = earnedJourneyDays(s.journey);
+    const update = checkIn(s.journey, localDayKey());
+    if (JSON.stringify(update.state) === JSON.stringify(s.journey)) return;
+    s.journey = update.state;
+    s.xp += rewardLines(update.rewards).reduce((total, r) => total + r.xp, 0);
+    const unlocked = rememberUnlocks(s, before, days);
+    save();
+    trackJourney(update);
+    for (const u of unlocked) track('cosmetic_unlocked', { kind: u.kind, item: u.id, level: u.level, from: 'journey' });
+  });
+}
+
+/** Already-granted rewards are revealed only; this never increases XP or entitlement. */
+export function revealJourney(): Promise<JourneyReward[]> {
+  return mutate(s => {
+    const rewards = [...s.journey.pendingRewards];
+    if (rewards.length) {
+      s.journey = revealJourneyRewards(s.journey);
+      save();
+    }
+    return rewards;
+  });
+}
+
+/** Add XP and eligible quest rewards for a finished game in one local transaction.
+ * Missing round IDs preserve legacy XP but cannot credit a Daily Journey match. */
+export function awardGame(game: Omit<XpGame, 'firstWinToday'>, roundId?: string | null): Promise<XpResult> {
+  return mutate(s => {
+    const day = localDayKey(), before = s.xp, days = earnedJourneyDays(s.journey);
+    const levelBefore = levelFor(before);
+    const duplicate = !!roundId && hasJourneyReceipt(s.journey, roundId);
+    // Don't re-award the existing first-win bonus by rolling the local clock backwards.
+    const base = duplicate ? [] : xpForGame({ ...game, firstWinToday: s.winDay < day });
+    const update = !duplicate && roundId && base.length && (game.players === 2 || game.players === 4)
+      ? recordJourneyMatch(s.journey, day, { ...game, players: game.players, id: roundId })
+      : checkIn(s.journey, day);
+    const changed = JSON.stringify(update.state) !== JSON.stringify(s.journey);
+    s.journey = update.state;
+    const lines = [...base, ...rewardLines(update.rewards)];
+    const gained = lines.reduce((n, l) => n + l.xp, 0);
+    s.xp = before + gained;
+    if (base.some(l => l.label === 'First win today')) s.winDay = day;
+    const levelAfter = levelFor(s.xp);
+    const unlocked = rememberUnlocks(s, before, days);
+    if (gained || changed) save();
+    trackJourney(update);
+    return { lines, gained, before, after: s.xp, levelBefore, levelAfter, unlocked };
+  });
 }
 

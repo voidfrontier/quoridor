@@ -1,5 +1,5 @@
 import { evolution } from '../shared/evolution';
-import { ALL_ITEMS, mythicDance, cleanCosmetics, type CosmeticItem, type Cosmetics, isUnlocked } from '../shared/cosmetics';
+import { ALL_ITEMS, JOURNEY_COSMETICS, mythicDance, cleanCosmetics, type CosmeticItem, type Cosmetics, isUnlocked } from '../shared/cosmetics';
 
 export const collections = [
   { name: 'Baby Dragon', ids: ['dragon', 'magma', 'awakening'] },
@@ -11,19 +11,21 @@ export const collections = [
   { name: 'Moon Parade', ids: ['cloak', 'luna', 'stars', 'wisp'] },
   { name: 'Mythic Dances', ids: ['prism', 'grove', 'eclipse'] },
   { name: 'Magical Evolution', ids: ['butterfly', 'worldtree', 'genesis'] },
+  { name: 'Starlight Traveler', ids: JOURNEY_COSMETICS.map(i => i.id) },
 ];
 
 export function rarity(item: CosmeticItem) {
+  if (item.journeyDays !== undefined) return item.journeyDays === 30 ? 'Legendary' : item.journeyDays === 14 ? 'Epic' : 'Rare';
   if (mythicDance(item.id) || evolution(item.id) || item.id === 'awakening') return 'Mythic';
   if (item.level >= 29) return 'Legendary';
   if (item.level >= 18) return 'Epic';
   return item.level >= 8 ? 'Rare' : 'Common';
 }
 
-export function milestones(lv: number) {
+export function milestones(lv: number, journeyDays = 0) {
   return collections.map(({ name, ids }) => ({
     name, total: ids.length,
-    count: ids.filter(id => ALL_ITEMS.some(i => i.id === id && isUnlocked(i, lv))).length,
+    count: ids.filter(id => ALL_ITEMS.some(i => i.id === id && isUnlocked(i, lv, journeyDays))).length,
   }));
 }
 

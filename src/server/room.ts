@@ -86,6 +86,8 @@ interface RoomData {
   pending?: PendingResult[];
   lastActive: number;
   gameStartedAt: number;
+  /** Stable for the round, including reconnects and its terminal result. */
+  roundId?: string;
   round: number;
   /** Recent actions, oldest first (see historyLimit). */
   history?: HistoryEntry[];
@@ -786,6 +788,7 @@ export class Room extends DurableObject<Env> {
       delete d.swap;
     }
     d.phase = 'playing';
+    d.roundId = crypto.randomUUID();
     d.game = newGame(d.size);
     d.counters = d.seats.map(() => ({ walls: 0, jumps: 0 }));
     d.owners = d.seats.map(s => s && !s.bot ? s.badgeKey ?? null : null);
@@ -943,7 +946,8 @@ export class Room extends DurableObject<Env> {
         bot: !s || (s.bot && !s.takeover),
       }));
       job.match = {
-        resultId: crypto.randomUUID(), endedAt: d.lastActive,
+        // Older stored rounds did not have a round ID. Preserve their result recording.
+        resultId: d.roundId ?? crypto.randomUUID(), endedAt: d.lastActive,
         code: d.code, size: d.size, matchmade: d.matchmade, seats,
         winners: d.battle ? seats.map((_, i) => i).filter(i => won(game, i)) : undefined,
         winner: game.winner, plies: game.ply, startedAt: d.gameStartedAt,
@@ -1126,6 +1130,7 @@ export class Room extends DurableObject<Env> {
         bot: false, connected: false, takeover: false, timeouts: 0, empty: true, undosLeft: 0,
       }),
       game: d.game,
+      roundId: d.roundId,
       turnDeadline: d.turnDeadline,
       now: Date.now(),
       rematch: d.rematch,

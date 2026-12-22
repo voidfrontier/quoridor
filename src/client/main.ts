@@ -27,7 +27,8 @@ import { openGmDoor, wiggle } from './gm';
 import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
-import { equipped, initGm, isGm, level as xpLevel, onProgress } from './progress';
+import { equipped, initGm, isGm, level as xpLevel, onProgress, refreshJourney } from './progress';
+import { mountDailyJourney } from './journey';
 import { hasAccessories } from '../shared/accessories';
 import { pawnSvg } from './game/looks';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
@@ -112,6 +113,7 @@ function menu() {
         </div>
         <div class="xp-slot"></div>
         <div class="stats"></div>
+        <div class="journey-slot"></div>
         <div class="stack">
           <button class="btn" data-act="quick"><span class="emoji">⚡</span> Quick Match</button>
           <button class="btn blue" data-act="friends"><span class="emoji">🎉</span> Play with Friends</button>
@@ -134,6 +136,8 @@ function menu() {
   node.querySelector('.online-slot')!.replaceWith(online.node);
   const chip = profileChip();
   node.querySelector('.xp-slot')!.replaceWith(chip.node);
+  const daily = mountDailyJourney();
+  node.querySelector('.journey-slot')!.replaceWith(daily.node);
   const liveN = node.querySelector<HTMLElement>('.live-n')!;
   const offLive = onPresence((c) => {
     const n = c?.games ?? 0;
@@ -172,7 +176,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); }, 'menu');
+  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); daily.stop(); }, 'menu');
 }
 
 // ------------------------------------------------------------ live games
@@ -674,6 +678,10 @@ initAnalytics();
 initPerformanceTelemetry();
 registerProps({ level: xpLevel() });
 onProgress(() => registerProps({ level: xpLevel() }));
+void refreshJourney().catch(() => {});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) void refreshJourney().catch(() => {});
+});
 const gmChecked = initGm();
 initPwa();
 startPresence();
