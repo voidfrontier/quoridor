@@ -81,6 +81,25 @@
 .replay-list .entry {
   flex: 1;
 }
+.replay-list footer:has(.remove) {
+  container-type: inline-size;
+  gap: 10px 6px;
+}
+.replay-list footer .remove {
+  width: 44px;
+}
+.replay-list footer:has(> :nth-child(4)) .btn {
+  padding-inline: 6px;
+  font-size: 14px;
+}
+@container (width < 310px) {
+  .replay-list footer:has(.copy) .entry {
+    flex: 1 0 100%;
+  }
+  .replay-list footer .blue {
+    flex: 1 1 auto;
+  }
+}
 .lineup {
   padding-top: 6px;
   display: flex;
