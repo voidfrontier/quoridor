@@ -2,12 +2,13 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.11](https://github.com/voidfrontier/quoridor/compare/v1.11.10...v1.11.11) (2026-12-22)
 
 ### Features
 
-- **Live Games** now shows new room-code games once play starts. Hosts can turn off “Show in Live Games” in the lobby to keep a game private. ([#73](https://github.com/voidfrontier/quoridor/pull/73), [4dbcc55](https://github.com/voidfrontier/quoridor/commit/4dbcc555c697b4bf20734181b60cf06b425a8ec0))
+- **matchmaking:** notify the GM about open Quick Match slots via Telegram ([59a99d7](https://github.com/voidfrontier/quoridor/commit/59a99d7c0d829eb814b6d55df3b3ca1f4410c723))
 - **Nicknames** — Pick your own name or keep your random one before playing online. Your browser remembers your choice. ([#72](https://github.com/voidfrontier/quoridor/pull/72), [3bd7ded](https://github.com/voidfrontier/quoridor/commit/3bd7dedeb9738cfbf77d5339027d727d0b698899))
+- **Live Games** now shows new room-code games once play starts. Hosts can turn off “Show in Live Games” in the lobby to keep a game private. ([#73](https://github.com/voidfrontier/quoridor/pull/73), [4dbcc55](https://github.com/voidfrontier/quoridor/commit/4dbcc555c697b4bf20734181b60cf06b425a8ec0))
 
 ## [1.11.10](https://github.com/voidfrontier/quoridor/compare/v1.11.9...v1.11.10) (2026-12-22)
 

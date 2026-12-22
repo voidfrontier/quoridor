@@ -1,6 +1,24 @@
 {
-  "latest": "1.11.10",
+  "latest": "1.11.11",
   "releases": [
+    {
+      "version": "1.11.11",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Notify the GM about open Quick Match slots via Telegram"
+        },
+        {
+          "kind": "new",
+          "text": "Let players choose or keep their nickname before online play"
+        },
+        {
+          "kind": "new",
+          "text": "List new room-code games by default"
+        }
+      ]
+    },
     {
       "version": "1.11.10",
       "date": "2026-12-22",
@@ -178,20 +196,6 @@
         {
           "kind": "new",
           "text": "Always-open emote and quick chat panel on desktop"
-        }
-      ]
-    },
-    {
-      "version": "1.8.0",
-      "date": "2026-12-07",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Quick chat! Pick a ready-made speech bubble from the emote tray: be nice, amazed, bossy, bored, cheeky or grumpy"
-        },
-        {
-          "kind": "new",
-          "text": "Champion bot level above Hard, with a cocky number-one voice"
         }
       ]
     }
