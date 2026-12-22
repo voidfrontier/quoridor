@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.11.7](https://github.com/voidfrontier/quoridor/compare/v1.11.6...v1.11.7) (2026-12-22)
+
+### Bug Fixes
+
+- **replays:** preserve Champion wardrobes when sharing and publishing ([e6faf5a](https://github.com/voidfrontier/quoridor/commit/e6faf5ac8118476f4f0f5210a40cc8c8ddb2a0dd))
+
 ## [1.11.6](https://github.com/voidfrontier/quoridor/compare/v1.11.5...v1.11.6) (2026-12-22)
 
 ### Bug Fixes
