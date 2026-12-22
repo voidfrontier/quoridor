@@ -6,6 +6,7 @@ export interface Contribution {
   walls: number;
   jumps: number;
   wallless: boolean;
+  gmWin?: boolean;
 }
 
 function token(req: Request) {
@@ -68,9 +69,9 @@ export function badgeStatements(db: D1Database, result: string, ended: number, c
        INSERT INTO achievement_claims (player_id, achievement_id, match_id, earned_at)
        SELECT ?2, a.id, m.id, ?3 FROM matches m, achievement_totals t, awards a
        WHERE m.result_id = ?1 AND t.player_id = ?2
-         AND CASE a.metric WHEN 'walls' THEN t.walls WHEN 'jumps' THEN t.jumps ELSE t.wallless END >= a.target
+         AND CASE a.metric WHEN 'walls' THEN t.walls WHEN 'jumps' THEN t.jumps WHEN 'wallless' THEN t.wallless WHEN 'gmWin' THEN ?4 END >= a.target
        ON CONFLICT(player_id, achievement_id) DO NOTHING RETURNING achievement_id`,
-    ).bind(result, c.player, ended),
+    ).bind(result, c.player, ended, Number(!!c.gmWin)),
   ];
 }
 

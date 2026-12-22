@@ -27,6 +27,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('credits Kingslayer once across concurrent notifications and reloading progress', async () => {
+  storageFixture({ xp: 80 });
+  const p = await freshProgress();
+  expect(await Promise.all([p.awardKingslayer(), p.awardKingslayer()])).toEqual([500, 0]);
+  const next = await freshProgress();
+  expect(await next.awardKingslayer()).toBe(0);
+  expect(next.xp()).toBe(580);
+});
+
 describe('Daily Journey progress transaction', () => {
   it('migrates old XP and preserves the existing first-win marker; check-in is once even concurrently', async () => {
     const old = { ...DEFAULT_COSMETICS, xp: xpForLevel(5), fresh: ['wall:candy'], winDay: '2026-12-22' };

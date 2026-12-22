@@ -11,6 +11,29 @@ vi.mock('cloudflare:workers', () => ({
   },
 }));
 
+it.each(['duel', 'friends', 'rematch', 'late GM', 'offline', 'team', 'four', 'GM wins', 'takeover'])(
+  'checks Kingslayer eligibility for %s', async scenario => {
+    const { room, d } = await setup(scenario !== 'friends', ['team', 'four'].includes(scenario));
+    if (scenario === 'four') d.battle = false;
+    d.reserved = Array.from({ length: d.size }, (_, i) => ({ pid: 'p' + i, name: 'p' + i }));
+    d.reserved.forEach(({ pid }, i) => room.seatFor(pid, pid, undefined, i === 1 && scenario !== 'late GM', pid));
+    if (scenario === 'rematch') d.round = 1;
+    room.startGame();
+    if (scenario === 'late GM') d.seats[1].gm = true;
+    if (scenario === 'offline') d.seats[1].connected = false;
+    if (scenario === 'takeover') {
+      d.seats[1].connected = false;
+      d.seats[1].disconnectedAt = Date.now() - RECONNECT_MS;
+      await room.alarm();
+      room.seatFor('p1', 'p1', undefined, true, 'p1');
+    }
+    d.game.winner = scenario === 'GM wins' ? 1 : 0;
+    await room.endGame();
+    const winners = d.pending[0].match.seats.filter(s => s.contribution?.gmWin);
+    expect(winners.map(s => s.pid)).toEqual(scenario === 'duel' ? ['p0'] : []);
+  },
+);
+
 afterEach(() => vi.restoreAllMocks());
 
 async function setup(matchmade = false, battle = false) {

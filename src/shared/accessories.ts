@@ -135,6 +135,18 @@ const art: Record<string, Shape[]> = {
   blush: [-1,1].map((s): Shape => ({ k: 'ellipse', x: 18*s, y: 0, rx: 7, ry: 3.8, fill: '#ff818c', stroke: '#c03867', sw: 1 })),
   sunmark: [-1,1].flatMap(s => [gem(19*s, -1, 5, gold), dot(12*s, 1, 2, '#fff9bc')]),
   stars: [-1,1].flatMap(s => [dot(12*s, 0, 1.6, '#ffffff'), dot(23*s, -3, 1.6, gold), gem(18*s, 1, 4, '#9afaff')]),
+  'royal-tyrant': [
+    // Wing tips, cape and horns sit behind the round face.
+    path('M23 10 Q19 4 16 10 L18 11 L18 14 L23 13 Z M37 10 Q41 4 44 10 L42 11 L42 14 L37 13 Z', '#992563'),
+    path('M22 14 L19 21 Q30 25 41 21 L38 14 Z', '#ed1240'),
+    path('M25 5 Q17 4 21 -2 Q21 1 26 1 Z M35 5 Q43 4 39 -2 Q39 1 34 1 Z', gold),
+    path('M20 12 Q20 0 30 0 Q40 0 40 12 Q40 19 30 19 Q20 19 20 12 Z', '#322049'),
+    path('M25 1 L24 -7 L29 -4 L33 -10 L35 -3 L40 -5 L36 3 Z', gold),
+    { k: 'poly', p: [32, -5, 34, -2, 32, 0, 30, -2], fill: '#ed1240' },
+    path('M30 17 L33 20 L30 23 L27 20 Z', gold),
+    ...[26, 34].map(x => dot(x, 11, 1.35, '#fff6d8')),
+    { k: 'path', d: 'M24 7 L28 9 M32 9 L36 7 M28.5 15 Q30 12 31.5 15', fill: null, stroke: '#fff6d8', sw: 1.4 },
+  ],
   warrior3: [
     path('M22 0 L31 5 L43 0 L41 15 L32 23 L23 15 Z', '#ff7639'),
     path('M23 14 L32 17 L41 14 L32 22 Z', '#fff4ce'), ...eyes,

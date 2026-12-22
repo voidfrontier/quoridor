@@ -1,6 +1,7 @@
 // XP, level and equipped cosmetics, kept in this browser (localStorage `qp.progress`).
 // Guests have no account, so progress lives where their guest id lives.
 
+import { KINGSLAYER_XP } from '../shared/achievements';
 import {
   type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
   MAX_UNLOCK_LEVEL, JOURNEY_COSMETICS, cleanEffects, fxSlots, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
@@ -16,6 +17,7 @@ import { track } from './analytics';
 const KEY = 'qp.progress';
 
 interface Stored extends Cosmetics {
+  kingslayer?: true;
   xp: number;
   /** Local date (YYYY-MM-DD) of the last win that got the first-win bonus. */
   winDay: string;
@@ -43,6 +45,7 @@ function load(refresh = false): Stored {
   cache = {
     xp,
     ...cos,
+    ...(raw.kingslayer === true ? { kingslayer: true as const } : {}),
     winDay: typeof raw.winDay === 'string' ? raw.winDay : '',
     fresh: Array.isArray(raw.fresh) ? raw.fresh.filter((x) => typeof x === 'string').slice(0, 40) : [],
     journey: cleanJourney(raw.journey),
@@ -249,6 +252,19 @@ export function revealJourney(): Promise<JourneyReward[]> {
       save();
     }
     return rewards;
+  });
+}
+
+/** The private badge notification and a later Wardrobe refresh can arrive in either order. */
+export function awardKingslayer(): Promise<number> {
+  return mutate(s => {
+    if (s.kingslayer) return 0;
+    const before = s.xp;
+    s.kingslayer = true;
+    s.xp += KINGSLAYER_XP;
+    rememberUnlocks(s, before, earnedJourneyDays(s.journey));
+    save();
+    return KINGSLAYER_XP;
   });
 }
 

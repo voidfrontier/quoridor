@@ -27,7 +27,7 @@ import { openGmDoor, wiggle } from './gm';
 import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
-import { equipped, initGm, isGm, level as xpLevel, onProgress, refreshJourney } from './progress';
+import { awardKingslayer, equipped, initGm, isGm, level as xpLevel, onProgress, refreshJourney } from './progress';
 import { mountDailyJourney } from './journey';
 import { avatarPortrait } from './avatar-portrait';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
@@ -485,7 +485,9 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
   const off = conn.on((m) => {
     if (m.t === 'badges') {
       const names = AWARDS.filter(b => m.ids.includes(b.id)).map(b => b.name);
-      if (names.length) toast('🏅 Badge earned · ' + names.join(' · '), 5000);
+      if (m.ids.includes('kingslayer')) {
+        void awardKingslayer().then(xp => toast('🏅 ' + names.join(' · ') + (xp ? ' · +' + xp + ' XP' : ''), 7000));
+      } else if (names.length) toast('🏅 Badge earned · ' + names.join(' · '), 5000);
       return;
     }
     if ('room' in m && m.room && watchStart) watchMax = Math.max(watchMax, m.room.spectators ?? 0);

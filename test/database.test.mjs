@@ -304,6 +304,19 @@ it('requires both the badge cookie and guest ID and keeps progress private', asy
   }
 });
 
+it('claims the entire Kingslayer set once, independently of wallless wins', async () => {
+  const env = database();
+  const match = badgeMatch('duel', 1, 0);
+  match.seats[0].contribution.gmWin = true;
+  const [award] = await recordMatch(env, match);
+  expect(award.ids.sort()).toEqual(['gm-slayer', 'kingslayer', 'royal-tyrant']);
+  expect(await recordMatch(env, match)).toEqual([]);
+  expect(await recordMatch(env, { ...match, resultId: 'second' })).toEqual([]);
+  const params = new URLSearchParams('title=gm-slayer&pet=royal-tyrant');
+  expect(await verifiedRewards(env.DB, 'device', params)).toEqual({ title: 'gm-slayer', pet: 'royal-tyrant' });
+  expect(await verifiedRewards(env.DB, 'other', params)).toEqual({});
+});
+
 it('grants each tier once, checks private ownership and backfills existing totals', async () => {
   const env = database();
   const params = new URLSearchParams('title=warrior2&pet=warrior3');

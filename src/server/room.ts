@@ -88,6 +88,8 @@ interface RoomData {
   gameStartedAt: number;
   /** Stable for the round, including reconnects and its terminal result. */
   roundId?: string;
+  /** Verified GM seat at kickoff. Cleared on takeover or lost GM identity. */
+  gmSeat?: number;
   round: number;
   /** Recent actions, oldest first (see historyLimit). */
   history?: HistoryEntry[];
@@ -275,6 +277,7 @@ export class Room extends DurableObject<Env> {
       // A different browser cannot take credit for an in-progress round.
       if (d.phase === 'playing' && d.owners && d.owners[existing] !== badgeKey) d.owners[existing] = null;
       s.badgeKey = badgeKey;
+      if (d.gmSeat === existing && !gm) delete d.gmSeat;
       s.gm = gm || undefined;
       if (s.takeover) {
         append(d.replay, { t: 'control', seat: existing, bot: false });
@@ -700,6 +703,7 @@ export class Room extends DurableObject<Env> {
         if (s && !s.bot && !s.left && !s.connected && s.disconnectedAt
             && now - s.disconnectedAt >= RECONNECT_MS) {
           append(d.replay, { t: 'control', seat, bot: true });
+          delete d.gmSeat;
           s.takeover = true;
           s.bot = true;
           s.disconnectedAt = null;
@@ -723,6 +727,7 @@ export class Room extends DurableObject<Env> {
       } else if (!s.bot && d.turnDeadline && now >= d.turnDeadline) {
         s.timeouts++;
         if (s.timeouts >= MAX_TIMEOUTS) {
+          delete d.gmSeat;
           await this.forfeitSeat(seat);
         } else {
           await this.applyAndBroadcast(seat, bestPawnMove(d.game, seat), true);
@@ -790,6 +795,12 @@ export class Room extends DurableObject<Env> {
     }
     d.phase = 'playing';
     d.roundId = crypto.randomUUID();
+    delete d.gmSeat;
+    if (d.matchmade && d.size === 2 && !d.battle && d.round === 0
+        && d.seats.every(s => s?.connected && !s.bot)) {
+      const gm = d.seats.findIndex(s => s?.gm);
+      if (gm >= 0 && !d.seats[1 - gm]?.gm) d.gmSeat = gm;
+    }
     d.game = newGame(d.size);
     d.counters = d.seats.map(() => ({ walls: 0, jumps: 0 }));
     d.owners = d.seats.map(s => s && !s.bot ? s.badgeKey ?? null : null);
@@ -940,6 +951,8 @@ export class Room extends DurableObject<Env> {
         contribution: game.winner !== null && d.counters && d.owners?.[i] && d.owners[i] === s?.badgeKey
           ? {
             player: d.owners[i]!, ...d.counters[i],
+            gmWin: game.winner === i && d.gmSeat === 1 - i && !s.bot && !s.gm && s.connected
+              && !!d.seats[1 - i]?.connected && !!d.seats[1 - i]?.gm,
             wallless: game.winner === i && !s.bot && !game.walls.some(w => w.by === i),
           } : undefined,
         pid: s && !s.bot ? s.pid : (s?.takeover ? s.pid : null),
