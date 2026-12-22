@@ -8,6 +8,8 @@ All notable changes to this project are documented here. This file is generated 
 
 - **Room lobby** displays equipped skins, hats, accessories and static auras on player avatars using the existing room snapshot. No extra Cloudflare requests or animated portraits. ([#69](https://github.com/voidfrontier/quoridor/pull/69), [f881385](https://github.com/voidfrontier/quoridor/commit/f88138560d4f79c280dd811bce5b108c56f1e795))
 
+- **Community Replays** shows static pawn appearances in newly opted-in publications. Existing replay cards without appearance metadata remain plain. ([#69](https://github.com/voidfrontier/quoridor/pull/69), [50ae2d7](https://github.com/voidfrontier/quoridor/commit/50ae2d7320f8aa8348b814eaf6a71df8bfc12659))
+
 ## [1.11.8](https://github.com/voidfrontier/quoridor/compare/v1.11.7...v1.11.8) (2026-12-22)
 
 ### Features
