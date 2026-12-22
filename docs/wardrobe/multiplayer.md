@@ -15,3 +15,7 @@ Contoh `fx=141321` menghasilkan Gojo, Lightning, Afterimage, Dissolve dan Nova B
 ## Biaya
 
 Kirim keadaan pilihan sekali saat koneksi dibuat atau diulang. Parameter fx menambah 10 karakter ASCII bila terisi. ID yang disimpan memperbesar snapshot. Render pose dan efek waktu nyata di klien. Pertahankan hibernasi dan auto-response heartbeat. Hindari pesan per frame, timer server, akses D1, atau penulisan storage untuk animasi. Jaga batas trail 16 dan magic 24 per papan. Pengaturan aura dan trail bersifat lokal. Kuota produksi perlu diukur terpisah dari tes browser.
+
+## Avatar lobby
+
+`src/client/lobby-avatar.ts` renders the existing `SeatView.cos` snapshot as a decorative inline SVG. Skin-only, hats, accessories and static auras are visible without a new field, fetch, WebSocket message, animation loop or storage write. Empty seats and old/default looks keep the plain avatar. Lobby-only CSS freezes motion and bounds the art. Do not add an image service or per-frame synchronization for these portraits. Run `node scripts/lobby/visual.mjs` after installing Chromium; it uses a simulated local room at 320px, 390px and desktop widths, and verifies that room updates render without extra API or socket traffic.

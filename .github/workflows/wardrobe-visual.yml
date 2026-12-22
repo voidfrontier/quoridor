@@ -10,6 +10,8 @@ on:
       - 'src/client/journey*'
       - 'src/client/progress.ts'
       - 'src/client/main.ts'
+      - 'src/client/lobby-avatar.ts'
+      - 'scripts/lobby/**'
       - 'src/client/style.css'
       - 'src/shared/daily-journey.ts'
       - 'scripts/journey/**'
@@ -45,6 +47,7 @@ jobs:
       - run: npx playwright install chromium --only-shell
       - run: npm run wardrobe:visual
       - run: node scripts/journey/visual.mjs
+      - run: node scripts/lobby/visual.mjs
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -57,5 +60,12 @@ jobs:
         with:
           name: journey-ui
           path: journey-results/*.png
+          if-no-files-found: ignore
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lobby-ui
+          path: lobby-results/*.png
           if-no-files-found: ignore
           retention-days: 5
