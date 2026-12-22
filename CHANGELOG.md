@@ -2,10 +2,15 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.2](https://github.com/voidfrontier/quoridor/compare/v1.11.1...v1.11.2) (2026-12-22)
 
-### Features
+### Other Changes
 
+- Preserve v1.11.1 wardrobe contracts and share layered jelly rendering across PixiJS and SVG ([bda514e](https://github.com/voidfrontier/quoridor/commit/bda514efa594117b029ab1e3d07c5eefc1413a86))
+- Animate jelly movement, reactions and fitted accessories with a local Phase C preview ([53adcef](https://github.com/voidfrontier/quoridor/commit/53adcef8c0e4a32ecc988de878eddfb25e38eb1a))
+- Share victory choreography across board, wardrobe and results and add Meltdown ([1739249](https://github.com/voidfrontier/quoridor/commit/173924944c802f986bb4258edd7a5320f7883388))
+- Add Phase E wardrobe items, local board effects and sprite previews ([c07f099](https://github.com/voidfrontier/quoridor/commit/c07f099fe53cbdd52b43d21a654851eccd5d0487))
+- Add Gojo and Sukuna jelly skins from supplied references and update wardrobe backlog ([9041267](https://github.com/voidfrontier/quoridor/commit/90412672afcc1dcaa2f22690d9e43b395812ce8d))
 - **Wardrobe** lets you dress your jelly as Gojo or Sukuna, share animated effects in online matches, and celebrate with Meltdown, Gravity Bloom or Crimson Cross. ([#53](https://github.com/voidfrontier/quoridor/pull/53), [406fbe6](https://github.com/voidfrontier/quoridor/commit/406fbe638e52b7dec907a165284cf06c6f0d41b8))
 
 ## [1.11.1](https://github.com/voidfrontier/quoridor/compare/v1.11.0...v1.11.1) (2026-12-21)
