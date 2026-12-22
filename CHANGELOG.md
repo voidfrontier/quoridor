@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- **Replays** now lets you share and publish matches that include the Champion bot’s special chat lines. ([#62](https://github.com/voidfrontier/quoridor/pull/62), [904a697](https://github.com/voidfrontier/quoridor/commit/904a69704621d56fdc3a8a29e64afee40c17d805))
+
 ## [1.11.5](https://github.com/voidfrontier/quoridor/compare/v1.11.4...v1.11.5) (2026-12-22)
 
 ### Features

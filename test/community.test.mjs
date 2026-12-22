@@ -146,6 +146,30 @@ it('round trips Champion links and validates local uploads before writing D1', a
   sql.close();
 });
 
+it('accepts Champion dialogue only from the local bot in Share and Publish', async () => {
+  const { request, sql, key } = setup();
+  const replay = champion();
+  const lines = ['Nah, I’d win.', 'Just warming up~', 'Yowaimoo~', 'Can’t reach me~', 'Missed me~'];
+  replay.events.unshift(...lines.map((e) => ({ t: 'emote', seat: 1, ms: 0, e })));
+  replay.reactions = lines.length;
+  const path = '/' + crypto.randomUUID().replace(/^(.{14})4/, '$1b');
+  const upload = () => request(path, 'PUT', key, { replay, expires: replay.started + lifetime });
+  const first = replay.events[0];
+  first.seat = 0;
+  expect((await upload()).status).toBe(400);
+  first.seat = 1;
+  first.e = 'Arbitrary text';
+  expect((await upload()).status).toBe(400);
+  first.e = lines[0];
+  const shared = await unpackReplay(await packReplay(replay));
+  expect(shared.events.slice(0, lines.length).map((e) => e.e)).toEqual(lines);
+  expect((await upload()).status).toBe(200);
+  const [entry] = (await (await request()).json()).entries;
+  const published = await (await request('/' + entry.id)).json();
+  expect(published.events).toEqual(shared.events);
+  sql.close();
+});
+
 it('binds online uploads to match, participant, expiry and exact replay including team formation', async () => {
   const { db, sql, key, other, request } = setup();
   const code = crypto.randomUUID();
