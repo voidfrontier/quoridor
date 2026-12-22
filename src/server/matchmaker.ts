@@ -6,12 +6,12 @@ import { DurableObject } from 'cloudflare:workers';
 import { MATCH_FILL_MS, type MatchServerMsg, cleanName, isValidPid, randomCode } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
 import type { Env } from './env';
+import { isGmSecret } from '../shared/gm';
+import { QueueNotice, telegramEnabled, type QueuePlayer } from './telegram';
 import type { InitBody } from './room';
 
-interface Ticket {
-  battle?: boolean;
+interface Ticket extends QueuePlayer {
   pid: string;
-  name: string;
   size: PlayerCount;
   since: number;
   retry?: { at: number; count: number };
@@ -28,9 +28,12 @@ export class Matchmaker extends DurableObject<Env> {
     const pid = url.searchParams.get('pid');
     const size: PlayerCount = url.searchParams.get('size') === '4' ? 4 : 2;
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
+    const gm = telegramEnabled(this.env) && await isGmSecret(url.searchParams.get('gm'));
 
     // Same player queuing again (new tab, retry): drop the old ticket.
     for (const ws of this.ctx.getWebSockets(pid)) {
+      const old = ws.deserializeAttachment() as Ticket | null;
+      if (old) this.restoreNotice(old);
       try {
         ws.close(4000, 'replaced');
       } catch {
@@ -42,6 +45,7 @@ export class Matchmaker extends DurableObject<Env> {
     this.ctx.acceptWebSocket(server, [pid, `q${size}`]);
     const ticket: Ticket = {
       pid,
+      gm,
       name: cleanName(url.searchParams.get('name')),
       size,
       battle: size === 4 && url.searchParams.get('battle') === '1', since: Date.now(),
@@ -58,6 +62,7 @@ export class Matchmaker extends DurableObject<Env> {
   async webSocketClose(ws: WebSocket) {
     const t = ws.deserializeAttachment() as Ticket | null;
     if (!t) return;
+    this.restoreNotice(t);
     this.retire(ws, 1000, 'bye');
     await this.tryMatch(t.size);
   }
@@ -120,6 +125,46 @@ export class Matchmaker extends DurableObject<Env> {
     if (current !== next) await this.ctx.storage.setAlarm(next);
   }
 
+  private notices = new Map<PlayerCount, QueueNotice>();
+  private lastAlert = new Map<PlayerCount, { at: number; pid: string }>();
+
+  private restoreNotice(t: Ticket) {
+    if (t.telegramId && !this.notices.has(t.size) && telegramEnabled(this.env)) {
+      this.notices.set(t.size, new QueueNotice(this.env, t.telegramId));
+    }
+  }
+
+  private notify(size: PlayerCount, entries: Entry[], code?: string) {
+    if (!telegramEnabled(this.env)) return;
+    for (const { t } of entries) this.restoreNotice(t);
+    const open = !code && entries.some(({ t }) => !t.gm);
+    let notice = this.notices.get(size);
+    if (!notice) {
+      if (!open || entries.length >= size) return;
+      // Bound rapid disconnect/rejoin alerts without a timer or a storage write.
+      const now = Date.now();
+      const last = this.lastAlert.get(size);
+      const pid = entries.find(e => !e.t.gm)!.t.pid;
+      if (last && last.pid === pid && now - last.at < 5000) return;
+      this.lastAlert.set(size, { at: now, pid });
+      notice = new QueueNotice(this.env);
+      this.notices.set(size, notice);
+    }
+    if (!open) {
+      this.notices.delete(size);
+      if (!code) for (const { ws, t } of entries) {
+        delete t.telegramId;
+        ws.serializeAttachment(t);
+      }
+    }
+    this.ctx.waitUntil(notice.update(size, entries.map(e => e.t), (id) => {
+      for (const { ws } of entries) {
+        const ticket = ws.deserializeAttachment() as Ticket | null;
+        if (ticket && ticket.telegramId !== id) ws.serializeAttachment({ ...ticket, telegramId: id });
+      }
+    }, code));
+  }
+
   private async drain(size: PlayerCount) {
     // Limit the work of one event even when a large queue recovers at once.
     for (let batch = 0; batch < 4; batch++) {
@@ -138,9 +183,11 @@ export class Matchmaker extends DurableObject<Env> {
           ws.serializeAttachment(t);
           break;
         }
+        for (const { t } of players) this.restoreNotice(t);
         for (const player of players) this.retire(player.ws, 1013, 'matchmaking unavailable');
         continue;
       }
+      this.notify(size, players, code);
       for (const { ws } of players) {
         this.send(ws, { t: 'matched', code });
         this.retire(ws, 1000, 'matched');
@@ -153,6 +200,7 @@ export class Matchmaker extends DurableObject<Env> {
       ws.serializeAttachment(t);
     }
     const retrying = !!waiting[0]?.t.retry;
+    this.notify(size, waiting);
     for (const { ws, t } of waiting) {
       this.send(ws, { t: 'queued', size, waiting: waiting.length, since: t.since, retrying });
     }

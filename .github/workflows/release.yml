@@ -106,7 +106,26 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler deploy --message "${{ steps.prep.outputs.tag }}" --tag "${{ steps.prep.outputs.tag }}"
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TELEGRAM_ENABLED: ${{ vars.TELEGRAM_ENABLED }}
+        run: |
+          set -eu
+          enabled=false
+          args=()
+          if [[ "$TELEGRAM_ENABLED" == true && -n "$TELEGRAM_BOT_TOKEN" && -n "$TELEGRAM_CHAT_ID" ]]; then
+            file=$(mktemp "$RUNNER_TEMP/telegram.XXXXXXXX.json")
+            trap 'rm -f "$file"' EXIT
+            jq -n '{TELEGRAM_BOT_TOKEN: env.TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID: env.TELEGRAM_CHAT_ID}' > "$file"
+            args+=(--secrets-file "$file")
+            enabled=true
+          elif [[ "$TELEGRAM_ENABLED" == true ]]; then
+            echo "::warning::Incomplete Telegram secrets. Notifications disabled."
+          fi
+          unset TELEGRAM_BOT_TOKEN TELEGRAM_CHAT_ID
+          site=$(node --env-file=.env.production -p 'process.env.VITE_SITE_URL')
+          npx wrangler deploy --message "${{ steps.prep.outputs.tag }}" --tag "${{ steps.prep.outputs.tag }}" \
+            --var "TELEGRAM_ENABLED:$enabled" --var "TELEGRAM_SITE_URL:${site%/}" "${args[@]}"
 
       - name: Push release commit and tag
         if: ${{ !inputs.dry_run }}

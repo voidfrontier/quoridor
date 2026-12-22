@@ -23,7 +23,7 @@ it('never fills a team queue with bots', async () => {
   expect(JSON.parse(fetch.mock.calls[0][1].body).battle).toBe(true);
 });
 
-function setup() {
+function setup(telegram = {}) {
   const clock = vi.spyOn(Date, 'now').mockReturnValue(1_000_000);
   const sockets = [];
   const storage = {
@@ -36,9 +36,10 @@ function setup() {
       storage.at = null;
     },
   };
-  const ctx = { storage, getWebSockets: (tag) => sockets.filter((ws) => ws.tag === tag) };
+  const tasks = [];
+  const ctx = { storage, waitUntil: task => tasks.push(task), getWebSockets: (tag) => sockets.filter((ws) => ws.tag === tag) };
   const fetch = vi.fn(async () => new Response('{}'));
-  const env = { ROOM: { idFromName: (x) => x, get: () => ({ fetch }) } };
+  const env = { ...telegram, ROOM: { idFromName: (x) => x, get: () => ({ fetch }) } };
   let mm = new Matchmaker(ctx, env);
   function add(size = 2, since = Date.now()) {
     const pid = 'p' + sockets.length;
@@ -74,8 +75,24 @@ function setup() {
     mm = new Matchmaker(ctx, env);
     await mm.alarm();
   }
-  return { fetch, add, storage, fire, run: (size) => mm.tryMatch(size), drop: (ws) => mm.webSocketClose(ws) };
+  return { tasks, fetch, add, storage, fire, run: (size) => mm.tryMatch(size), drop: (ws) => mm.webSocketClose(ws) };
 }
+
+it('edits the same Telegram alert when a hibernated queue fills with bots', async () => {
+  const send = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ result: { message_id: 21 } }));
+  const { add, run, fire, tasks } = setup({
+    TELEGRAM_ENABLED: 'true', TELEGRAM_CHAT_ID: '1', TELEGRAM_BOT_TOKEN: 'fake', TELEGRAM_SITE_URL: 'https://game.example',
+  });
+  const ws = add(4);
+  await run(4);
+  await Promise.all(tasks);
+  expect(ws.ticket.telegramId).toBe(21);
+  await fire();
+  await Promise.all(tasks);
+  expect(send).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(send.mock.calls[1][1].body).message_id).toBe(21);
+  expect(ws.matches()).toHaveLength(1);
+});
 
 it.each(['503', 'reject'])('keeps both tickets through %s and retries after hibernation', async (kind) => {
   const { fetch, add, storage, fire, run } = setup();

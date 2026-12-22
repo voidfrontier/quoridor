@@ -150,6 +150,8 @@ npm run typecheck
 Normally you release from GitHub Actions: add the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets and
 run **Release & Deploy**. It creates the D1 database on the first run. See [docs/releasing.md](docs/releasing.md).
 
+Optional GM notifications: [Telegram Quick Match setup](docs/telegram.md).
+
 Manual deploy from your machine:
 
 1. `npx wrangler login`
