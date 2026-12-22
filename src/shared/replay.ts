@@ -12,6 +12,7 @@ type Event =
   | { t: 'out'; seat: number };
 
 export interface ReplayInfo {
+  champion?: boolean;
   formation?: GameState['formation'];
   mode: 'quick' | 'friends' | 'bot' | 'hotseat';
   seats: { cos?: Cosmetics; bot: boolean }[];

@@ -23,6 +23,10 @@ export default {
     try {
       if (p === '/api/achievements') return await badgeApi(req, env.DB);
       if (p === '/api/health') return json({ ok: true });
+      if (req.method === 'PUT' && p.startsWith('/api/community/')) {
+        const key = req.headers.get('CF-Connecting-IP') ?? 'local';
+        if (!(await env.REPLAY_LIMIT.limit({ key })).success) return json({ error: 'rate_limited' }, 429);
+      }
       if (p === '/api/community' || p.startsWith('/api/community/')) return await community(req, env.DB);
 
 
@@ -73,7 +77,7 @@ export default {
 
       const replay = p.match(/^\/api\/replays\/([a-f0-9-]{36})$/);
       if (replay && req.method === 'GET') {
-        const data = await env.DB.prepare('SELECT data FROM replays WHERE code = ? AND expires > ?')
+        const data = await env.DB.prepare('SELECT data FROM replays WHERE code = ? AND expires > ? AND (publish_keys IS NOT NULL OR publisher IS NULL)')
           .bind(replay[1], Date.now()).first<string>('data');
         return data ? json(JSON.parse(data)) : json({ error: 'expired' }, 404);
       }

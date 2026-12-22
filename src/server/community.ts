@@ -1,3 +1,5 @@
+import { checkedReplay, lifetime, readReplayBody } from '../shared/replay-transfer';
+import { replayProof } from './replay-proof';
 import type { Replay } from '../shared/replay';
 
 function reply(value: unknown, status = 200) {
@@ -11,7 +13,12 @@ function publicReplay(r: Replay): Replay {
     started: r.started,
     reactions: r.reactions,
     names: r.names,
-    info: { mode: 'quick', seats: r.info!.seats.map(({ bot }) => ({ bot })) },
+    info: {
+      mode: r.info!.mode,
+      formation: r.info!.formation,
+      champion: r.info!.champion,
+      seats: r.info!.seats.map(({ bot }) => ({ bot })),
+    },
     events: r.events.map((e) => {
       if (e.t !== 'play') return e;
       const { x, y } = e.a;
@@ -56,6 +63,12 @@ export async function community(req: Request, db: D1Database) {
   const key = req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
   if (!key) return reply({}, 403);
   if (req.method === 'DELETE') {
+    // New uploads have no legacy Share link to keep alive.
+    const removed = await db
+      .prepare('DELETE FROM replays WHERE code=? AND publisher=? AND publish_keys IS NULL')
+      .bind(id, key)
+      .run();
+    if (removed.meta.changes) return reply({ ok: true });
     const result = await db
       .prepare(
         'UPDATE replays SET publisher=NULL, public_id=NULL, published=NULL, summary=NULL WHERE code=? AND publisher=? AND expires>?',
@@ -64,6 +77,53 @@ export async function community(req: Request, db: D1Database) {
       .run();
     return result.meta.changes ? reply({ ok: true }) : missing();
   }
+  if (req.body) {
+    let replay: Replay;
+    let expires: number;
+    try {
+      const input = await readReplayBody(req.body);
+      expires = input.expires;
+      if (!Number.isSafeInteger(expires) || expires <= now || expires > now + lifetime + 60000)
+        return missing();
+      if (input.replay.info?.mode === 'bot') {
+        // Local IDs use a separate namespace from server UUIDv4 matches.
+        if (id[14] !== 'b' || expires !== input.replay.started + lifetime) return missing();
+        replay = checkedReplay(input.replay);
+      } else {
+        if (
+          typeof input.proof !== 'string' ||
+          !(await replayProof(db, id, key, expires, input.replay, input.proof))
+        )
+          return missing();
+        replay = publicReplay(input.replay);
+      }
+    } catch {
+      return reply({ error: 'invalid_replay' }, 400);
+    }
+    const summary = {
+      names: replay.names,
+      mode: replay.info!.mode,
+      team: !!replay.info!.formation,
+      moves: replay.events.filter((e) => e.t === 'play').length,
+      ms: replay.events.at(-1)?.ms ?? 0,
+    };
+    const result = await db
+      .prepare(
+        'INSERT INTO replays(code,expires,data,publisher,public_id,published,summary) VALUES(?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING',
+      )
+      .bind(id, expires, JSON.stringify(replay), key, crypto.randomUUID(), now, JSON.stringify(summary))
+      .run();
+    if (!result.meta.changes) {
+      const existing = await db
+        .prepare('SELECT publisher,expires FROM replays WHERE code=?')
+        .bind(id)
+        .first<{ publisher: string; expires: number }>();
+      if (existing?.publisher !== key) return reply({ error: 'already_published' }, 409);
+      expires = existing.expires;
+    }
+    return reply({ expires });
+  }
+  // Pre-migration Quick Matches retain their original unlisted links.
   const row = await db
     .prepare('SELECT data,publish_keys,publisher,expires FROM replays WHERE code=? AND expires>?')
     .bind(id, now)

@@ -103,7 +103,14 @@ async function privateRoom2p() {
   const saved = await a2.wait(m => m.t === 'replay');
   ok(saved.replay.version === 2 && saved.replay.info.mode === 'friends'
     && saved.replay.info.seats[0].cos.hat === 'crown', 'replay preserves starting cosmetics and mode');
-  ok(!saved.code && !JSON.stringify(saved).includes(p1), 'private replay has no link or guest ID');
+  ok(saved.proof && !JSON.stringify(saved).includes(p1), 'private replay has proof without guest ID');
+  if (['127.0.0.1','localhost'].includes(new URL(BASE).hostname)) {
+    const path = BASE + '/api/community/' + saved.code;
+    const headers = { Authorization:'Bearer ' + saved.publishKey };
+    const body = JSON.stringify({replay:saved.replay,expires:saved.expires,proof:saved.proof});
+    ok((await fetch(path,{method:'PUT',headers,body})).ok,'Friends participant publishes');
+    ok((await fetch(path,{method:'DELETE',headers})).ok,'Friends participant unpublishes');
+  }
   ok(saved.replay.events.map(e => e.t).join() === 'play,play,emote,emote,throw,out',
     'reconnected player receives only accepted events and forfeit');
   a2.ws.close();
@@ -202,20 +209,15 @@ async function matchmaking2p() {
   rb.send({ t: 'leave' });
   await ra.wait((m) => m.room?.phase === 'ended');
   const saved = await ra.wait(m => m.t === 'replay');
-  let response;
-  for (let i = 0; i < 10; i++) {
-    response = await fetch(BASE + '/api/replays/' + saved.code);
-    if (response.ok) break;
-    await sleep(100);
-  }
-  ok(response.ok && JSON.stringify(await response.json()) === JSON.stringify(saved.replay),
-    'Quick Match replay link returns the game delivered to players');
+  ok(saved.proof && (await fetch(BASE + '/api/replays/' + saved.code)).status === 404,
+    'Quick Match remains on device before publication');
   if (['127.0.0.1', 'localhost'].includes(new URL(BASE).hostname)) {
     const url = BASE + '/api/community';
     const manage = url + '/' + saved.code;
     const headers = { Authorization: 'Bearer ' + saved.publishKey };
     ok((await fetch(manage, { method: 'PUT' })).status === 403, 'share code alone cannot publish');
-    ok((await fetch(manage, { method: 'PUT', headers })).ok, 'participant publishes Quick Match');
+    const body = JSON.stringify({replay:saved.replay,expires:saved.expires,proof:saved.proof});
+    ok((await fetch(manage, { method: 'PUT', headers, body })).ok, 'participant publishes Quick Match');
     const { entries } = await (await fetch(url)).json();
     const entry = entries[0];
     ok(entry.id !== saved.code && entry.names.includes('Mia') && entry.names.includes('Max'),
@@ -225,8 +227,8 @@ async function matchmaking2p() {
     ok(JSON.stringify(replay.names) === JSON.stringify(saved.replay.names)
       && JSON.stringify(replay.events) === JSON.stringify(saved.replay.events), 'public viewer receives names and moves');
     ok((await fetch(manage, { method: 'DELETE', headers })).ok, 'publisher can unpublish');
-    ok((await fetch(view)).status === 404 && (await fetch(BASE + '/api/replays/' + saved.code)).ok,
-      'unpublishing removes public access and preserves the original link');
+    ok((await fetch(view)).status === 404 && (await fetch(BASE + '/api/replays/' + saved.code)).status === 404,
+      'unpublishing removes public access without a server copy');
   }
   ra.ws.close();
 }

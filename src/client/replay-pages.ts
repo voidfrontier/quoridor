@@ -1,3 +1,5 @@
+import { packReplay } from '../shared/replay-transfer';
+export { unpackReplay } from '../shared/replay-transfer';
 import { evolutionStage } from '../shared/evolution';
 import { hasAccessories } from '../shared/accessories';
 import { COLORS } from '../shared/protocol';
@@ -57,20 +59,26 @@ export async function fetchReplay(code: string): Promise<Replay> {
   return response.json();
 }
 
-export async function share(code: string) {
+export async function share(item: Recording) {
+  const { code, expires, replay } = item;
+  if (!code) return;
   if (
     !confirm(
-      'Anyone with this link can see player names and reactions for 30 days after the match. Copy link?',
+      expires
+        ? 'Copy a permanent replay link containing player names, moves and reactions? Anyone with it can keep a copy. This does not publish to Community Replays.'
+        : 'Anyone with this link can see player names and reactions for 30 days after the match. Copy link?',
     )
   )
     return;
+  let url = location.origin + '/?replay=' + code;
   try {
-    await fetchReplay(code);
+    if (expires) {
+      url = location.origin + '/#replay=' + (await packReplay(replay));
+    } else await fetchReplay(code);
   } catch {
-    toast('Link unavailable or expired.');
+    toast(expires ? 'Could not create a replay link in this browser.' : 'Link unavailable or expired.');
     return;
   }
-  const url = location.origin + '/?replay=' + code;
   try {
     await navigator.clipboard.writeText(url);
     toast('Link copied');
@@ -86,7 +94,7 @@ export function addShareButton(parent: HTMLElement, item: Recording) {
     return;
   }
   const copy = el<HTMLButtonElement>('<button class="btn small blue">Share link</button>');
-  copy.onclick = () => void share(code);
+  copy.onclick = () => void share(item);
   parent.append(copy);
 }
 

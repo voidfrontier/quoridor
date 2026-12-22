@@ -4,6 +4,7 @@
 import { type BotLevel, chooseAction } from '../shared/bot';
 import { append, beginReplay } from '../shared/replay';
 import { saveRecording, type Recording } from './recordings';
+import { uuid } from './guest';
 import { championMove } from './champion';
 import type { Emote, RoomView, ServerMsg } from '../shared/protocol';
 import {
@@ -141,7 +142,7 @@ export class LocalSession extends Base implements Session {
     this.undosUsed = new Array(n).fill(0);
     this.undoAsked = new Array(n).fill(-1);
     const start = () => beginReplay(this.state.turn, this.seats.map(s => s.name), {
-      mode, seats: this.seats.map(s => ({ cos: s.cos, bot: s.kind === 'bot' })),
+      mode, champion: (mode === 'bot' && cfg[1]?.level === 'champion') || undefined, seats: this.seats.map(s => ({ cos: s.cos, bot: s.kind === 'bot' })),
     });
     let replay = start();
     this.on(e => {
@@ -150,7 +151,15 @@ export class LocalSession extends Base implements Session {
         replay = start();
       } else if (e.k === 'played') {
         append(replay, { t: 'play', seat: e.seat, a: e.a, auto: e.auto });
-        if (this.ended && !replay.incomplete) this.recording = saveRecording({ replay, seat: this.viewSeat });
+        if (this.ended && !replay.incomplete) {
+          const access = replay.info?.champion ? {
+            // Separate local uploads from server-issued UUIDv4 codes.
+            code: uuid().replace(/^(.{14})4/, '$1b'),
+            publishKey: uuid(),
+            expires: replay.started + 30 * 86400000,
+          } : {};
+          this.recording = saveRecording({ replay, seat: this.viewSeat, ...access });
+        }
       } else if (e.k === 'undone') {
         append(replay, { t: 'undo', seat: e.seat, state: cloneState(this.state) });
       } else if (!this.ended && (e.k === 'throw' || e.k === 'emote')) {
@@ -446,7 +455,7 @@ export class OnlineSession extends Base implements Session {
     switch (m.t) {
       case 'marks': this.emit({ k: 'marks', marks: m.marks }); break;
       case 'replay':
-        this.recording = saveRecording({ replay: m.replay, code: m.code, publishKey: m.publishKey, seat: this.viewSeat });
+        this.recording = saveRecording({ replay: m.replay, code: m.code, publishKey: m.publishKey, proof: m.proof, expires: m.expires, seat: this.viewSeat });
         break;
       case 'welcome':
         this.viewSeat = m.seat >= 0 ? m.seat : null;

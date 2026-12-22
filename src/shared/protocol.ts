@@ -130,7 +130,7 @@ export const ROOM_KEEPALIVE = { t: 'ping', keepalive: true } as const satisfies 
 
 export type ServerMsg =
   | { t: 'badges'; ids: BadgeId[] }
-  | { t: 'replay'; replay: Replay; code?: string; publishKey?: string }
+  | { t: 'replay'; replay: Replay; code?: string; publishKey?: string; proof?: string; expires?: number }
   /** seat is -1 for a spectator. */
   | { t: 'welcome'; seat: number; room: RoomView; spectator?: boolean }
   | { t: 'room'; room: RoomView }

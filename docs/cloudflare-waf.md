@@ -32,7 +32,7 @@ or that path will answer 403 in production.
 | `/api/live`                                                                                                                                                   | GET                     | Live Games list                                                           |
 | `/api/leaderboard`                                                                                                                                            | GET                     | Leaderboard                                                               |
 | `/api/profile/{id}`                                                                                                                                           | GET                     | Player profile                                                            |
-| `/api/replays/{code}`                                                                                                                                         | GET                     | Unlisted replay from a Share link                                         |
+| `/api/replays/{code}`                                                                                                                                         | GET                     | Legacy replay from a Share link                                           |
 | `/api/community`                                                                                                                                              | GET                     | Latest public matches. Pagination uses query parameters.                  |
 | `/api/community/{id}`                                                                                                                                         | GET, PUT, DELETE        | GET by public ID. PUT publishes and DELETE unpublishes by replay code.    |
 | `/cdn-cgi/*`, `/.well-known/*`                                                                                                                                | any                     | Cloudflare's own endpoints and certificate validation                     |
@@ -80,7 +80,7 @@ the live Cloudflare configuration. See the [release checklist](releasing.md#pre-
 
 - **Always keep the `http.host` condition.** Custom rules apply to the whole
   `gsphomelab.org` zone; without it the rule also blocks every other subdomain.
-- **Deep links are fine**: rooms use `/?room=CODE` and replay links use `/?replay=CODE`, and the WAF checks only the path. If a
+- **Deep links are fine**: rooms use `/?room=CODE` new replay links use `/#replay=DATA` (fragment stays in the browser), legacy links use `/?replay=CODE`, and the WAF checks only the path. If a
   route ever moves into the path (say `/r/CODE`), add it here first. The Worker's
   single-page-app fallback would serve it, but the WAF would block it.
 - **Service worker**: if `/sw.js` is blocked, installed players stay on their cached

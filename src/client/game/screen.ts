@@ -16,6 +16,7 @@ import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import { watch } from '../replay';
+import { share } from '../replay-pages';
 import { publicationButton } from '../community';
 import type { Session, SessionEvent, UndoPending } from '../session';
 import { GM_TAG, el, esc, toast } from '../ui';
@@ -1249,8 +1250,16 @@ export class GameScreen {
           </div>
         </div>
       </div>`);
-    const publish = this.s.recording && publicationButton(this.s.recording);
-    if (publish) this.overlay.querySelector('[data-act=replay]')?.after(publish);
+    const recording = this.s.recording;
+    if (recording?.code) {
+      const controls = el('<div class="result-sharing"></div>');
+      const copy = el<HTMLButtonElement>('<button class="btn small blue">Share</button>');
+      copy.onclick = () => void share(recording);
+      controls.append(copy);
+      const publish = publicationButton(recording);
+      if (publish) controls.append(publish);
+      this.overlay.querySelector('[data-act=replay]')?.after(controls);
+    }
     this.overlay.style.opacity = '0';
     const overlay = this.overlay;
     window.setTimeout(() => {
