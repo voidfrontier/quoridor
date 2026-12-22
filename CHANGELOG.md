@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- **Startup** now retries once if the game fails to load after an update and offers a Retry button if loading still fails. ([#75](https://github.com/voidfrontier/quoridor/pull/75), [f7e0222](https://github.com/voidfrontier/quoridor/commit/f7e0222c5b46019774eda2602f954a38ded35f69))
+
 ## [1.11.12](https://github.com/voidfrontier/quoridor/compare/v1.11.11...v1.11.12) (2026-12-22)
 
 ### Features
