@@ -1,6 +1,24 @@
 {
-  "latest": "1.11.4",
+  "latest": "1.11.5",
   "releases": [
+    {
+      "version": "1.11.5",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Unlock Gojo at level 40 and Sukuna at level 45"
+        },
+        {
+          "kind": "new",
+          "text": "Unlock Gojo at level 20 and Sukuna at level 25 alongside existing rewards"
+        },
+        {
+          "kind": "new",
+          "text": "Share online and Champion games and store replays only on publish"
+        }
+      ]
+    },
     {
       "version": "1.11.4",
       "date": "2026-12-22",
@@ -186,20 +204,6 @@
         {
           "kind": "fix",
           "text": "Keep UI clear of the iOS notch and status bar in the installed app"
-        }
-      ]
-    },
-    {
-      "version": "1.5.0",
-      "date": "2026-12-05",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Earn XP every game and unlock hats, wall styles and new emotes in the 👕 Wardrobe!"
-        },
-        {
-          "kind": "fix",
-          "text": "Start every turn in Move mode on touch screens"
         }
       ]
     }
