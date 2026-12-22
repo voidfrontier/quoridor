@@ -9,7 +9,7 @@ import {
 import { cleanAccessories, slots } from '../shared/accessories';
 import { GM_STORAGE_KEY, isGmSecret } from '../shared/gm';
 import {
-  type JourneyState, type JourneyUpdate, type JourneyReward, cleanJourney, checkIn, recordJourneyMatch,
+  type JourneyAction, recordJourneyAction, type JourneyState, type JourneyUpdate, type JourneyReward, cleanJourney, checkIn, recordJourneyMatch,
   revealJourneyRewards, journeyView, localDayKey, earnedJourneyDays, hasJourneyReceipt,
 } from '../shared/daily-journey';
 import { track } from './analytics';
@@ -229,10 +229,11 @@ export function journeyStatus() {
 }
 
 /** Called on app entry/focus and visible midnight. No API, polling or duplicate writes. */
-export function refreshJourney(): Promise<void> {
+export function refreshJourney(action?: JourneyAction): Promise<void> {
   return mutate(s => {
     const before = s.xp, days = earnedJourneyDays(s.journey);
-    const update = checkIn(s.journey, localDayKey());
+    const day = localDayKey();
+    const update = action ? recordJourneyAction(s.journey, day, action) : checkIn(s.journey, day);
     if (JSON.stringify(update.state) === JSON.stringify(s.journey)) return;
     s.journey = update.state;
     s.xp += rewardLines(update.rewards).reduce((total, r) => total + r.xp, 0);

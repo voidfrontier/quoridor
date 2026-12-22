@@ -37,6 +37,19 @@ it('credits Kingslayer once across concurrent notifications and reloading progre
 });
 
 describe('Daily Journey progress transaction', () => {
+  it('pays once when a copied replay link completes the daily goal, including across reload', async () => {
+    storageFixture();
+    const p = await freshProgress();
+    await p.awardGame({ ...goodGame, won: false }, 'loss');
+    expect(p.journeyStatus().completedQuests).toBe(1);
+    const before = p.xp();
+    await Promise.all([p.refreshJourney('share_replay'), p.refreshJourney('share_replay')]);
+    const reloaded = await freshProgress();
+    await reloaded.refreshJourney('share_replay');
+    expect(reloaded.xp()).toBe(before + 40);
+    expect(reloaded.journeyStatus()).toMatchObject({ completedQuests: 2, journeyDays: 1 });
+  });
+
   it('migrates old XP and preserves the existing first-win marker; check-in is once even concurrently', async () => {
     const old = { ...DEFAULT_COSMETICS, xp: xpForLevel(5), fresh: ['wall:candy'], winDay: '2026-12-22' };
     const data = storageFixture(old);

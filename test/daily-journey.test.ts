@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   checkIn, cleanJourney, earnedJourneyDays, hasJourneyReceipt, JOURNEY_RECEIPTS_PER_DAY, journeyView, localDayKey,
-  recordJourneyMatch, revealJourneyRewards, type JourneyMatch, type JourneyState,
+  recordJourneyAction, recordJourneyMatch, revealJourneyRewards, type JourneyMatch, type JourneyState,
 } from '../src/shared/daily-journey';
 
 const DAY = '2026-12-22';
@@ -17,6 +17,24 @@ function complete(state: JourneyState, day: string) {
 }
 
 describe('Daily Journey', () => {
+  it('rotates discovery alternatives and credits only the matching action once', () => {
+    const actions = ['share_replay', 'community_replay', 'publish_replay', 'open_replay'] as const;
+    for (const [i, action] of actions.entries()) {
+      const day = dateOffset(DAY, i);
+      const initial = checkIn(cleanJourney(null), day).state;
+      const quest = journeyView(initial, day).quests[2];
+      expect(quest.discovery?.action).toBe(action);
+      const wrong = recordJourneyAction(initial, day, actions[(i + 1) % actions.length]);
+      expect(wrong.completedQuestIds).toEqual([]);
+      const result = recordJourneyAction(wrong.state, day, action);
+      expect(result.completedQuestIds).toEqual([quest.id]);
+      expect(result.state.receipts).toEqual(initial.receipts);
+      expect(recordJourneyAction(result.state, day, action).completedQuestIds).toEqual([]);
+      expect(recordJourneyAction(initial, dateOffset(day, -1), action).state).toEqual(initial);
+      expect(recordJourneyAction(complete(initial, day), day, action).rewards).toEqual([]);
+    }
+  });
+
   it('uses the local calendar date and validates day labels', () => {
     expect(localDayKey(new Date(2026, 0, 3, 23, 59))).toBe('2026-01-03');
     expect(localDayKey(new Date(NaN))).toBe('');

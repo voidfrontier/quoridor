@@ -8,7 +8,16 @@ export interface JourneyReward {
   collectible?: 7 | 14 | 30;
 }
 
+const discoveries = [
+  { action: 'open_replay', hint: 'Open a replay' },
+  { action: 'share_replay', hint: 'Use Share to copy a replay link' },
+  { action: 'community_replay', hint: 'Open a game in Community Replays' },
+  { action: 'publish_replay', hint: 'Publish a replay with everyone’s consent' },
+] as const;
+export type JourneyAction = typeof discoveries[number]['action'];
+
 export interface JourneyQuest {
+  discovery?: typeof discoveries[number];
   id: string;
   label: string;
   target: number;
@@ -99,6 +108,7 @@ interface QuestDef {
   id: string;
   label: string;
   target: number;
+  discovery?: typeof discoveries[number];
   counts(game: JourneyMatch): boolean;
 }
 
@@ -126,13 +136,14 @@ function definitions(day: string): QuestDef[] {
   // easy quest and a stretch quest. All three can be completed offline.
   return [finishTwo,
     easyQuests[modulo(n, easyQuests.length)],
-    stretchQuests[modulo(Math.floor(n / easyQuests.length), stretchQuests.length)]];
+    { ...stretchQuests[modulo(Math.floor(n / easyQuests.length), stretchQuests.length)],
+      discovery: discoveries[modulo(n, discoveries.length)] }];
 }
 
 function questViews(day: string, progress: Record<string, number>): JourneyQuest[] {
-  return definitions(day).map(({ id, label, target }) => {
+  return definitions(day).map(({ id, label, target, discovery }) => {
     const value = Math.min(target, Math.max(0, progress[id] ?? 0));
-    return { id, label, target, progress: value, completed: value >= target };
+    return { id, label, target, discovery, progress: value, completed: value >= target };
   });
 }
 
@@ -269,12 +280,24 @@ export function recordJourneyMatch(state: JourneyState, day: string, game: Journ
     ...current.receipts.filter(r => r.day !== day),
     { day, ids: [...(daily?.ids ?? []), game.id] },
   ];
+  return advanceQuests({ ...update, state: { ...current, receipts } }, game);
+}
+
+// Discovery is an alternative way to finish the stretch quest, even mid-progress.
+export function recordJourneyAction(state: JourneyState, day: string, action: JourneyAction): JourneyUpdate {
+  const update = checkIn(state, day);
+  return update.state.day === day ? advanceQuests(update, action) : update;
+}
+
+function advanceQuests(update: JourneyUpdate, event: JourneyMatch | JourneyAction): JourneyUpdate {
+  const current = update.state, day = current.day;
   const questProgress = { ...current.questProgress };
   const completedQuestIds: string[] = [];
   for (const q of definitions(day)) {
     const previous = questProgress[q.id] ?? 0;
-    if (previous >= q.target || !q.counts(game)) continue;
-    const next = Math.min(q.target, previous + 1);
+    if (previous >= q.target) continue;
+    if (typeof event === 'string' ? q.discovery?.action !== event : !q.counts(event)) continue;
+    const next = typeof event === 'string' ? q.target : previous + 1;
     questProgress[q.id] = next;
     if (next === q.target) completedQuestIds.push(q.id);
   }
@@ -294,7 +317,7 @@ export function recordJourneyMatch(state: JourneyState, day: string, game: Journ
     rewards.push(fullReward(day));
   }
   return {
-    state: { ...current, receipts, questProgress, journeyDays, dailyRewardEarned, fullRewardEarned,
+    state: { ...current, questProgress, journeyDays, dailyRewardEarned, fullRewardEarned,
       pendingRewards: addPending(current, rewards) },
     rewards: [...update.rewards, ...rewards],
     completedQuestIds, checkin: update.checkin,
