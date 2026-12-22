@@ -10,6 +10,7 @@ import {
   musicEnabled, setMusic, setSfx, sfx, sfxEnabled, startMusic, unlockAudio,
 } from './audio';
 import { initAnalytics, registerProps, setPlayerName, track } from './analytics';
+import { initPerformanceTelemetry, setPerfScene } from './performance/telemetry';
 import { openLibrary, openLink } from './replay';
 import { GameScreen, type MatchKind } from './game/screen';
 import { guest, setGuestName } from './guest';
@@ -48,10 +49,14 @@ versionLabel.addEventListener('click', () => {
 });
 let cleanup: (() => void) | null = null;
 
-function show(node: HTMLElement, onLeave?: () => void) {
+function show(
+  node: HTMLElement, onLeave?: () => void,
+  scene: Parameters<typeof setPerfScene>[0] = 'lobby', context?: Parameters<typeof setPerfScene>[1],
+) {
   cleanup?.();
   cleanup = onLeave ?? null;
   app.replaceChildren(node);
+  setPerfScene(scene, context);
 }
 
 // Unlock audio on the first interaction anywhere (mobile browsers require it).
@@ -167,7 +172,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); });
+  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); }, 'menu');
 }
 
 // ------------------------------------------------------------ live games
@@ -182,7 +187,7 @@ function liveGames() {
     }),
     onWatch: (g) => joinRoom(g.code, g.matchmade ? 'quick' : 'friends', { watch: true, via: 'list' }),
   });
-  show(screen.node, screen.stop);
+  show(screen.node, screen.stop, 'other', { mode: 'spectate' });
 }
 
 function backBar() {
@@ -406,7 +411,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
 
   const loading = el(`<div class="screen"><div class="card center"><h2>${opts.watch ? 'Watching' : 'Joining'} ${esc(code)}…</h2>
     <div class="searching"><div class="avatar c0"></div><div class="avatar c1"></div></div></div></div>`);
-  show(loading, () => { endWatch(); off(); offStatus(); game?.destroy(); session?.detach(); conn.close(); });
+  show(loading, () => { endWatch(); off(); offStatus(); game?.destroy(); session?.detach(); conn.close(); }, 'lobby', { mode: opts.watch ? 'spectate' : 'online' });
 
   const enterGame = (room: RoomView) => {
     if (game) return;
@@ -419,6 +424,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
     });
     lobbyNode = null;
     app.replaceChildren(game.root);
+    if (!app.hidden) setPerfScene('game', { mode: session.watching ? 'spectate' : 'online', players: room.size });
   };
 
   const off = conn.on((m) => {
@@ -538,6 +544,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
     if (lobbyNode) node.style.animation = 'none';
     lobbyNode = node;
     app.replaceChildren(node);
+    if (!app.hidden) setPerfScene('lobby', { mode: watching ? 'spectate' : 'online', players: room.size });
   }
 }
 
@@ -614,7 +621,10 @@ function startLocal(kind: 'bot' | 'hotseat', size: PlayerCount, cfg: LocalSeatCo
     title: kind === 'hotseat' ? 'Pass & Play' : 'Vs Bot',
     onExit: () => menu(),
   });
-  show(game.root, () => { session.leave(); game.destroy(); });
+  const levels = [...new Set(cfg.filter(c => c.kind === 'bot').map(c => c.level ?? 'medium'))];
+  show(game.root, () => { session.leave(); game.destroy(); }, 'game', {
+    mode: kind, players: size, difficulty: levels.length > 1 ? 'mixed' : levels[0],
+  });
 }
 
 // ------------------------------------------------------------- modals
@@ -661,6 +671,7 @@ if (embeddedReplay) history.replaceState(history.state, '', location.pathname + 
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
+initPerformanceTelemetry();
 registerProps({ level: xpLevel() });
 onProgress(() => registerProps({ level: xpLevel() }));
 const gmChecked = initGm();

@@ -127,7 +127,7 @@ scripts/      e2e-server.mjs: end-to-end test against a running server
 
 For AI-assisted work, start with [AGENTS.md](AGENTS.md) and the [agent workflow](docs/agent-workflow.md). Use Node 22 as in CI.
 
-See the [wardrobe authoring guide](docs/wardrobe/README.md) for sprite templates, multiplayer compatibility and visual regression checks.
+See the [wardrobe authoring guide](docs/wardrobe/README.md) for sprite templates, multiplayer compatibility and visual regression checks. For client bottlenecks and iOS testing, see the [performance telemetry guide](docs/performance.md).
 
 ```bash
 npm ci

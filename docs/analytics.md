@@ -74,6 +74,10 @@ Watchers send no `match_started` / `match_ended`; their time in a room is `spect
 `spectate_ended`.
 PostHog also captures `$pageview`, autocapture clicks and web vitals.
 
+## Performance telemetry
+
+The lightweight RUM baseline is independent of session replay. It samples iOS tab sessions by default and 10% of other tabs, aggregates frame and operation timings locally, and sends bounded summaries rather than individual frames. See [performance telemetry and iOS verification](performance.md) for configuration, schema, dashboard queries, sampling and the staged optimization plan. Existing analytics identity and session properties are reused; no extra identifiers or player input are added.
+
 ## Session replay
 
 Menus and overlays are DOM and replay normally. The board is a PixiJS WebGL canvas, which

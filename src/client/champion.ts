@@ -12,7 +12,14 @@ export const CHAMPION_BUDGET_MS = 600;
 
 let worker: Worker | null | undefined;
 let seq = 0;
-const waiting = new Map<number, { state: GameState; done: (a: Action) => void }>();
+export interface ChampionTiming {
+  durationMs: number;
+  execution: 'worker' | 'main_thread_fallback';
+}
+type OnTiming = (timing: ChampionTiming) => void;
+const waiting = new Map<number, {
+  state: GameState; done: (a: Action) => void; started?: number; onTiming?: OnTiming;
+}>();
 
 function getWorker(): Worker | null {
   if (worker !== undefined) return worker;
@@ -21,13 +28,16 @@ function getWorker(): Worker | null {
     worker.onmessage = (e: MessageEvent<{ id: number; action: Action }>) => {
       const w = waiting.get(e.data.id);
       waiting.delete(e.data.id);
+      if (w?.started !== undefined) w.onTiming?.({
+        durationMs: performance.now() - w.started, execution: 'worker',
+      });
       w?.done(e.data.action);
     };
     worker.onerror = () => {
       // The worker died: finish whatever was waiting here and stop using it.
       worker?.terminate();
       worker = null;
-      for (const [id, w] of waiting) { waiting.delete(id); w.done(fallback(w.state)); }
+      for (const [id, w] of waiting) { waiting.delete(id); w.done(fallback(w.state, w.onTiming)); }
     };
   } catch {
     worker = null;
@@ -35,17 +45,26 @@ function getWorker(): Worker | null {
   return worker;
 }
 
-function fallback(s: GameState): Action {
-  return think(s, { budgetMs: 250 }).action;
+function fallback(s: GameState, onTiming?: OnTiming): Action {
+  const started = onTiming ? performance.now() : undefined;
+  const a = think(s, { budgetMs: 250 }).action;
+  if (started !== undefined) onTiming?.({
+    durationMs: performance.now() - started, execution: 'main_thread_fallback',
+  });
+  return a;
 }
 
-/** The Champion's move for whoever is on turn in `s`. */
-export function championMove(s: GameState): Promise<Action> {
+/** The Champion's move for whoever is on turn in `s`. Optional timing is
+ * delivered when the response arrives, before the session's "thinking" pause.
+ * Worker timing includes dispatch/queue/startup; fallback measures compute only.
+ */
+export function championMove(s: GameState, onTiming?: OnTiming): Promise<Action> {
+  const started = onTiming ? performance.now() : undefined;
   const w = getWorker();
-  if (!w) return Promise.resolve(fallback(s));
+  if (!w) return Promise.resolve(fallback(s, onTiming));
   const id = ++seq;
   return new Promise((done) => {
-    waiting.set(id, { state: s, done });
+    waiting.set(id, { state: s, done, started, onTiming });
     w.postMessage({ id, state: s, budgetMs: CHAMPION_BUDGET_MS });
   });
 }

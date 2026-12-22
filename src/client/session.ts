@@ -5,7 +5,8 @@ import { type BotLevel, chooseAction } from '../shared/bot';
 import { append, beginReplay } from '../shared/replay';
 import { saveRecording, type Recording } from './recordings';
 import { uuid } from './guest';
-import { championMove } from './champion';
+import { championMove, type ChampionTiming } from './champion';
+import { perfEnabled, perfEpoch, recordPerfOperation } from './performance/telemetry';
 import type { Emote, RoomView, ServerMsg } from '../shared/protocol';
 import {
   type Action, type GameState, type PlayerCount, applyAction, cloneState, distances, newGame, validate,
@@ -129,7 +130,7 @@ export class LocalSession extends Base implements Session {
   private undoAsked: number[];
   private lastBotTalk = 0;
 
-  constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[], mode: 'bot' | 'hotseat') {
+  constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[], private readonly localMode: 'bot' | 'hotseat') {
     super();
     this.seats = cfg.map((c) => ({
       name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, gm: c.gm,
@@ -142,7 +143,7 @@ export class LocalSession extends Base implements Session {
     this.undosUsed = new Array(n).fill(0);
     this.undoAsked = new Array(n).fill(-1);
     const start = () => beginReplay(this.state.turn, this.seats.map(s => s.name), {
-      mode, champion: (mode === 'bot' && cfg[1]?.level === 'champion') || undefined, seats: this.seats.map(s => ({ cos: s.cos, bot: s.kind === 'bot' })),
+      mode: this.localMode, champion: (this.localMode === 'bot' && cfg[1]?.level === 'champion') || undefined, seats: this.seats.map(s => ({ cos: s.cos, bot: s.kind === 'bot' })),
     });
     let replay = start();
     this.on(e => {
@@ -324,7 +325,12 @@ export class LocalSession extends Base implements Session {
     this.botTimer = window.setTimeout(() => {
       this.botTimer = null;
       if (!this.alive || this.ended || this.undo || this.state.turn !== seat) return;
-      const a = chooseAction(this.state, s.level ?? 'medium');
+      const difficulty = s.level ?? 'medium';
+      const started = perfEnabled() ? performance.now() : undefined;
+      const a = chooseAction(this.state, difficulty);
+      if (started !== undefined) recordPerfOperation('bot', performance.now() - started, {
+        mode: this.localMode, players: this.n, difficulty, execution: 'main_thread',
+      });
       this.apply(seat, a);
     }, 650 + Math.random() * 500);
   }
@@ -332,7 +338,10 @@ export class LocalSession extends Base implements Session {
   /** The champion thinks in a worker while the usual pause runs; it plays when both are done. */
   private pumpChampion(seat: number) {
     const ply = this.state.ply, round = this.round, job = ++this.champJob;
-    const thinking = championMove(cloneState(this.state));
+    let timing: ChampionTiming | undefined;
+    const epoch = perfEnabled() ? perfEpoch() : undefined;
+    const thinking = championMove(cloneState(this.state), epoch !== undefined
+      ? (sample) => { if (perfEpoch() === epoch) timing = sample; } : undefined);
     this.botTimer = window.setTimeout(() => {
       void thinking.then((a) => {
         if (job !== this.champJob) return; // stopped or replaced meanwhile
@@ -340,7 +349,17 @@ export class LocalSession extends Base implements Session {
         // The board may have moved on meanwhile (undo, rematch, leaving).
         if (!this.alive || this.ended || this.undo || this.round !== round
             || this.state.ply !== ply || this.state.turn !== seat) { this.pump(); return; }
-        if (validate(this.state, seat, a)) a = chooseAction(this.state, 'hard');
+        // Record only responses accepted by the live session (not cancelled jobs).
+        if (timing && perfEpoch() === epoch) recordPerfOperation('bot', timing.durationMs, {
+          mode: this.localMode, players: this.n, difficulty: 'champion', execution: timing.execution,
+        });
+        if (validate(this.state, seat, a)) {
+          const started = perfEnabled() ? performance.now() : undefined;
+          a = chooseAction(this.state, 'hard');
+          if (started !== undefined) recordPerfOperation('bot', performance.now() - started, {
+            mode: this.localMode, players: this.n, difficulty: 'champion', execution: 'main_thread_fallback',
+          });
+        }
         this.apply(seat, a);
         if (a.type === 'move') this.champBanter(seat);
       });
@@ -406,6 +425,11 @@ export class LocalSession extends Base implements Session {
   }
 }
 
+function sameAction(a: Action, b: Action): boolean {
+  return a.x === b.x && a.y === b.y &&
+    (a.type === 'move' ? b.type === 'move' : b.type === 'wall' && a.o === b.o);
+}
+
 export class OnlineSession extends Base implements Session {
   readonly mode = 'online' as const;
   state: GameState;
@@ -418,6 +442,9 @@ export class OnlineSession extends Base implements Session {
   room: RoomView;
   undo: UndoPending | null = null;
   private off: Array<() => void> = [];
+  // The protocol has a ply, seat and action but no request ID. Do not infer
+  // latency if more than one submission could account for the same played event.
+  private pendingAck: { ply: number; seat: number; action: Action; started: number | null; epoch: number } | null = null;
 
   /** seat is -1 for a watcher. */
   constructor(readonly conn: RoomConnection, seat: number, room: RoomView) {
@@ -428,6 +455,9 @@ export class OnlineSession extends Base implements Session {
     this.state = room.game!;
     this.applyRoom(room);
     this.off.push(conn.on((m) => this.onMsg(m)));
+    if (perfEnabled()) this.off.push(conn.onStatus((online) => {
+      if (!online) this.pendingAck = null;
+    }));
   }
 
   private applyRoom(room: RoomView) {
@@ -458,6 +488,7 @@ export class OnlineSession extends Base implements Session {
         this.recording = saveRecording({ replay: m.replay, code: m.code, publishKey: m.publishKey, proof: m.proof, expires: m.expires, seat: this.viewSeat });
         break;
       case 'welcome':
+        this.pendingAck = null;
         this.viewSeat = m.seat >= 0 ? m.seat : null;
         this.watching = m.seat < 0;
         this.applyRoom(m.room);
@@ -467,6 +498,15 @@ export class OnlineSession extends Base implements Session {
         const before = this.state;
         this.applyRoom(m.room);
         const next = m.room.game!;
+        const pending = this.pendingAck;
+        this.pendingAck = null;
+        if (pending && pending.started !== null && pending.epoch === perfEpoch() && !m.auto && pending.seat === m.seat
+            && pending.ply === before.ply && next.ply === pending.ply + 1
+            && sameAction(pending.action, m.a)) {
+          recordPerfOperation('action_ack', performance.now() - pending.started, {
+            mode: 'online', players: before.n, action: m.a.type,
+          });
+        }
         if (next.ply === before.ply + 1) {
           this.state = next;
           this.emit({ k: 'played', seat: m.seat, a: m.a, auto: m.auto, before });
@@ -480,11 +520,13 @@ export class OnlineSession extends Base implements Session {
         const asked = this.undo;
         this.applyRoom(m.room);
         if (this.undo && (!asked || asked.seat !== this.undo.seat || asked.deadline !== this.undo.deadline)) {
+          this.pendingAck = null;
           this.emit({ k: 'undoAsk', seat: this.undo.seat });
         }
         const g = m.room.game;
         if (g && (g.ply !== this.state.ply || g.out.some((o, i) => o !== this.state.out[i])
             || g.winner !== this.state.winner || g.turn !== this.state.turn)) {
+          this.pendingAck = null;
           this.state = g;
           this.emit({ k: 'sync' });
         }
@@ -492,6 +534,7 @@ export class OnlineSession extends Base implements Session {
         break;
       }
       case 'undone': {
+        this.pendingAck = null;
         const before = this.state;
         const voters = this.undo?.voters ?? [];
         this.applyRoom(m.room);
@@ -506,7 +549,12 @@ export class OnlineSession extends Base implements Session {
         break;
       case 'emote': this.emit({ k: 'emote', seat: m.seat, e: m.e, name: m.name }); break;
       case 'throw': this.emit({ k: 'throw', seat: m.seat, s: m.s, to: m.to, name: m.name }); break;
-      case 'error': this.emit({ k: 'error', code: m.code, message: m.message }); break;
+      case 'error':
+        // An unrelated error could arrive while a submission is pending.
+        // Skip the ambiguous sample but keep a same-ply guard until state advances.
+        if (this.pendingAck) this.pendingAck.started = null;
+        this.emit({ k: 'error', code: m.code, message: m.message });
+        break;
     }
   }
 
@@ -519,6 +567,12 @@ export class OnlineSession extends Base implements Session {
     if (this.viewSeat === null || !this.canAct(this.state.turn)) return;
     const err = validate(this.state, this.viewSeat, a);
     if (err) { this.emit({ k: 'error', code: err, message: err }); return; }
+    if (perfEnabled()) {
+      if (this.pendingAck?.ply === this.state.ply) this.pendingAck.started = null;
+      else this.pendingAck = {
+        ply: this.state.ply, seat: this.viewSeat, action: { ...a }, started: performance.now(), epoch: perfEpoch(),
+      };
+    }
     this.conn.send({ t: 'action', a, ply: this.state.ply });
   }
 
@@ -543,15 +597,16 @@ export class OnlineSession extends Base implements Session {
   throwAt(s: Sticker, to: number) {
     if (to !== this.viewSeat && this.room.seats[to] && !this.room.seats[to].empty) this.conn.send({ t: 'throw', s, to });
   }
-  rematch() { this.conn.send({ t: 'rematch' }); }
+  rematch() { this.pendingAck = null; this.conn.send({ t: 'rematch' }); }
   rematchVotes() { return this.room.rematch; }
   resign() { this.conn.send({ t: 'resign' }); }
 
   leave() {
+    this.pendingAck = null;
     this.conn.send({ t: 'leave' });
     for (const o of this.off) o();
     window.setTimeout(() => this.conn.close(), 100);
   }
 
-  detach() { for (const o of this.off) o(); }
+  detach() { this.pendingAck = null; for (const o of this.off) o(); }
 }

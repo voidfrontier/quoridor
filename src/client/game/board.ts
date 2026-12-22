@@ -5,7 +5,7 @@ import { portraitFor, gojo } from './sorcerers';
 import { choreograph, jellyDance, danceTrack } from './dances';
 import { danceArt, isFantasy } from './dance-art';
 import { gsap } from 'gsap';
-import { Application, Container, Graphics, Point, Rectangle, type FederatedPointerEvent } from 'pixi.js';
+import { Application, Container, Graphics, Point, Rectangle, UPDATE_PRIORITY, type FederatedPointerEvent } from 'pixi.js';
 import { key } from '../../shared/team';
 import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
@@ -17,6 +17,7 @@ import {
   canPlaceWall, distances, goalOf, pawnMoves, team, won,
 } from '../../shared/rules';
 import { canvasReplayWanted } from '../analytics';
+import { createBoardTelemetry, perfEnabled, recordPerfOperation } from '../performance/telemetry';
 import { buzz, sfx } from '../audio';
 import { readLocker } from '../collection';
 import { Particles } from './particles';
@@ -374,6 +375,8 @@ export class PawnSprite {
   }
 }
 
+type PerfStart = { time: number; epoch: number };
+
 export class BoardView {
   private reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   app = new Application();
@@ -399,6 +402,13 @@ export class BoardView {
   private ready: Promise<void>;
   private destroyed = false;
   private resizeObs: ResizeObserver | null = null;
+  private readonly perfActive: boolean;
+  private readonly perf: ReturnType<typeof createBoardTelemetry>;
+  private perfCanvas: HTMLCanvasElement | null = null;
+  private perfClosed = false;
+  private perfContextMissing = false;
+  private perfEpoch = 0;
+  private perfInput: { start: PerfStart; action: 'move' | 'wall' | 'wall_preview' } | null = null;
 
   /** Seat that can act on this device right now (null = input locked). */
   private activeSeat: number | null = null;
@@ -419,7 +429,12 @@ export class BoardView {
   onPendingChange: (w: Wall | null) => void = () => {};
 
   constructor(private host: HTMLElement, private cb: BoardCallbacks) {
-    this.ready = this.init();
+    this.perfActive = perfEnabled();
+    this.perf = createBoardTelemetry(host);
+    this.ready = this.init().catch((error: unknown) => {
+      this.endPerf();
+      throw error;
+    });
   }
 
   private async init() {
@@ -462,6 +477,101 @@ export class BoardView {
     // when the controls below it change height, so follow the element itself.
     this.resizeObs = new ResizeObserver(() => { if (!this.destroyed) this.app.resize(); });
     this.resizeObs.observe(this.host);
+    // Telemetry is optional; renderer initialization must not fail because of it.
+    try { this.initPerf(); } catch { this.endPerf(); }
+  }
+
+  private initPerf() {
+    if (!this.perfActive || this.perfClosed) return;
+    const renderer = this.app.renderer;
+    const gl = 'gl' in renderer ? renderer.gl : undefined;
+    const attrs = gl?.getContextAttributes();
+    const rendererName = 'gl' in renderer
+      ? (renderer.context.webGLVersion === 2 ? 'webgl2' : 'webgl')
+      : renderer.name.toLowerCase();
+    const canvas = this.app.canvas;
+    this.perfCanvas = canvas;
+    canvas.addEventListener('webglcontextlost', this.onPerfContextLost);
+    canvas.addEventListener('webglcontextrestored', this.onPerfContextRestored);
+    document.addEventListener('visibilitychange', this.onPerfVisibility);
+    window.addEventListener('pagehide', this.invalidatePerfTiming);
+    this.perf.ready({
+      renderer: rendererName,
+      resolution: renderer.resolution,
+      antialias: attrs?.antialias ?? renderer.view.antialias,
+      preserveDrawingBuffer: attrs?.preserveDrawingBuffer ?? (gl ? canvasReplayWanted() : false),
+      targetFps: this.app.ticker.maxFPS || null,
+    });
+    // Application renders at LOW priority. UTILITY follows it on the existing ticker:
+    // this timestamp is CPU-side render completion, not hardware/presentation timing.
+    this.app.ticker.add(this.afterPerfRender, undefined, UPDATE_PRIORITY.UTILITY);
+  }
+
+  private endPerf() {
+    if (this.perfClosed) return;
+    this.perfClosed = true;
+    this.invalidatePerfTiming();
+    if (this.perfCanvas) {
+      this.perfCanvas.removeEventListener('webglcontextlost', this.onPerfContextLost);
+      this.perfCanvas.removeEventListener('webglcontextrestored', this.onPerfContextRestored);
+      document.removeEventListener('visibilitychange', this.onPerfVisibility);
+      window.removeEventListener('pagehide', this.invalidatePerfTiming);
+      this.app.ticker.remove(this.afterPerfRender);
+      this.perfCanvas = null;
+    }
+    this.perf.destroy();
+  }
+
+  private invalidatePerfTiming = () => {
+    this.perfEpoch++;
+    this.perfInput = null;
+  };
+
+  private onPerfVisibility = () => {
+    if (document.hidden) this.invalidatePerfTiming();
+  };
+
+  private onPerfContextLost = () => {
+    this.invalidatePerfTiming();
+    this.perfContextMissing = true;
+    this.perf.contextLost();
+  };
+
+  private onPerfContextRestored = () => {
+    this.perfContextMissing = false;
+    this.perf.contextRestored();
+  };
+
+  private perfVisible() {
+    return this.perfActive && !this.perfClosed && !this.destroyed && !this.perfContextMissing
+      && !document.hidden && this.host.isConnected && !this.host.closest('[hidden]');
+  }
+
+  private perfStart(): PerfStart | null {
+    return this.perfVisible() ? { time: performance.now(), epoch: this.perfEpoch } : null;
+  }
+
+  private markPerfInput(start: PerfStart | null, action: 'move' | 'wall' | 'wall_preview') {
+    if (start) this.perfInput = { start, action };
+  }
+
+  private afterPerfRender = () => {
+    if (this.perfClosed || this.perfContextMissing) return;
+    const now = performance.now();
+    const phase = this.state === null ? 'initializing' : this.state.winner === null ? 'playing' : 'finished';
+    this.perf.frame(now, phase);
+    const input = this.perfInput;
+    this.perfInput = null;
+    if (input && input.start.epoch === this.perfEpoch && this.perfVisible()) {
+      // Proxy for next board feedback, not server round-trip or time to move completion.
+      recordPerfOperation('input_render', now - input.start.time, { action: input.action });
+    }
+  };
+
+  private finishPerfAnimation(start: PerfStart | null, action: 'move' | 'wall' | 'undo', players: number) {
+    if (start && start.epoch === this.perfEpoch && this.perfVisible()) {
+      recordPerfOperation('animation', performance.now() - start.time, { action, players });
+    }
   }
 
   whenReady() { return this.ready; }
@@ -477,6 +587,7 @@ export class BoardView {
 
   destroy() {
     this.destroyed = true;
+    this.endPerf();
     this.resizeObs?.disconnect();
     // Tweens outlive the objects they animate: the turn ring's pulse repeats forever and would
     // keep every finished game's pawns alive (and animated) after the board is gone.
@@ -645,6 +756,7 @@ export class BoardView {
     clearLayer(this.hints);
     const before = this.state!;
     this.state = after;
+    const perfStart = this.perfStart();
     try {
       if (a.type === 'move') await this.animateMove(seat, before.pawns[seat], a);
       else await this.animateWall(seat, a);
@@ -652,6 +764,7 @@ export class BoardView {
       this.busy = false;
     }
     if (this.destroyed || this.state !== after) return;
+    this.finishPerfAnimation(perfStart, a.type, after.n);
     if (a.type === 'wall') this.reactToWall(seat, before, after);
     this.drawTints(after);
     for (let i = 0; i < after.n; i++) {
@@ -677,6 +790,7 @@ export class BoardView {
     clearLayer(this.hints);
     this.state = after;
     const kept = new Set(after.walls.map((w) => `${w.x},${w.y},${w.o}`));
+    const perfStart = this.perfStart();
     const tasks: Promise<void>[] = [];
     before.walls.forEach((w, i) => {
       const key = `${w.x},${w.y},${w.o}`;
@@ -693,6 +807,7 @@ export class BoardView {
       this.busy = false;
     }
     if (this.destroyed) return;
+    if (this.state === after) this.finishPerfAnimation(perfStart, 'undo', after.n);
     this.danger.clear();
     this.drawTints(after);
     this.refresh();
@@ -1236,10 +1351,11 @@ export class BoardView {
   }
 
   /** Confirm the wall previewed on touch devices. */
-  confirmPending() {
+  confirmPending(start = this.perfStart()) {
     if (!this.pending || this.activeSeat === null || !this.state) return;
     const w = this.pending;
     if (canPlaceWall(this.state, this.activeSeat, w)) {
+      this.markPerfInput(start, 'wall');
       this.pending = null;
       this.onPendingChange(null);
       this.clearHover();
@@ -1440,6 +1556,7 @@ export class BoardView {
     }
     if (!this.canInteract()) return;
     if (e.button === 2) return;
+    const perfStart = this.perfStart();
     const p = this.boardPoint(e);
     const s = this.state!;
     const seat = this.activeSeat!;
@@ -1453,8 +1570,9 @@ export class BoardView {
       if (touch) {
         // First tap previews, tapping the same spot again places it.
         if (this.pending && this.pending.x === w.x && this.pending.y === w.y && this.pending.o === w.o) {
-          this.confirmPending();
+          this.confirmPending(perfStart);
         } else {
+          this.markPerfInput(perfStart, 'wall_preview');
           this.pending = w;
           this.onPendingChange(w);
           this.showGhost(w);
@@ -1463,6 +1581,7 @@ export class BoardView {
         return;
       }
       if (canPlaceWall(s, seat, w)) {
+        this.markPerfInput(perfStart, 'wall');
         this.clearHover();
         this.cb.onAction({ type: 'wall', ...w });
       } else {
@@ -1474,6 +1593,7 @@ export class BoardView {
     const c = this.cellAt(p.x, p.y);
     if (!c) return;
     if (this.legal.some((m) => m.x === c.x && m.y === c.y)) {
+      this.markPerfInput(perfStart, 'move');
       this.clearHover();
       this.cb.onAction({ type: 'move', x: c.x, y: c.y });
     } else if (!(s.pawns[seat].x === c.x && s.pawns[seat].y === c.y)) {

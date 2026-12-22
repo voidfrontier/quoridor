@@ -15,6 +15,7 @@ Keep this short; detailed instructions belong in the linked docs and skills.
 | Game rules and bot | `src/shared/rules.ts`, `src/shared/bot.ts` | [$game-rules](.agents/skills/game-rules/SKILL.md) |
 | Online, lobby, storage, replay | `src/server/`, `src/shared/protocol.ts`, `src/client/session.ts`, `migrations/` | [$multiplayer](.agents/skills/multiplayer/SKILL.md) |
 | UI, animation, wardrobe | `src/client/`, `src/shared/cosmetics.ts`, `review/` | [$wardrobe](.agents/skills/wardrobe/SKILL.md) for cosmetics; use [wardrobe docs](docs/wardrobe/README.md) |
+| Client performance telemetry | `src/client/performance/`, `src/client/analytics.ts` | [Performance telemetry and verification](docs/performance.md) |
 | Release and player-facing notes | `scripts/release/`, `CHANGELOG.md`, `public/whatsnew.json`, `.github/workflows/` | [$release-check](.agents/skills/release-check/SKILL.md), [releasing](docs/releasing.md) |
 
 When skills are not available in your client, read the linked SKILL.md directly. Do not load all skills for every task.
