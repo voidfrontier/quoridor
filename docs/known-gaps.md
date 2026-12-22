@@ -1,14 +1,14 @@
 # Known gaps in Quoridor Party
 
-Originally reviewed against v1.8.2. Updated after [#44](https://github.com/voidfrontier/quoridor/pull/44). Four of the five original findings have regression coverage. Multiplayer CI remains open.
+Originally reviewed against v1.8.2. Updated after [#44](https://github.com/voidfrontier/quoridor/pull/44). Four of the five original findings have regression coverage. Multiplayer CI now runs the normal smoke suite; scheduled slow coverage remains a follow-up.
 
 ## Open · Medium priority
 
-### [ ] 5. Run multiplayer integration tests in CI
+### [ ] 5. Complete multiplayer integration CI coverage
 
-The [check workflow](../.github/workflows/ci.yml) runs lint, type checks, unit tests, and a build. It skips the existing [server suite](../scripts/e2e-server.mjs).
+The [check workflow](../.github/workflows/ci.yml) runs the existing [server suite](../scripts/e2e-server.mjs) via `npm run test:e2e:local -- --skip-build`, on an isolated local Worker. Failures propagate to CI. The slow timeout/takeover scenario is still opt-in.
 
-**Acceptance check** — Apply local D1 migrations, build assets, start local Wrangler, wait for readiness, and run `npm run test:e2e` on pull requests. Verify a failed assertion fails the job. Run `npm run test:e2e -- --slow` on a schedule for timeout and takeover coverage.
+**Remaining acceptance check** — Run `npm run test:e2e:local -- --slow` on a schedule for timeout and takeover coverage. Verify a failed assertion fails the job.
 
 ## Resolved
 

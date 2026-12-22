@@ -16,6 +16,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply quoridor --remote",
     "deploy": "npm run build && wrangler deploy",
     "test:e2e": "node scripts/e2e-server.mjs",
+    "test:e2e:local": "node scripts/e2e-local.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
