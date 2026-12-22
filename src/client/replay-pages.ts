@@ -1,3 +1,4 @@
+import { refreshJourney } from './progress';
 import { packReplay } from '../shared/replay-transfer';
 export { unpackReplay } from '../shared/replay-transfer';
 import { evolutionStage } from '../shared/evolution';
@@ -85,6 +86,7 @@ export async function share(item: Recording) {
   }
   try {
     await navigator.clipboard.writeText(url);
+    void refreshJourney('share_replay').catch(() => {});
     toast('Link copied');
   } catch {
     prompt('Copy replay link', url);
