@@ -18,12 +18,13 @@ import { track } from './analytics';
 import { buzz, sfx } from './audio';
 import { pawnSvg, shapesSvg, wallSvg } from './game/looks';
 import {
-  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp, journeyDays, journeyStatus,
+  type XpResult, awardKingslayer, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp, journeyDays, journeyStatus,
 } from './progress';
 import { collections, milestones, rarity, readLocker, writeLocker } from './collection';
 import { el, esc, toast } from './ui';
 
 const badgeArt: Record<Track, string> = {
+  kingslayer: '<path fill="#4d2677" d="M16 2 29 9V23L16 30 3 23V9Z"/><path fill="#ffcb44" d="M8 22 6 11 12 15 16 7 20 15 26 11 24 22Z"/><path fill="#fa365c" d="M16 14 19 17 16 20 13 17Z"/>',
   warrior: '<path fill="#ff706c" d="M16 2 28 7V15Q27 25 16 30Q5 25 4 15V7Z"/><path fill="#ffe66b" d="M16 7 18 13 24 13 19 17 21 23 16 19 11 23 13 17 8 13 14 13Z"/>',
   architect: '<path fill="#f5b15c" d="M3 6H29V27H3Z"/><path d="M3 13H29M3 20H29M16 6V13M10 13V20M22 13V20M16 20V27"/><path stroke="white" d="M6 9H12"/>',
   leap: '<path fill="#8ee6ff" d="M3 6Q17 5 24 18L28 26Q18 28 14 22Q7 22 7 16Q3 13 3 6Z"/><path fill="none" d="M7 16Q15 15 19 20M14 22L18 23"/><path fill="#ffe66b" d="M24 2 26 7 31 9 26 11 24 16 22 11 17 9 22 7Z"/>',
@@ -183,11 +184,16 @@ export function openWardrobe(onClose?: () => void) {
       });
       if (!response.ok) throw Error('offline');
       const data = await response.json() as BadgeProgress;
+      if (data.earned.includes('kingslayer')) {
+        const bonus = await awardKingslayer();
+        if (bonus) toast('🏅 Kingslayer · +' + bonus + ' XP');
+      }
       const renderRewards = () => {
         const selected = selectedRewards();
         online.innerHTML = BADGES.map(b => {
           const earned = data.earned.includes(b.id);
-          const value = Math.min(b.target, Number(data[b.metric]));
+          const total = b.metric === 'gmWin' ? Number(earned) : data[b.metric];
+          const value = Math.min(b.target, total);
           return `<div class="wd-medal ${earned ? 'earned' : ''}">
             <span aria-hidden="true"><svg viewBox="0 0 32 32" stroke="#291946" stroke-width="2"
               stroke-linejoin="round" stroke-linecap="round">${badgeArt[b.id]}</svg></span>
@@ -198,10 +204,10 @@ export function openWardrobe(onClose?: () => void) {
               const active = selected.includes(r);
               return `<div class="wd-reward">
                 ${r.kind === 'pet' ? `<svg aria-hidden="true" viewBox="15 -11 35 36">${shapesSvg(accessoryArt(r.id), COLORS[0])}</svg>` : '<span aria-hidden="true">✦</span>'}
-                <div><small>${r.kind === 'pet' ? 'III · Companion' : 'II · Title'}</small><b>${r.name}</b></div>
+                <div><small>${r.metric === 'gmWin' ? (r.kind === 'pet' ? 'Companion' : 'Title') : (r.kind === 'pet' ? 'III · Companion' : 'II · Title')}</small><b>${r.name}</b></div>
                 ${data.earned.includes(r.id)
                   ? `<button type="button" data-reward="${r.id}" aria-label="Wear ${r.name}" aria-pressed="${active}">${active ? 'Remove' : 'Wear'}</button>`
-                  : `<strong>${Math.min(r.target, Number(data[b.metric]))} / ${r.target}</strong>`}
+                  : `<strong>${Math.min(r.target, total)} / ${r.target}</strong>`}
               </div>`;
             }).join('')}
           </div>`;

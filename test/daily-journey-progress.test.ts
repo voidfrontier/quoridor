@@ -27,6 +27,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it('credits Kingslayer once across concurrent notifications and reloading progress', async () => {
+  storageFixture({ xp: 80 });
+  const p = await freshProgress();
+  expect(await Promise.all([p.awardKingslayer(), p.awardKingslayer()])).toEqual([500, 0]);
+  const next = await freshProgress();
+  expect(await next.awardKingslayer()).toBe(0);
+  expect(next.xp()).toBe(580);
+});
+
 describe('Daily Journey progress transaction', () => {
   it('pays once when a copied replay link completes the daily goal, including across reload', async () => {
     storageFixture();
