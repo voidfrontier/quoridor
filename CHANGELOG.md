@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Champion** now wears the Gojo skin in solo and hotseat matches and celebrates wins with a signature “Yowaimoo~” bubble. ([#56](https://github.com/voidfrontier/quoridor/pull/56), [df7276e](https://github.com/voidfrontier/quoridor/commit/df7276ee02d88907325fecd716bf378969c72464))
+
 ## [1.11.3](https://github.com/voidfrontier/quoridor/compare/v1.11.2...v1.11.3) (2026-12-22)
 
 ### Bug Fixes

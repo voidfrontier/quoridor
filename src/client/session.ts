@@ -13,7 +13,7 @@ import {
   type UndoEntry, MAX_UNDOS, historyLimit, undoRefusal, undoSeat, undoTarget, undoVoters,
 } from '../shared/undo';
 import type { RoomConnection } from './net';
-import type { Cosmetics } from '../shared/cosmetics';
+import { DEFAULT_COSMETICS, type Cosmetics } from '../shared/cosmetics';
 import {
   type Sticker, TAUNT_EMOTES, TAUNT_MIN_STEPS, biggestDetour, randomTaunt, wallImpact,
 } from '../shared/taunt';
@@ -131,7 +131,9 @@ export class LocalSession extends Base implements Session {
   constructor(readonly n: PlayerCount, cfg: LocalSeatConfig[], mode: 'bot' | 'hotseat') {
     super();
     this.seats = cfg.map((c) => ({
-      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, cos: c.cos, gm: c.gm,
+      name: c.name, kind: c.kind, level: c.level, connected: true, takeover: false, timeouts: 0, gm: c.gm,
+      cos: c.kind === 'bot' && c.level === 'champion'
+        ? { ...DEFAULT_COSMETICS, ...c.cos, skin: 'gojo' } : c.cos,
     }));
     const humans = cfg.map((c, i) => (c.kind === 'local' ? i : -1)).filter((i) => i >= 0);
     this.viewSeat = humans.length === 1 ? humans[0] : null;
@@ -271,7 +273,7 @@ export class LocalSession extends Base implements Session {
       const voice = voiceFor(this.seats[by].level);
       if (Date.now() - this.lastBotTalk < 2500 || Math.random() > BOT_TALK_ODDS[voice].gloat) return;
       this.lastBotTalk = Date.now();
-      this.emit({ k: 'emote', seat: by, e: Math.random() < 0.5 ? randomTaunt() : botLine('gloat', voice) });
+      this.emit({ k: 'emote', seat: by, e: !champ && Math.random() < 0.5 ? randomTaunt() : botLine('gloat', voice) });
       return;
     }
     const victim = hits.find((h) => h.added >= TAUNT_MIN_STEPS && this.seats[h.seat].kind === 'bot');
