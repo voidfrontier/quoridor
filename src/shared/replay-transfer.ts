@@ -1,8 +1,10 @@
 import { ALL_EMOTES } from './protocol';
+import { cleanCosmetics } from './cosmetics';
+import { titleName } from './achievements';
 import { isPhrase } from './quickchat';
 import { isSticker } from './taunt';
 import { cloneState, forfeit, newGame, play, type GameState } from './rules';
-import type { Replay } from './replay';
+import type { Replay, ReplayInfo } from './replay';
 
 export const lifetime = 30 * 86400000;
 export const maxBytes = 256 * 1024;
@@ -23,6 +25,14 @@ export async function readReplayBody(stream: ReadableStream<Uint8Array>) {
     }
     text += decoder.decode(value, { stream: true });
   }
+}
+
+// Use the same allowlist for links, uploads and public reads. Older seats lack a look.
+export function replaySeat({ bot, cos }: ReplayInfo['seats'][number], champion: boolean) {
+  if (!champion || !cos) return { bot };
+  const look = cleanCosmetics(cos);
+  if (titleName(cos.title)) look.title = cos.title;
+  return { bot, cos: look };
 }
 
 // Shared links and local Champion uploads are untrusted. Rebuild moves and
@@ -50,9 +60,10 @@ export function checkedReplay(r: Replay): Replay {
     (champion ? info.champion !== true || formation !== undefined : mode !== 'quick' && mode !== 'friends')
   )
     throw Error();
-  const seats = info.seats.map(({ bot }, i) => {
+  const seats = info.seats.map((seat, i) => {
+    const { bot } = seat;
     if (typeof bot !== 'boolean' || (champion && bot !== (i !== 0))) invalid();
-    return { bot };
+    return replaySeat(seat, champion);
   });
   const clean: Replay = {
     version: 2,

@@ -146,6 +146,28 @@ it('round trips Champion links and validates local uploads before writing D1', a
   sql.close();
 });
 
+it('keeps recorded Champion looks in links and public reads while dropping unknown fields', async () => {
+  const { request, sql, key } = setup();
+  const replay = champion();
+  const player = {
+    hat: 'party', wall: 'candy', dance: 'prism', skin: 'lava', outfit: 'scarf', wings: 'feather',
+    pet: 'jellypal', face: 'blush', title: 'leap2', aura: 'volt', trail: 'echo', spawn: 'portal', victory: 'nova',
+  };
+  const bot = { hat: 'classic', wall: 'classic', dance: 'classic', skin: 'gojo' };
+  replay.info.seats[0].cos = { ...player, private: 'hidden' };
+  replay.info.seats[1].cos = { ...bot, title: 'invalid', wings: 'invalid' };
+  const expected = [{ bot: false, cos: player }, { bot: true, cos: bot }];
+  const link = await packReplay(replay);
+  const path = '/' + crypto.randomUUID().replace(/^(.{14})4/, '$1b');
+  expect((await request(path, 'PUT', key, { replay, expires: replay.started + lifetime })).ok).toBe(true);
+  replay.info.seats[0].cos.skin = 'holo';
+  expect((await unpackReplay(link)).info.seats).toEqual(expected);
+  const [entry] = (await (await request()).json()).entries;
+  const published = await (await request('/' + entry.id)).json();
+  expect(published.info.seats).toEqual(expected);
+  sql.close();
+});
+
 it('accepts Champion dialogue only from the local bot in Share and Publish', async () => {
   const { request, sql, key } = setup();
   const replay = champion();

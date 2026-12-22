@@ -1,4 +1,4 @@
-import { checkedReplay, lifetime, readReplayBody } from '../shared/replay-transfer';
+import { checkedReplay, lifetime, readReplayBody, replaySeat } from '../shared/replay-transfer';
 import { replayProof } from './replay-proof';
 import type { Replay } from '../shared/replay';
 
@@ -17,7 +17,7 @@ function publicReplay(r: Replay): Replay {
       mode: r.info!.mode,
       formation: r.info!.formation,
       champion: r.info!.champion,
-      seats: r.info!.seats.map(({ bot }) => ({ bot })),
+      seats: r.info!.seats.map((seat) => replaySeat(seat, r.info?.mode === 'bot' && !!r.info.champion)),
     },
     events: r.events.map((e) => {
       if (e.t !== 'play') return e;
