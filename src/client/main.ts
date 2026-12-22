@@ -29,7 +29,7 @@ import { initBackground, openBackgroundPicker } from './bg';
 import { myPawn, openWardrobe, profileChip } from './wardrobe';
 import { equipped, initGm, isGm, level as xpLevel, onProgress, refreshJourney } from './progress';
 import { mountDailyJourney } from './journey';
-import { lobbyAvatar } from './lobby-avatar';
+import { avatarPortrait } from './avatar-portrait';
 import { maybeShowWhatsNew, openWhatsNew, whatsNewHasUnseen, type WhatsNewSource } from './whatsnew';
 
 initBackground();
@@ -488,7 +488,7 @@ function joinRoom(code: string, kind: MatchKind, opts: JoinOpts = {}) {
           : `<button class="btn small white" data-kick="${slot}">✕</button>`)
         : '';
       return `<div class="seat ${s.empty ? 'empty' : ''} ${i === seat ? 'me' : ''}">
-        ${lobbyAvatar(i, s)}
+        ${avatarPortrait(i, s)}
         <div class="name">${room.battle ? `<span class="team-label ${slot < 2 ? 'A' : 'B'}">${['A1', 'A2', 'B1', 'B2'][slot]}</span>` : ''}${s.empty ? `<span class="muted">${esc(room.matchmade ? s.name : 'Open seat')}</span>` : esc(s.name)}${i === seat ? ' (you)' : ''}<small style="display:block">${titleName(s.cos?.title)}</small></div>
         ${tags.join('')}${slotControls(room, slot, mySlot)}${controls}</div>`;
     }).join('');

@@ -1,4 +1,5 @@
-import type { CommunityEntry } from '../shared/community';
+import { decodePortrait, type CommunityEntry } from '../shared/community';
+import { avatarPortrait } from './avatar-portrait';
 import { track } from './analytics';
 import { supported, type Recording } from './recordings';
 import { duration } from './replay-model';
@@ -37,7 +38,7 @@ export function publicationButton(item: Partial<Recording>, refresh?: () => void
       !confirm(
         remove
           ? 'Remove this replay from Community Replays? Existing Share links stay active.'
-          : 'Publish player nicknames, moves and reactions for up to 30 days after the match? Confirm the players agree. Use this browser to unpublish. Clearing site data removes your controls.',
+          : 'Publish player nicknames, equipped pawn appearances, moves and reactions for up to 30 days after the match? Confirm the players agree. Use this browser to unpublish. Clearing site data removes your controls.',
       )
     )
       return;
@@ -56,7 +57,7 @@ export function publicationButton(item: Partial<Recording>, refresh?: () => void
         headers: { Authorization: 'Bearer ' + publishKey },
         body:
           !remove && item.replay && item.expires
-            ? JSON.stringify({ replay: item.replay, proof: item.proof, expires: item.expires })
+            ? JSON.stringify({ replay: item.replay, proof: item.proof, expires: item.expires, includePortraits: true })
             : undefined,
       });
       if (res.status === 404 || (!remove && [400, 409, 413, 429].includes(res.status))) {
@@ -118,7 +119,7 @@ export function gallery(list: HTMLElement, watch: (item: Recording) => void) {
         const { id, names, moves, ms, published } = entry;
         const card = el(`<article class="card">
           <header><strong>${entry.mode === 'bot' ? 'Vs Bot Champion · Local' : entry.team ? 'Team Battle' : entry.mode === 'friends' ? 'Friends' : 'Quick Match'}</strong><span class="tag">${names.length} players</span></header>
-          <div class="lineup">${names.map((name, i) => `<span><div class="avatar c${i}"></div>${esc(name)}</span>`).join('')}</div>
+          <div class="lineup">${names.map((name, i) => `<span>${avatarPortrait(i, { empty: false, cos: decodePortrait(entry.portraits?.[i]) })}${esc(name)}</span>`).join('')}</div>
           <p>${moves} moves · ${duration(ms)}</p><time class="muted">Published ${new Date(published).toLocaleString()}</time>
           <footer><button class="btn entry">▶ Watch</button></footer></article>`);
         const button = card.querySelector('button')!;

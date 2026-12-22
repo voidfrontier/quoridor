@@ -1,6 +1,7 @@
 import { checkedReplay, lifetime, readReplayBody, replaySeat } from '../shared/replay-transfer';
 import { replayProof } from './replay-proof';
 import type { Replay } from '../shared/replay';
+import { encodePortrait } from '../shared/community';
 
 function reply(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -80,6 +81,7 @@ export async function community(req: Request, db: D1Database) {
   if (req.body) {
     let replay: Replay;
     let expires: number;
+    let portraits: (string | null)[] | undefined;
     try {
       const input = await readReplayBody(req.body);
       expires = input.expires;
@@ -97,6 +99,13 @@ export async function community(req: Request, db: D1Database) {
           return missing();
         replay = publicReplay(input.replay);
       }
+      // Older clients did not include appearance in their publish consent.
+      // Only new explicit opt-in uploads expose a compact portrait summary.
+      if (input.includePortraits === true) {
+        const source = replay.info!.mode === 'bot' ? replay : input.replay;
+        const encoded = replay.names.map((_, i) => encodePortrait(source.info?.seats[i]?.cos));
+        if (encoded.some(Boolean)) portraits = encoded;
+      }
     } catch {
       return reply({ error: 'invalid_replay' }, 400);
     }
@@ -104,6 +113,7 @@ export async function community(req: Request, db: D1Database) {
       names: replay.names,
       mode: replay.info!.mode,
       team: !!replay.info!.formation,
+      ...(portraits ? { portraits } : {}),
       moves: replay.events.filter((e) => e.t === 'play').length,
       ms: replay.events.at(-1)?.ms ?? 0,
     };

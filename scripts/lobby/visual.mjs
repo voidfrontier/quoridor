@@ -5,6 +5,10 @@ import { chromium } from 'playwright';
 import { createServer } from 'vite';
 
 const output = 'lobby-results';
+const listEntries = [
+  {id: 'a', published: 1, names: ['GSP', 'Starlight'], moves: 44, ms: 116000, mode: 'quick', portraits: ['||140000', 'starlight-crown|1..starlight-wings..starlight-pal|']},
+  {id: 'b', published: 2, names: ['Legacy', 'Classic'], moves: 22, ms: 76000, mode: 'friends'},
+];
 const classic = { hat: 'classic', wall: 'classic', dance: 'classic' };
 const seat = (name, cos, empty = false) => ({
   name, cos, empty, bot: false, connected: !empty, takeover: false, timeouts: 0, undosLeft: 3,
@@ -40,6 +44,7 @@ try {
         if (url.origin !== origin) return route.abort();
         if (url.pathname.startsWith('/api/')) {
           apiRequests.push(url.pathname);
+          if (url.pathname === '/api/community') return route.fulfill({json: {entries: listEntries, more: false}});
           return route.fulfill({ status: 503, contentType: 'application/json', body: 'null' });
         }
         return route.continue();
@@ -58,7 +63,7 @@ try {
       });
       await page.goto(origin + '/?room=ABCDE', { waitUntil: 'domcontentloaded' });
       await page.locator('.seat').first().waitFor();
-      const portraits = page.locator('.seat .lobby-avatar');
+      const portraits = page.locator('.seat .static-avatar');
       assert.equal(await portraits.count(), 3);
       assert.equal(await portraits.nth(0).locator('svg').getAttribute('data-skin'), 'gojo');
       assert.equal(await portraits.nth(1).locator('svg').getAttribute('data-hat'), 'starlight-crown');
@@ -84,7 +89,7 @@ try {
       const sentCount = sent.length;
       socket.send(JSON.stringify({ t: 'room', room: room([seat('GSP', { ...classic, skin: 'lava' }), seat('Open seat', undefined, true)]) }));
       await page.waitForFunction(() => window.document.querySelectorAll('.seat').length === 2);
-      assert.equal(await page.locator('.lobby-avatar svg').getAttribute('data-skin'), 'lava');
+      assert.equal(await page.locator('.static-avatar svg').getAttribute('data-skin'), 'lava');
       assert.equal(await page.locator('.seat.empty .avatar.c1').count(), 1);
       await page.screenshot({ path: output + '/' + label + '-two.png', animations: 'disabled' });
       socket.send(JSON.stringify({ t: 'room', room: room([seat('Classic', classic), seat('Legacy', undefined)]) }));
@@ -94,6 +99,20 @@ try {
       assert.equal(sockets, 1);
       assert.equal(apiRequests.length, requestCount);
       assert.equal(sent.length, sentCount);
+      await page.locator('.toprow [data-act=back]').click();
+      await page.locator('[data-act=replays]').click();
+      await page.getByRole('button', {name: 'Community Replays'}).click();
+      await page.locator('.replay-list article').first().waitFor();
+      assert.equal(await page.locator('.replay-list article').count(), 2);
+      assert.equal(await page.locator('.lineup .static-avatar').count(), 2);
+      assert.equal(await page.locator('.lineup .static-avatar svg').first().getAttribute('data-skin'), 'gojo');
+      assert.equal(await page.locator('.lineup .static-avatar svg').nth(1).getAttribute('data-hat'), 'starlight-crown');
+      assert.equal(await page.locator('.replay-list article').nth(1).locator('.avatar').count(), 2);
+      assert.equal(apiRequests.filter(p => p.startsWith('/api/community')).length, 1);
+      assert.ok(await page.locator('.lineup .static-avatar').first().evaluate(node =>
+        [node, ...node.querySelectorAll('*')].every(el => window.getComputedStyle(el).animationName === 'none')));
+      await page.screenshot({ path: output + '/' + label + '-community.png', animations: 'disabled' });
+      assert.equal(apiRequests.filter(p => p.startsWith('/api/community')).length, 1);
       assert.deepEqual(errors, [], 'Uncaught browser errors');
       console.log('Lobby static cosmetics ' + label + ': passed');
     } catch (error) {
