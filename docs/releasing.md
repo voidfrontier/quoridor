@@ -14,6 +14,19 @@
 
 Locally: `npm run lint`, `npm run lint:fix`, `npm run format` (Prettier, not enforced in CI yet).
 
+## Static asset checks after deployment
+
+Before the first release with selective purge, add two secrets to the GitHub `prod` environment.
+
+- `CLOUDFLARE_ZONE_ID` is the zone ID for the domain hosting `VITE_SITE_URL`. The Cloudflare account ID is a different value.
+- `CLOUDFLARE_PURGE_TOKEN` is a separate API token with **Zone → Cache Purge → Purge** scoped to that zone only. Keep the deploy token unchanged. See [Cloudflare single-file purge](https://developers.cloudflare.com/cache/how-to/purge-cache/purge-by-single-file/).
+
+After Wrangler deploys, one request purges only `/`, `/index.html`, `/sw.js`, `/manifest.webmanifest` and `/whatsnew.json` on the configured game origin. Missing secrets or a rejected purge produce a warning. Verification still runs. There is no purge on CI or dry runs.
+
+The job compares the live root HTML with the build's startup filenames, checks the service worker version, and checks HTTP status and MIME types of the JS and CSS using HEAD. It retries failed checks after 5 and 15 seconds. Persistent failure stops publication of the Git tag and GitHub release. **Wrangler has already deployed at this point.** Check the failing URL, Cloudflare rules, and deploy version before retrying. The check does not roll back production.
+
+For local recovery testing run `npm run build`, install Playwright Chromium, then run `node scripts/check-boot-recovery.mjs`. The browser uses intercepted localhost requests. A failing entry module triggers one automatic reload per tab until a successful load. If session storage is blocked, the manual Retry button remains available. The recovery code cannot run in an older HTML document that predates this change.
+
 ## Unreleased changelog
 
 For a player-facing PR to `main`, add a single-line bullet under `## Unreleased` at the top of
