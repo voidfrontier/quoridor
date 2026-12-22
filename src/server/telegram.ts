@@ -12,7 +12,7 @@ export interface QueuePlayer {
   telegramId?: number;
 }
 
-type Update = { text: string; button?: string; url?: string };
+type Update = { text: string; button?: string; url?: string; roomCode?: string };
 
 export function telegramEnabled(env: TelegramEnv) {
   return !!(
@@ -49,7 +49,8 @@ export class QueueNotice {
     if (this.id) this.save?.(this.id);
     const next: Update = code
       ? {
-          text: `🟢 Matched · ${mode}\n${names}`,
+          text: `🟢 Matched · ${mode}\n${names}\nRoom code: ${code}`,
+          roomCode: code,
           button: 'Spectate',
           url: `${site}/?room=${encodeURIComponent(code)}&watch=1`,
         }
@@ -78,7 +79,16 @@ export class QueueNotice {
             message_id: this.id,
             text: sent.text,
             link_preview_options: { is_disabled: true },
-            reply_markup: { inline_keyboard: sent.url ? [[{ text: sent.button, url: sent.url }]] : [] },
+            reply_markup: {
+              inline_keyboard: sent.url
+                ? [
+                    [
+                      { text: sent.button, url: sent.url },
+                      ...(sent.roomCode ? [{ text: 'Copy Code', copy_text: { text: sent.roomCode } }] : []),
+                    ],
+                  ]
+                : [],
+            },
           }),
         });
         if (!response.ok) throw new Error();

@@ -34,6 +34,8 @@ Workflow memasang kedua nilai sebagai [Cloudflare Worker secrets](https://develo
 
 ## 4. Uji setelah deploy
 
+Saat pesan berubah menjadi **Matched**, tekan **Copy Code** untuk menyalin kode saja. Buka PWA → **Play with Friends**, tempel kode room, lalu tekan **Watch**. Jika tombol salin tidak muncul, gunakan kode yang tertulis di pesan. **Spectate** tetap membuka pertandingan lewat tautan. Kode baru tersedia setelah room terbentuk.
+
 1. Gunakan browser atau profil kedua tanpa GM. Mulai Quick Match 1v1 saat antrean kosong. Pastikan pesan masuk dan menunjukkan 1/2.
 2. Tekan **Quick Match** dari perangkat GM. Pastikan game membuka mode yang sama dan pesan berubah menjadi **Matched** dengan tombol **Spectate**. Browser internal Telegram bisa memiliki profil berbeda. Buka tautan di browser tempat GM sudah aktif untuk memakai identitas tersebut.
 3. Ulangi dengan 4 pemain biasa dan Team Battle. Cek jumlah pemain berubah pada pesan yang sama. Batalkan semua pencarian sebelum pertandingan terbentuk dan pastikan tombol hilang.
