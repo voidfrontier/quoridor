@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## [1.11.12](https://github.com/voidfrontier/quoridor/compare/v1.11.11...v1.11.12) (2026-12-22)
+
+### Features
+
+- **telegram:** copy the room code from matched alerts ([d94d2df](https://github.com/voidfrontier/quoridor/commit/d94d2dfff48f7eff6c429ee622b81f04d16d318a))
+
 ## [1.11.11](https://github.com/voidfrontier/quoridor/compare/v1.11.10...v1.11.11) (2026-12-22)
 
 ### Features
