@@ -48,7 +48,7 @@ const SEAT_COLORS = COLORS.map(hex);
 
 export interface BoardCallbacks {
   onAction(a: Action): void;
-  onInvalid(): void;
+  onInvalid(action: Action['type']): void;
 }
 
 /** Stops every GSAP tween on a display object, its scale and all its children. */
@@ -1361,7 +1361,7 @@ export class BoardView {
       this.clearHover();
       this.cb.onAction({ type: 'wall', ...w });
     } else {
-      this.cb.onInvalid();
+      this.cb.onInvalid('wall');
       this.flashGhost();
     }
   }
@@ -1564,7 +1564,7 @@ export class BoardView {
 
     const groove = this.wallMode ? this.orient : (touch ? null : this.grooveAt(p.x, p.y));
     if (groove) {
-      if (s.wallsLeft[seat] <= 0) { this.cb.onInvalid(); return; }
+      if (s.wallsLeft[seat] <= 0) { this.cb.onInvalid('wall'); return; }
       if (!this.wallMode) this.orient = groove;
       const w = this.anchorAt(p.x, p.y, groove);
       if (touch) {
@@ -1585,7 +1585,7 @@ export class BoardView {
         this.clearHover();
         this.cb.onAction({ type: 'wall', ...w });
       } else {
-        this.cb.onInvalid();
+        this.cb.onInvalid('wall');
         this.flashGhost();
       }
       return;
@@ -1597,7 +1597,7 @@ export class BoardView {
       this.clearHover();
       this.cb.onAction({ type: 'move', x: c.x, y: c.y });
     } else if (!(s.pawns[seat].x === c.x && s.pawns[seat].y === c.y)) {
-      this.cb.onInvalid();
+      this.cb.onInvalid('move');
       const pw = this.pawns[seat];
       gsap.fromTo(pw.body, { x: -6 }, { x: 0, duration: 0.3, ease: 'elastic.out(1, 0.2)' });
     }

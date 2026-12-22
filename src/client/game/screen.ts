@@ -13,8 +13,10 @@ import { evolutionStage } from '../../shared/evolution';
 import { pawnSvg } from './looks';
 import { type Action, type GameState, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
-import { track } from '../analytics';
+import { analyticsEnabled, track } from '../analytics';
 import { MatchAnalytics } from '../match-analytics';
+import { MatchLifecycle, type RematchSource } from '../match-lifecycle';
+import { uuid } from '../guest';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import { watch } from '../replay';
 import { share } from '../replay-pages';
@@ -79,6 +81,7 @@ export class GameScreen {
   // Analytics bookkeeping for the current match.
   private matchStart = 0;
   private readonly matchAnalytics = new MatchAnalytics();
+  private readonly matchLifecycle = new MatchLifecycle();
   private offlineSince: number | null = null;
   private emotes = 0;
   private myTimeouts = 0;
@@ -132,7 +135,10 @@ export class GameScreen {
     const wrap = this.root.querySelector<HTMLElement>('.boardwrap')!;
     this.board = new BoardView(wrap, {
       onAction: (a) => this.act(a),
-      onInvalid: () => { sfx.invalid(); buzz([20, 40, 20]); },
+      onInvalid: (action) => {
+        this.matchLifecycle.invalid(action);
+        sfx.invalid(); buzz([20, 40, 20]);
+      },
     });
     this.board.onDanger = (seat, steps) => this.onDanger(seat, steps);
     this.board.onPendingChange = (w) => {
@@ -152,7 +158,12 @@ export class GameScreen {
       this.onButton(b.dataset.act!);
     });
     window.addEventListener('keydown', this.keyHandler);
-    this.off = this.s.on((e) => { this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e))); });
+    this.off = this.s.on((e) => {
+      // Observe authoritative accepted actions immediately rather than waiting behind
+      // animation promises. This preserves the first-action and checkpoint timing.
+      this.observeLifecycle(e);
+      this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e)));
+    });
 
     this.board.setViewSeat(this.s.viewSeat, n, this.s.state.formation);
     this.board.setLooks(this.looks());
@@ -218,10 +229,11 @@ export class GameScreen {
       humans: s.seats.length - bots.length,
       bots: bots.length,
       bot_levels: [...new Set(bots.map((b) => b.level ?? 'medium'))].sort(),
+      ...this.matchLifecycle.props,
     };
   }
 
-  private beginMatch() {
+  private beginMatch(rematch = false) {
     this.announcedOut = false;
     this.resigned = false;
     // A rematch may follow a level-up: rebuild the panel so new emotes show.
@@ -234,7 +246,41 @@ export class GameScreen {
     this.undosAccepted = 0;
     this.myTimeouts = 0;
     this.tookOver = false;
-    if (this.matchAnalytics.active) track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
+    if (this.matchAnalytics.active) {
+      if (analyticsEnabled) {
+        try {
+          const st = this.s.state;
+          this.matchLifecycle.begin(uuid(), performance.now(), st.ply, st.n,
+            rematch ? 'rematch' : st.ply > 0 ? 'rejoin' : 'initial');
+        } catch { /* analytics must not prevent a game starting */ }
+      }
+      track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
+    }
+  }
+
+  private observeLifecycle(e: SessionEvent) {
+    if (!analyticsEnabled || this.destroyed || !this.matchAnalytics.active || this.s.watching) return;
+    try {
+      if (e.k === 'played') {
+        const seat = this.s.seats[e.seat];
+        const local = this.s.viewSeat === null ? seat?.kind === 'local' : e.seat === this.s.viewSeat;
+        const { first, progress } = this.matchLifecycle.played(
+          e.before.ply, e.a.type, local, e.auto || !!seat?.takeover, performance.now(),
+        );
+        if (first) track('match_first_action', { ...this.matchProps(), ...first });
+        if (progress) track('match_progress', { ...this.matchProps(), ...progress });
+      } else if (e.k === 'error') {
+        this.matchLifecycle.rejected(e.code);
+      }
+    } catch { /* gameplay must not depend on diagnostics */ }
+  }
+
+  private requestRematch(source: RematchSource) {
+    if (analyticsEnabled && !this.s.watching) {
+      const request = this.matchLifecycle.requestRematch(source, performance.now());
+      if (request) track('rematch_requested', { ...this.matchProps(), ...request });
+    }
+    this.s.rematch();
   }
 
   private endMatch(how: 'finished' | 'abandoned') {
@@ -243,11 +289,13 @@ export class GameScreen {
     const terminal = this.matchAnalytics.finish(how, st, me, this.resigned);
     if (!terminal) return;
     const { event, ...outcome } = terminal;
+    this.matchLifecycle.finish(outcome.outcome, performance.now());
     const w = st.winner;
     const winner = w === null ? undefined : this.s.seats[w];
     track(event, {
       ...this.matchProps(),
       ...outcome,
+      ...this.matchLifecycle.summary,
       winner_kind: winner ? (winner.kind === 'bot' ? 'bot' : 'human') : undefined,
       winner_bot_level: winner?.kind === 'bot' ? winner.level : undefined,
       knocked_out: me !== null && st.out[me],
@@ -289,7 +337,7 @@ export class GameScreen {
       }
       case 'sync':
         // A sync to a fresh board is a rematch: close the old match, open a new one.
-        if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchAnalytics.active) this.beginMatch();
+        if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchAnalytics.active) this.beginMatch(true);
         this.closeOverlay();
         this.board.setViewSeat(this.s.viewSeat, this.s.state.n, this.s.state.formation);
         this.board.setLooks(this.looks());
@@ -591,10 +639,10 @@ export class GameScreen {
       case 'taunt': this.sendTaunt(); break;
       case 'aim-cancel': this.stopAiming(); break;
       case 'menu': this.confirmLeave(); break;
-      case 'replay': if (this.s.recording) watch(this.s.recording, this.s); break;
+      case 'replay': if (this.s.recording) watch(this.s.recording, this.s, () => this.requestRematch('replay')); break;
       case 'rematch':
         sfx.click();
-        this.s.rematch();
+        this.requestRematch('results');
         if (this.s.mode === 'local') this.closeOverlay();
         else this.updateResults();
         break;

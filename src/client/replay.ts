@@ -66,7 +66,7 @@ function description(r: Replay, e: RecordedEvent) {
   }
 }
 
-export function watch(item: Recording, session?: Session) {
+export function watch(item: Recording, session?: Session, onRematch?: () => void) {
   const { replay: r } = item;
   const { states, move, takeover, step } = replayIndex(r);
   const n = r.events.length;
@@ -438,7 +438,7 @@ export function watch(item: Recording, session?: Session) {
       <button class="btn small green">Join rematch</button><button class="btn small ghost">Dismiss</button></aside>`);
     invite.querySelector<HTMLButtonElement>('.green')!.onclick = () => {
       leave();
-      session.rematch();
+      if (onRematch) onRematch(); else session.rematch();
     };
     invite.querySelector<HTMLButtonElement>('.ghost')!.onclick = () => {
       dismissed = key;
