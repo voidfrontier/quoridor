@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Live Games** now shows new room-code games once play starts. Hosts can turn off “Show in Live Games” in the lobby to keep a game private. ([#73](https://github.com/voidfrontier/quoridor/pull/73), [4dbcc55](https://github.com/voidfrontier/quoridor/commit/4dbcc555c697b4bf20734181b60cf06b425a8ec0))
+
 ## [1.11.10](https://github.com/voidfrontier/quoridor/compare/v1.11.9...v1.11.10) (2026-12-22)
 
 ### Bug Fixes
