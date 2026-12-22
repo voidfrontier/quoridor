@@ -11,6 +11,16 @@ import { parseLocker } from '../src/client/collection';
 import { accents } from '../src/client/game/effects';
 
 describe('Wardrobe effects', () => {
+  it.each([
+    ['gojo', 40],
+    ['sukuna', 45],
+  ] as const)('locks %s until level %i without losing saved outfits', (skin, level) => {
+    const slot = parseLocker({ slots: [{ ...DEFAULT_COSMETICS, skin }] }).slots[0];
+    expect(slot?.skin).toBe(skin);
+    expect(cleanEffects({ ...slot }, 1)).toEqual({});
+    expect(cleanEffects({ ...slot }, level - 1)).toEqual({});
+    expect(cleanEffects({ ...slot }, level)).toEqual({ skin });
+  });
   it.each(effects)('validates and draws $id at its unlock level', ({ kind, id, level }) => {
     const look = { [kind]: id };
     expect(cleanEffects(look, level - 1)).toEqual({});

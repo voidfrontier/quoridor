@@ -294,8 +294,8 @@ export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; le
 export const effects: CosmeticItem[] = [
   { kind: 'aura', id: 'orbit-blue', name: 'Azure Orbit', level: 1 },
   { kind: 'aura', id: 'rift-red', name: 'Crimson Rift', level: 1 },
-  { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 1 },
-  { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 1 },
+  { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 40 },
+  { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 45 },
   {kind:'skin', id:'galaxy-skin',name:'Galaxy',level:32},
   {kind:'skin', id:'lava',name:'Lava',level:29},
   {kind:'skin', id:'holo',name:'Hologram',level:18},
