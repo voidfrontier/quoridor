@@ -29,6 +29,12 @@ For local recovery testing run `npm run build`, install Playwright Chromium, the
 
 In **Actions → Release & Deploy → Summary**, check **Deployment checks**. The **Cache purge** row reports **Accepted (5 URLs)** only when Cloudflare confirms the request. This does not measure propagation at every edge. **Skipped** means missing credentials and **Failed** means the purge could not be confirmed. The four asset checks show the last verification attempt, including any failed or unattempted checks. The **Purge game shell and verify deployment** step also logs the acceptance and URL count.
 
+An HTTP 403 with [Cloudflare's challenge marker](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/) (`cf-mitigated: challenge`) stops automated checks with a warning. The report marks the challenged resource **Unverified** and untouched checks **Not run**. Check the release in a browser. A plain 403, missing asset, wrong MIME type or mismatched build still fails after retries. A challenge cannot override another failure in the same batch or an earlier unresolved failure.
+
+### Finish run 34 without deploying again
+
+After merging the recovery PR, run **Release & Deploy** from **main** with **sync-v1.11.13**. Use **Preview only** to check notes without publishing. For the actual sync leave preview unchecked. This path verifies the release files for the already deployed build `1.11.13-833cce2196`, tags the version commit and publishes GitHub notes. It skips Wrangler, migrations, cache purge and version bumps. It refuses to move an existing tag. If a tag exists but GitHub Release creation failed, retry the same option. Confirm the tag and release exist before the next patch.
+
 ## Unreleased changelog
 
 For a player-facing PR to `main`, add a single-line bullet under `## Unreleased` at the top of
