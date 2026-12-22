@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- Beat a GM in a 1v1 Quick Match to earn the Kingslayer badge, GM Slayer title, Royal Tyrant pet and 500 bonus XP once. Rematches do not count. ([c27b52a](https://github.com/voidfrontier/quoridor/commit/c27b52a13f55673e36a9e3aae6eb6e1a70ee9464))
+
 ## [1.11.13](https://github.com/voidfrontier/quoridor/compare/v1.11.12...v1.11.13) (2026-12-22)
 
 ### Bug Fixes
