@@ -14,10 +14,27 @@ const CACHE = 'qp-' + VERSION;
 const FONT_CACHE = 'qp-fonts';
 const NAV_TIMEOUT_MS = 4000;
 
+function validAsset(path, response) {
+  if (!response.ok || response.redirected) return false;
+  const type = (response.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (/\.m?js$/i.test(path)) return /^(text|application)\/(java|ecma)script$/.test(type);
+  if (path.endsWith('.css')) return type === 'text/css';
+  return path === '/' ? type === 'text/html' : type !== 'text/html';
+}
+
+async function precache() {
+  // addAll accepts 200 HTML fallbacks for missing modules. Check before writing.
+  const entries = await Promise.all(PRECACHE.map(async (path) => {
+    const response = await fetch(path, { cache: 'reload' });
+    if (!validAsset(path, response)) throw new Error('Invalid precache response: ' + path);
+    return [path, response];
+  }));
+  const cache = await caches.open(CACHE);
+  await Promise.all(entries.map(([path, response]) => cache.put(path, response)));
+}
+
 self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(PRECACHE.map((u) => new Request(u, { cache: 'reload' })))),
-  );
+  e.waitUntil(precache());
   // The first install has nothing to replace, so it can start right away.
   if (!self.registration.active) self.skipWaiting();
 });
@@ -31,7 +48,7 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('qp-') && k !== CACHE && k !== FONT_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -44,10 +61,10 @@ function neverCache(url) {
 async function navigate(req) {
   const cache = await caches.open(CACHE);
   try {
-    const net = fetch(req);
+    const net = fetch(req, { cache: 'no-cache' });
     const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), NAV_TIMEOUT_MS));
     const res = await Promise.race([net, timeout]);
-    if (res.ok) cache.put('/', res.clone());
+    if (validAsset('/', res)) cache.put('/', res.clone());
     return res;
   } catch {
     // Offline or a very slow connection: the cached shell still runs Vs Bot and Pass & Play.
@@ -59,8 +76,9 @@ async function navigate(req) {
 async function cacheFirst(req, cacheName, store) {
   const cache = await caches.open(cacheName);
   const hit = await cache.match(req);
-  if (hit) return hit;
-  const res = await fetch(req);
+  if (hit && store(hit)) return hit;
+  if (hit) await cache.delete(req);
+  const res = await fetch(req, hit ? { cache: 'reload' } : undefined);
   if (store(res)) cache.put(req, res.clone());
   return res;
 }
@@ -80,5 +98,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(navigate(req));
     return;
   }
-  e.respondWith(cacheFirst(req, CACHE, (r) => r.ok && url.pathname.startsWith('/assets/')));
+  if (url.pathname.startsWith('/assets/')) {
+    e.respondWith(cacheFirst(req, CACHE, (r) => validAsset(url.pathname, r)));
+  } else {
+    e.respondWith(caches.open(CACHE).then(async (cache) => (await cache.match(req)) || fetch(req)));
+  }
 });

@@ -4,6 +4,49 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
   <meta name="theme-color" content="#6c3cff" />
+  <script>
+    // Run before Vite's entry module, even if that module never evaluates.
+    (() => {
+      const key = 'qp.bootRetry';
+      let failed = false;
+      async function clearBadModules() {
+        for (const name of await caches.keys()) {
+          if (!name.startsWith('qp-') || name === 'qp-fonts') continue;
+          const cache = await caches.open(name);
+          for (const request of await cache.keys()) {
+            const url = new URL(request.url);
+            if (url.origin !== location.origin || !/^\/assets\/.*\.m?js$/.test(url.pathname)) continue;
+            const response = await cache.match(request);
+            if (response && !/^(text|application)\/(java|ecma)script(?:;|$)/i.test(response.headers.get('content-type') || '')) {
+              await cache.delete(request);
+            }
+          }
+        }
+      }
+      window.addEventListener('error', async (event) => {
+        const script = event.target;
+        if (failed || !(script instanceof HTMLScriptElement) || script.type !== 'module' ||
+            !script.src.startsWith(location.origin + '/assets/')) return;
+        failed = true;
+        if (document.readyState === 'loading') {
+          await new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }));
+        }
+        const dialog = document.getElementById('boot-error');
+        dialog.oncancel = (event) => event.preventDefault();
+        dialog.querySelector('button').onclick = () => location.reload();
+        dialog.showModal();
+        try {
+          if (sessionStorage.getItem(key)) return;
+          sessionStorage.setItem(key, '1');
+        } catch { return; }
+        await Promise.race([clearBadModules().catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))]);
+        location.reload();
+      }, true);
+      window.addEventListener('load', () => {
+        if (!failed) try { sessionStorage.removeItem(key); } catch {}
+      }, { once: true });
+    })();
+  </script>
   <title>Quoridor Party – Play the Quoridor board game online, free</title>
   <meta name="description" content="Quoridor Party is a free, bouncy Quoridor board game for phones and desktops. Play friends online with a room code, get matched with randoms, pass &amp; play, or beat the bot. 2–4 players, no signup." />
   <link rel="canonical" href="%SITE_URL%/" />
@@ -63,6 +106,11 @@
 <body>
   <div id="bg" aria-hidden="true"></div>
   <main id="app"></main>
+  <dialog id="boot-error" style="margin:auto;border:0;border-radius:20px;padding:24px;max-width:min(90vw,360px);text-align:center;color:#292249;background:white;font:16px/1.5 system-ui">
+    <strong style="font-size:21px">Game couldn’t load</strong>
+    <p style="margin:12px 0 20px">Check your connection and try again. Your saved progress is still on this device.</p>
+    <button style="font:inherit;font-weight:bold;background:#6231da;color:white;padding:10px 36px;border:0;border-radius:24px;cursor:pointer">Retry</button>
+  </dialog>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="/src/client/main.ts"></script>
 </body>
