@@ -14,6 +14,10 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
 - **Guests only:** a nickname and a random id stored in the browser. Rated online matches feed a shared Elo leaderboard.
 
+## Daily Journey
+
+Open the Daily Journey card on the menu to check in, track your login streak, and complete rotating daily quests. Any two quests earn a daily XP bonus; all three earn an extra bonus. Complete the daily goal on 7, 14 and 30 days to collect Starlight Pal, Starlight Wings and Starlight Crown. Earned collection days never reset when a streak ends. Progress and rewards stay in this browser and work offline; they are not verified competitive entitlements. See [the Daily Journey guide](docs/daily-journey.md) for reward rules and development guidance.
+
 ## 2v2 Team Battle
 
 Choose **Quick Match** or **Play with Friends**, then **4 Players → 2v2 Team Battle**.

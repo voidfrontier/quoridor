@@ -84,6 +84,8 @@ export interface RoomView {
   seats: SeatView[];
   hostSeat: number;
   game: GameState | null;
+  /** Opaque round identity; optional for rooms that began before this protocol field. */
+  roundId?: string;
   /** Epoch ms when the current turn times out (null when not timed). */
   turnDeadline: number | null;
   /** Server clock, for client offset correction. */

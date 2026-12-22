@@ -23,12 +23,16 @@ export const accessories: CosmeticItem[] = [
   { kind:'wings', id:'saturn',name:'Saturn',level:35 },
   { kind:'pet', id:'boo',name:'Boo',level:17 },
   { kind:'pet', id:'luna-pet',name:'Luna',level:36 },
+  { kind: 'pet', id: 'starlight-pal', name: 'Starlight Pal', level: 1, journeyDays: 7 },
+  { kind: 'wings', id: 'starlight-wings', name: 'Starlight Wings', level: 1, journeyDays: 14 },
 ];
 
-export function cleanAccessories(raw: Record<string, unknown>, level = Infinity): Accessories {
+/** With no progression arguments this validates catalog IDs for wire/storage, not entitlement. */
+export function cleanAccessories(raw: Record<string, unknown>, level = Infinity, journeyDays = level === Infinity ? Infinity : 0): Accessories {
   const result: Accessories = {};
   for (const key of slots) {
-    const item = accessories.find(i => i.kind === key && i.id === raw[key] && i.level <= level);
+    const item = accessories.find(i => i.kind === key && i.id === raw[key]
+      && (i.journeyDays === undefined ? i.level <= level : i.journeyDays <= journeyDays));
     if (item) result[key] = item.id;
   }
   return result;
@@ -62,6 +66,21 @@ const gold = '#ffcb44', pink = '#ff5179', mint = '#5bf3cf';
 
 // Wings use one half, mirrored by both renderers. Keep all art inside the cell.
 const art: Record<string, Shape[]> = {
+  // A tiny star-shaped companion and matching half-wing, in the Starlight set's
+  // jewel-purple, gold and cyan. Shared by the board and SVG wardrobe previews.
+  'starlight-pal': [
+    path('M32 -3 L36 5 L44 8 L39 14 L40 21 L32 18 L24 21 L25 14 L20 8 L28 5 Z', '#ffd77a'),
+    path('M23 9 L28 7 L32 -1 L32 6 L28 12 Z', '#fff2bb'),
+    path('M28 18 L32 16 L36 18', '#a966dc'),
+    ...eyes, dot(28, 15, 1.7, '#f78aba'), dot(37, 15, 1.7, '#f78aba'),
+  ],
+  'starlight-wings': [
+    path('M20 9 Q27 -10 43 -24 L40 -7 L45 -2 L34 11 L21 13 Z', '#8666d7'),
+    path('M23 9 L41 -21 L34 -5 L31 5 Z', '#abedff'),
+    path('M25 12 L37 3 L34 11 Z', '#f6c7ff'),
+    gem(32, -3, 5, '#ffd77a'),
+    dot(37, -11, 1.6, '#fff8e0'),
+  ],
   'star-eyes': [-10,10].flatMap(x=>[
     dot(x,-12,7,ink), { k:'poly' as const,fill:gold,p:Array.from({length:10},(_,i)=>{
       const a=i*Math.PI/5-Math.PI/2,r=i%2?2.9:6.5;

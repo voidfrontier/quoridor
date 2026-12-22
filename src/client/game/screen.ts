@@ -1244,7 +1244,7 @@ export class GameScreen {
   };
 
   /** XP for the game this device just finished, or null when it doesn't count. */
-  private awardXp() {
+  private async awardXp() {
     const s = this.s, st = s.state;
     if (s.watching || this.resigned || st.winner === null) return null;
     const humansHere = s.seats.filter((x) => x.kind === 'local').length;
@@ -1254,20 +1254,25 @@ export class GameScreen {
     const hardest = bots.map((b) => b.level ?? 'medium').sort((a, b) => rank[b] - rank[a])[0];
     const me = s.viewSeat;
     const mode = s.mode === 'online' ? 'online' : me !== null && bots.length ? 'bot' : 'hotseat';
-    const res = awardGame({
+    // Capture the stable round, mode and outcome before waiting for the local progress lock.
+    // Existing XP behavior is preserved for legacy or knocked-out games, but those
+    // without a stable eligible result cannot contribute to Daily Journey.
+    const props = this.matchProps();
+    const roundId = me !== null && st.out[me] ? null : s.roundId;
+    const res = await awardGame({
       mode, won: me !== null && won(st, me), players: st.n, botLevel: hardest, rounds: Math.ceil(st.ply / st.n),
-    });
+    }, roundId);
     if (res.gained) {
-      track('xp_gained', { ...this.matchProps(), xp: res.gained, level: res.levelAfter, leveled_up: res.levelAfter > res.levelBefore });
+      track('xp_gained', { ...props, xp: res.gained, level: res.levelAfter, leveled_up: res.levelAfter > res.levelBefore });
     }
-    for (const u of res.unlocked) track('cosmetic_unlocked', { kind: u.kind, item: u.id, level: u.level });
+    for (const u of res.unlocked) track('cosmetic_unlocked', { kind: u.kind, item: u.id, level: u.level, from: u.journeyDays ? 'journey' : 'xp' });
     return res;
   }
 
   private showResults() {
     const counted = this.matchAnalytics.active;
     this.endMatch('finished');
-    const xp = counted ? this.awardXp() : null;
+    const xp = counted ? this.awardXp().catch(() => null) : Promise.resolve(null);
     const st = this.s.state;
     const w = st.winner!;
     const me = this.s.viewSeat;
@@ -1319,7 +1324,9 @@ export class GameScreen {
       if (this.overlay !== overlay) return;
       overlay.style.opacity = '1';
       overlay.querySelector('victory-preview')?.removeAttribute('hidden');
-      if (xp?.gained) playXp(overlay.querySelector<HTMLElement>('.xp-slot')!, xp);
+      void xp.then(res => {
+        if (!this.destroyed && this.overlay === overlay && res?.gained) playXp(overlay.querySelector<HTMLElement>('.xp-slot')!, res);
+      });
     }, 1500);
     this.root.appendChild(this.overlay);
     this.updateResults();

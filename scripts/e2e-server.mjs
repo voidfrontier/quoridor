@@ -43,6 +43,7 @@ async function privateRoom2p() {
   a.send({ t: 'ping' });
   ok(Number.isFinite((await a.wait(m => m.t === 'pong')).now), 'legacy ping returns server time');
   ok(wa.seat === 0 && wa.room.hostSeat === 0, 'alice seat 0 host');
+  ok(wa.room.roundId === undefined, 'lobby has no round identity');
   ok(wa.room.seats[0].cos?.hat === 'crown' && wa.room.seats[0].cos?.wall === 'neon'
     && wa.room.seats[0].cos?.dance === 'rocket', 'alice cosmetics and dance shown to the room');
   const b = client(`/api/rooms/${r.code}/ws?pid=${p2}&name=Bob&cos=hacker.x`);
@@ -55,6 +56,8 @@ async function privateRoom2p() {
   a.send({ t: 'start' });
   const st = await b.wait((m) => m.t === 'room' && m.room.phase === 'playing');
   ok(st.room.game.turn === 0 && st.room.turnDeadline > Date.now(), 'game started with timer');
+  const roundId = st.room.roundId;
+  ok(typeof roundId === 'string' && /^[0-9a-f-]{36}$/.test(roundId), 'game receives an opaque round identity');
   // Out-of-turn and illegal moves
   b.send({ t: 'action', a: { type: 'move', x: 4, y: 1 }, ply: 0 });
   ok((await b.wait((m) => m.t === 'error')).code === 'not_your_turn', 'out of turn rejected');
@@ -63,6 +66,7 @@ async function privateRoom2p() {
   a.send({ t: 'action', a: { type: 'move', x: 4, y: 7 }, ply: 0 });
   const pl = await b.wait((m) => m.t === 'played');
   ok(pl.seat === 0 && pl.room.game.pawns[0].y === 7, 'legal move broadcast');
+  ok(pl.room.roundId === roundId, 'accepted moves preserve round identity');
   b.send({ t: 'action', a: { type: 'wall', x: 3, y: 6, o: 'h' }, ply: 1 });
   const pw = await a.wait((m) => m.t === 'played' && m.seat === 1);
   ok(pw.a.type === 'wall' && pw.room.game.wallsLeft[1] === 9, 'wall placed');
@@ -91,6 +95,7 @@ async function privateRoom2p() {
   const a2 = client(`/api/rooms/${r.code}/ws?pid=${p1}&name=Alice`);
   const wa2 = await a2.wait((m) => m.t === 'welcome');
   ok(wa2.seat === 0 && wa2.room.seats[0].connected && wa2.room.game.ply === 2, 'reconnected to same seat');
+  ok(wa2.room.roundId === roundId, 'reconnect preserves round identity');
   // A third player can't take a seat in a running game: they watch instead
   const c = client(`/api/rooms/${r.code}/ws?pid=${pid()}&name=Eve`);
   const wc = await c.wait((m) => m.t === 'welcome');
@@ -100,6 +105,7 @@ async function privateRoom2p() {
   b.send({ t: 'leave' });
   const end = await a2.wait((m) => m.t === 'room' && m.room.phase === 'ended');
   ok(end.room.game.winner === 0, 'forfeit gives win');
+  ok(end.room.roundId === roundId, 'terminal result retains round identity');
   const saved = await a2.wait(m => m.t === 'replay');
   ok(saved.replay.version === 2 && saved.replay.info.mode === 'friends'
     && saved.replay.info.seats[0].cos.hat === 'crown', 'replay preserves starting cosmetics and mode');
@@ -131,6 +137,8 @@ async function teamBattle() {
   a.send({ t: 'start' });
   const started = await Promise.all(players.map(p => p.wait(m => m.t === 'welcome' && m.room.phase === 'playing')));
   ok(started.map(m => m.seat).join() === '2,3,0,1', 'team seat mapping');
+  const roundId = started[0].room.roundId;
+  ok(typeof roundId === 'string' && started.every(m => m.room.roundId === roundId), 'team players receive the same round identity');
   c.send({ t: 'mark', target: { type: 'pawn', seat: 1 } });
   await d.wait(m => m.t === 'marks' && m.marks.length === 1);
   const order = [c, d, a, b];
@@ -143,10 +151,12 @@ async function teamBattle() {
   }
   const end = await a.wait(m => m.t === 'played' && m.room.phase === 'ended');
   ok(end.room.game.winner === 0 && end.room.game.formation === 'Parallel', 'parallel team finishes');
+  ok(end.room.roundId === roundId, 'team result retains round identity');
   ok(!a.msgs.some(m => m.t === 'marks' && m.marks.length), 'opponents never receive team targets');
   for (const p of players) p.send({ t: 'rematch' });
   const next = await a.wait(m => m.t === 'room' && m.room.game?.turn === 1 && m.room.game.ply === 0);
   ok(next.room.game.formation === 'Parallel' && next.room.seats[2].name === 'Alpha', 'rematch retains formation and team');
+  ok(typeof next.room.roundId === 'string' && next.room.roundId !== roundId, 'rematch gets a new round identity');
   for (const p of players) p.ws.close();
 }
 

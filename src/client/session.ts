@@ -65,6 +65,8 @@ export interface Session {
   mark?(target: Target): void;
   recording?: Recording;
   readonly mode: 'local' | 'online';
+  /** Local or server-issued opaque identity, stable across sync and through results. */
+  readonly roundId: string | null;
   state: GameState;
   seats: SeatInfo[];
   /** Seat whose view is "mine" (board rotation, win/lose sounds). null for hotseat and watchers. */
@@ -123,6 +125,8 @@ export class LocalSession extends Base implements Session {
   /** Bumped to drop a champion move still being worked out. */
   private champJob = 0;
   private round = 0;
+  private currentRoundId = uuid();
+  get roundId() { return this.currentRoundId; }
   private alive = true;
   undo: UndoPending | null = null;
   private history: Array<UndoEntry & { before: GameState }> = [];
@@ -404,6 +408,7 @@ export class LocalSession extends Base implements Session {
   rematch() {
     this.stopBot();
     this.round++;
+    this.currentRoundId = uuid();
     this.state = newGame(this.n);
     this.state.turn = this.round % this.n;
     this.ended = false;
@@ -432,6 +437,11 @@ function sameAction(a: Action, b: Action): boolean {
 
 export class OnlineSession extends Base implements Session {
   readonly mode = 'online' as const;
+  get roundId(): string | null {
+    const id = this.room.roundId;
+    // A legacy server/round cannot safely deduplicate a local quest result.
+    return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+  }
   state: GameState;
   seats: SeatInfo[] = [];
   viewSeat: number | null;

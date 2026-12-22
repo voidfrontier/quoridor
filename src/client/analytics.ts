@@ -112,6 +112,12 @@ export function setPlayerName(name: string) {
 
 /** All custom events in one place, so dashboards and code agree on names. */
 export type AnalyticsEvent =
+  | 'daily_journey_opened'
+  | 'daily_checkin'
+  | 'daily_quest_completed'
+  | 'daily_reward_claimed'
+  | 'streak_milestone_reached'
+  | 'journey_milestone_reached'
   | 'perf_window'
   | 'perf_interaction'
   | 'perf_bot'

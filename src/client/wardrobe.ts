@@ -18,7 +18,7 @@ import { track } from './analytics';
 import { buzz, sfx } from './audio';
 import { pawnSvg, shapesSvg, wallSvg } from './game/looks';
 import {
-  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp,
+  type XpResult, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp, journeyDays, journeyStatus,
 } from './progress';
 import { collections, milestones, rarity, readLocker, writeLocker } from './collection';
 import { el, esc, toast } from './ui';
@@ -44,6 +44,8 @@ function listFor(kind: CosmeticKind): CosmeticItem[] {
   return { hat: HATS, wall: WALLS, dance: DANCES, emote: EMOTE_ITEMS }[kind];
 }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const unlockLabel = (item: CosmeticItem) => item.journeyDays === undefined
+  ? `Level ${item.level}` : `${item.journeyDays} completed Journey days`;
 
 function itemArt(i: CosmeticItem, color: string, big = false): string {
   if (isSlot(i.kind)) return pawnSvg(color, 'classic', { tight: !big, wear: i.id==='none'?{}:{ [i.kind]: i.id }, preview:isFx(i.kind)?i.kind:undefined });
@@ -69,7 +71,7 @@ export function profileChip(): { node: HTMLElement; stop: () => void } {
     const next = isGm() ? null : nextUnlock(p.level);
     node.querySelector('.xc-num')!.textContent = isGm() ? 'Game Master · all unlocked' : next
       ? `${p.into} / ${p.need} XP · next: ${next.kind === 'emote' ? next.id : next.name}`
-      : `${p.into} / ${p.need} XP · everything unlocked!`;
+      : `${p.into} / ${p.need} XP · XP rewards unlocked!`;
     const fresh = freshCount();
     node.querySelector<HTMLElement>('.xc-dot')!.hidden = fresh === 0;
     node.setAttribute('aria-label', `Wardrobe. Level ${p.level}${fresh ? `, ${fresh} new` : ''}`);
@@ -144,6 +146,7 @@ export function openWardrobe(onClose?: () => void) {
             <li><b>Vs Bot</b> +10 / 15 / 20 XP by level, <b>win</b> +5 / 15 / 30</li>
             <li><b>Pass &amp; Play</b> +10 XP</li>
             <li><b>First win of the day</b> +${FIRST_WIN_BONUS} XP bonus</li>
+            <li><b>Daily Journey</b> bonus XP and Starlight Traveler rewards for completed Journey days.</li>
           </ul>
           <p class="muted">Games need at least 4 rounds. Progress is saved on this device.</p>
         </details>
@@ -162,7 +165,7 @@ export function openWardrobe(onClose?: () => void) {
       <div class="muted center wd-next">${next
         ? `Next unlock at <b>Lv ${next.level}</b>: ${next.kind === 'emote' ? next.id : esc(next.name)}`
         : gm ? 'Game Master: everything is unlocked for you. 👑'
-        : p.level >= MAX_UNLOCK_LEVEL ? 'You unlocked everything. Legend! 👑' : ''}</div>`;
+        : p.level >= MAX_UNLOCK_LEVEL ? 'All XP rewards unlocked. Daily Journey has its own collection!' : ''}</div>`;
   };
 
   const set = node.querySelector<HTMLSelectElement>('.wd-set')!;
@@ -223,8 +226,8 @@ export function openWardrobe(onClose?: () => void) {
 
   const renderBook = () => {
     const lv = level();
-    node.querySelector('.wd-total')!.textContent = `${ALL_ITEMS.filter(i => isUnlocked(i, lv)).length} / ${ALL_ITEMS.length}`;
-    node.querySelector('.wd-badges')!.innerHTML = milestones(lv).map(m =>
+    node.querySelector('.wd-total')!.textContent = `${ALL_ITEMS.filter(i => isUnlocked(i, lv, journeyDays())).length} / ${ALL_ITEMS.length}`;
+    node.querySelector('.wd-badges')!.innerHTML = milestones(lv, journeyStatus().journeyDays).map(m =>
       `<div class="${m.count === m.total ? 'complete' : ''}"><b>${m.count === m.total ? '🏅 ' : ''}${m.name}</b>
         <span>${m.count}/${m.total}</span><progress max="${m.total}" value="${m.count}"></progress></div>`).join('');
     node.querySelector('.wd-slots')!.innerHTML = locker.slots.map((slot, n) => {
@@ -271,9 +274,9 @@ export function openWardrobe(onClose?: () => void) {
     node.querySelectorAll<HTMLElement>('[data-color]').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === color));
     if (!item) { note.innerHTML = defaultNote; return; }
     const growth = item.kind === 'hat' ? evolution(item.id) : undefined;
-    const open = isUnlocked(item, level());
+    const open = isUnlocked(item, level(), journeyDays());
     const equippedNow = item.kind !== 'emote' && (cos[item.kind] ?? 'none') === item.id;
-    const status = !open ? '🔒 Level ' + item.level : equippedNow ? 'Equipped' : 'Unlocked';
+    const status = !open ? '🔒 ' + unlockLabel(item) : equippedNow ? 'Equipped' : 'Unlocked';
     note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${item.id === 'none' ? '' : rarity(item) + ' · '}${status}
       ${isFx(item.kind)?'<br>Synced on your next match · Preview only until equipped.':''}
       ${(item.kind === 'trail' || item.kind === 'aura') && item.id !== 'none' ? '<br>Equipping enables this effect for all pawns on this device.' : ''}
@@ -306,22 +309,23 @@ export function openWardrobe(onClose?: () => void) {
 
   const renderGrid = () => {
     const lv = level();
+    const days = journeyDays();
     const cos = equipped();
     const group = collections.find(c => c.name === set.value);
     const list = listFor(tab).filter(i =>
       (i.id !== 'none' || (!tier.value && !unlockFilter.selectedIndex)) &&
       (!group || group.ids.includes(i.id)) && (!tier.value || rarity(i) === tier.value) &&
-      (unlockFilter.selectedIndex === 0 || isUnlocked(i, lv) === (unlockFilter.selectedIndex === 1)));
+      (unlockFilter.selectedIndex === 0 || isUnlocked(i, lv, days) === (unlockFilter.selectedIndex === 1)));
     const c = COLORS[color];
     node.querySelector('.wd-grid')!.className = `wd-grid ${tab}`;
     node.querySelector('.wd-grid')!.innerHTML = list.map((i) => {
-      const open = isUnlocked(i, lv);
+      const open = isUnlocked(i, lv, days);
       const on = i.kind !== 'emote' && (cos[i.kind] ?? 'none') === i.id;
       const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
       return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
-          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="Try ${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at level ${i.level}`}">
+          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="Try ${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at ${unlockLabel(i)}`}">
         <span class="wd-art">${itemArt(i, c)}</span>
-        <span class="wd-name">${open ? label : `🔒 Lv ${i.level}`}</span>
+        <span class="wd-name">${open ? label : i.journeyDays === undefined ? `🔒 Lv ${i.level}` : `🔒 ${i.journeyDays} Journey days`}</span>
         ${isFresh(i) ? '<span class="wd-new">NEW</span>' : ''}
       </button>`;
     }).join('') || '<div class="wd-empty">No matches in this tab. <button data-reset>Clear filters</button></div>';
@@ -330,8 +334,11 @@ export function openWardrobe(onClose?: () => void) {
   const renderAll = () => { renderBook(); renderLevel(); renderStage(); renderTabs(); renderGrid(); };
   renderAll();
 
+  let saving = false;
+  let closePending = false;
   const close = () => {
-    markSeen(tab);
+    if (saving) { closePending = true; return; }
+    void markSeen(tab).catch(() => { /* storage unavailable */ });
     node.remove();
     document.removeEventListener('keydown', onKey);
     onClose?.();
@@ -355,9 +362,10 @@ export function openWardrobe(onClose?: () => void) {
     }
   });
 
-  node.addEventListener('click', (e) => {
+  node.addEventListener('click', async (e) => {
     const t = e.target as HTMLElement;
     if (t === node || t.closest('[data-act=close]')) return close();
+    if (saving) return;
     const act = t.closest<HTMLElement>('[data-act]')?.dataset.act;
     if (t.hasAttribute('data-reset')) {
       set.selectedIndex = tier.selectedIndex = unlockFilter.selectedIndex = 0;
@@ -374,11 +382,18 @@ export function openWardrobe(onClose?: () => void) {
     if (t.dataset.wear !== undefined) {
       const slot = locker.slots[Number(t.dataset.wear)];
       if (slot) {
-        wearOutfit(slot);
-        preview = undefined;
-        form = 0;
-        renderAll();
-        sfx.select();
+        saving = true;
+        try {
+          await wearOutfit(slot);
+          preview = undefined;
+          form = 0;
+          renderAll();
+          sfx.select();
+        } catch { toast('Unable to wear this outfit. Try again.'); }
+        finally {
+          saving = false;
+          if (closePending) close();
+        }
       }
       return;
     }
@@ -390,22 +405,30 @@ export function openWardrobe(onClose?: () => void) {
       return;
     }
     if (preview && act) {
-      if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level())) {
-        equip(preview);
-        if (preview.id !== 'none' && (preview.kind === 'trail' || preview.kind === 'aura')) {
-          locker[preview.kind === 'trail' ? 'trails' : 'aura'] = true;
-          persist();
-          renderBook();
+      if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level(), journeyDays())) {
+        const item = preview;
+        saving = true;
+        try {
+          if (!await equip(item)) { toast('This item is still locked.'); return; }
+          if (item.id !== 'none' && (item.kind === 'trail' || item.kind === 'aura')) {
+            locker[item.kind === 'trail' ? 'trails' : 'aura'] = true;
+            persist();
+            renderBook();
+          }
+          sfx.select();
+          buzz(15);
+          track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
+          const savedName = item.id === 'none' ? `${KIND_LABEL[item.kind]} removed` : `Equipped ${item.name} ✨`;
+          preview = undefined;
+          form = 0;
+          renderGrid();
+          renderStage();
+          note.textContent = savedName;
+        } catch { toast('Unable to save this item. Try again.'); }
+        finally {
+          saving = false;
+          if (closePending) close();
         }
-        sfx.select();
-        buzz(15);
-        track('cosmetic_equipped', { kind: preview.kind, item: preview.id, level: level() });
-        const savedName = preview.id === 'none' ? `${KIND_LABEL[preview.kind]} removed` : `Equipped ${preview.name} ✨`;
-        preview = undefined;
-        form = 0;
-        renderGrid();
-        renderStage();
-        note.textContent = savedName;
         return;
       } else if (act === 'restore') {
         preview = undefined;
@@ -420,7 +443,7 @@ export function openWardrobe(onClose?: () => void) {
     if (tb) {
       sfx.click();
       // Leaving a tab clears its NEW badges: they were seen.
-      markSeen(tab);
+      void markSeen(tab).then(() => { if (node.isConnected) renderTabs(); }).catch(() => { /* storage unavailable */ });
       preview = undefined;
       form = 0;
       renderStage();
@@ -534,6 +557,7 @@ export function confetti(host: HTMLElement, n = 36) {
 /** One gift box per unlocked item: shake, pop, reveal, offer to wear it. */
 export function showUnlocks(items: CosmeticItem[], onDone?: () => void) {
   let idx = 0;
+  let revealing = false;
   const node = el(`<div class="overlay unlock" style="position:fixed" role="dialog" aria-modal="true" aria-live="polite"></div>`);
   const step = () => {
     const item = items[idx];
@@ -569,14 +593,18 @@ export function showUnlocks(items: CosmeticItem[], onDone?: () => void) {
       confetti(node.querySelector('.ul-wrap')!);
     }, reduced() ? 0 : 750);
   };
-  node.addEventListener('click', (e) => {
+  node.addEventListener('click', async (e) => {
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-act]')?.dataset.act;
-    if (!a) return;
+    if (!a || revealing) return;
     const item = items[idx];
     if (a === 'wear') {
-      equip(item);
-      track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level(), from: 'unlock' });
-      toast(`Wearing ${item.name} ✨`);
+      revealing = true;
+      try {
+        if (!await equip(item)) { toast('This item is still locked.'); return; }
+        track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level(), from: 'unlock' });
+        toast(`Wearing ${item.name} ✨`);
+      } catch { toast('Unable to save this item. Try again.'); return; }
+      finally { revealing = false; }
     }
     if (idx + 1 < items.length) { idx++; step(); return; }
     node.remove();
