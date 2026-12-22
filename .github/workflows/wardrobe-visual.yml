@@ -1,0 +1,47 @@
+name: Wardrobe visual regression
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/client/game/**'
+      - 'src/client/review/**'
+      - 'src/client/wardrobe*'
+      - 'src/shared/accessories.ts'
+      - 'src/shared/cosmetics.ts'
+      - 'src/shared/evolution.ts'
+      - 'review/**'
+      - 'scripts/wardrobe/**'
+      - 'test/wardrobe-images/**'
+      - '.github/workflows/wardrobe-visual.yml'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wardrobe-visual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compare:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium --only-shell
+      - run: npm run wardrobe:visual
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: wardrobe-diffs
+          path: wardrobe-results/*.png
+          if-no-files-found: ignore
+          retention-days: 5

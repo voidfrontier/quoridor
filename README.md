@@ -123,6 +123,8 @@ scripts/      e2e-server.mjs: end-to-end test against a running server
 
 ## Develop
 
+See the [wardrobe authoring guide](docs/wardrobe/README.md) for sprite templates, multiplayer compatibility and visual regression checks.
+
 ```bash
 npm install
 npm run db:migrate:local      # create the local D1 tables
