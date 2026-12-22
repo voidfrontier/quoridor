@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Wardrobe** lets you dress your jelly as Gojo or Sukuna, share animated effects in online matches, and celebrate with Meltdown, Gravity Bloom or Crimson Cross. ([#53](https://github.com/voidfrontier/quoridor/pull/53), [406fbe6](https://github.com/voidfrontier/quoridor/commit/406fbe638e52b7dec907a165284cf06c6f0d41b8))
+
 ## [1.11.1](https://github.com/voidfrontier/quoridor/compare/v1.11.0...v1.11.1) (2026-12-21)
 
 ### Bug Fixes

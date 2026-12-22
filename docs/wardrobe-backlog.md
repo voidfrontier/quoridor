@@ -1,5 +1,24 @@
 # Backlog Wardrobe
 
+## Wardrobe setelah Phase E · codex/wardrobe-engine-v2
+
+### Skin karakter · Tersedia lokal
+
+- [x] Gojo Satoru — rambut putih, penutup mata hitam dan kerah ungu.
+- [x] Ryomen Sukuna — rambut merah muda, pola wajah dan mata merah.
+
+Kedua skin tersedia sejak level 1 dan mempertahankan bentuk jelly tanpa tangan dan kaki. Gunakan topi Classic dan kosongkan aksesori wajah untuk melihat desain lengkap. Sinkronisasi tersedia saat klien dan server menggunakan Phase F.
+
+### Phase F–H · Implementasi lokal
+
+- [x] **F** — Skin, Aura, Trail, Spawn FX dan Victory FX memakai parameter opsional `fx` pada koneksi room. Versi 1 memakai lima kode slot tetap. Server hanya menerima ID katalog, tanpa membaca XP lokal. Replay dan penonton menerima pilihan dari data kursi yang sudah ada. Pengaturan visibilitas aura dan jejak tetap per perangkat.
+- [x] **G** — Reaksi Fokus dan Tertawa, deformasi bertahap, pantulan topi dan penggunaan ulang sampel garis lengkung jelly.
+- [x] **H** — Gravity Bloom dan Crimson Cross dengan palet efek sesuai skin. Aura Azure Orbit dan Crimson Rift. Pilih kombinasi cepat lewat `/review/`.
+
+### Anggaran Cloudflare Free
+
+Saat ada efek, koneksi pemain menambahkan 10 karakter ASCII termasuk `&fx=`. Snapshot room dan replay menyimpan ID sehingga ukurannya bertambah. Animasi berjalan di klien tanpa frame jaringan, timer server, atau operasi penyimpanan tambahan. Pertahankan auto-response heartbeat dan hibernasi. Uji ulang dengan `npm run test:e2e -- http://127.0.0.1:8787 --wardrobe` di Wrangler lokal. Ukur kuota produksi secara terpisah setelah rilis.
+
 ## P1 · Selesai di branch codex/wardrobe-p0-p1
 
 | Koleksi | Hat | Wall | Victory dance |

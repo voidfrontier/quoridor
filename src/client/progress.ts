@@ -3,7 +3,7 @@
 
 import {
   type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
-  MAX_UNLOCK_LEVEL, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
+  MAX_UNLOCK_LEVEL, cleanEffects, fxSlots, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
 import { cleanAccessories, slots } from '../shared/accessories';
 import { GM_STORAGE_KEY, isGmSecret } from '../shared/gm';
@@ -91,6 +91,7 @@ export function wearable(s: Cosmetics): Cosmetics {
   const dance = DANCES.find((d) => d.id === s.dance);
   return {
     ...cleanAccessories({ ...s }, lv),
+    ...cleanEffects({ ...s }, lv),
     hat: hat && isUnlocked(hat, lv) ? hat.id : DEFAULT_COSMETICS.hat,
     wall: wall && isUnlocked(wall, lv) ? wall.id : DEFAULT_COSMETICS.wall,
     dance: dance && isUnlocked(dance, lv) ? dance.id : DEFAULT_COSMETICS.dance,
@@ -99,7 +100,7 @@ export function wearable(s: Cosmetics): Cosmetics {
 
 export function wearOutfit(outfit: Cosmetics) {
   const next = wearable(outfit);
-  for (const k of slots) delete load()[k];
+  for (const k of [...slots,...fxSlots]) delete load()[k];
   Object.assign(load(), next);
   save();
 }
@@ -107,7 +108,7 @@ export function wearOutfit(outfit: Cosmetics) {
 export function equip(item: CosmeticItem): boolean {
   if (item.kind === 'emote' || !isUnlocked(item, level())) return false;
   const s = load();
-  if (item.id === 'none' && slots.some(k => k === item.kind)) delete s[item.kind];
+  if (item.id === 'none' && [...slots,...fxSlots].some(k => k === item.kind)) delete s[item.kind];
   else s[item.kind] = item.id;
   save();
   return true;

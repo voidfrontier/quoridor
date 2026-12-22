@@ -5,7 +5,7 @@ export interface ParticleSpec {
   x: number; y: number; vx: number; vy: number;
   size: number; color: number; life: number; gravity: number;
   shape: 'circle' | 'rect' | 'star';
-  spin?: number;
+  spin?: number; opacity?: number;
   /** Fraction of velocity lost per second. */
   drag?: number;
 }
@@ -59,7 +59,7 @@ export class Particles {
       p.g.y += p.vy * dt;
       if (p.spin) p.g.rotation += p.spin * dt;
       const t = p.age / p.life;
-      p.g.alpha = t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1;
+      p.g.alpha = (p.opacity ?? 1) * Math.min(1, (1 - t) / 0.4);
       if (p.shape !== 'rect') p.g.scale.set(1 - t * 0.5);
       if (p.shape === 'rect') p.g.scale.y = Math.cos(p.age * 10 + p.vx);
     }

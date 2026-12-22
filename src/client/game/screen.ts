@@ -458,8 +458,8 @@ export class GameScreen {
   private avatar(seat: number, cls = '', distance = 0) {
     const wear = this.s.seats[seat]?.cos;
     const hat = wear?.hat;
-    if ((!hat || hat === 'classic') && !hasAccessories(wear)) return `<div class="avatar c${seat} ${cls}"></div>`;
-    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, wear, form: evolutionStage(distance, this.s.state.winner === seat) })}</div>`;
+    if ((cls !== 'big' || this.s.state.formation) && (!hat || hat === 'classic') && !hasAccessories(wear) && !wear?.skin && !wear?.aura) return `<div class="avatar c${seat} ${cls}"></div>`;
+    return `<div class="avatar-hat ${cls}">${pawnSvg(COLORS[seat], hat, { tight: true, wear, preview: cls === 'big' ? 'victory' : undefined, form: evolutionStage(distance, this.s.state.winner === seat) })}</div>`;
   }
 
   private nameOf(seat: number) {
@@ -1227,6 +1227,7 @@ export class GameScreen {
       buzz(iWon ? [60, 40, 60, 40, 120] : 80);
     }, 200);
     const f = st.formation;
+    const dance = esc(this.s.seats[w]?.cos?.dance ?? 'classic');
     const names = (side: string) => this.s.seats.filter((_, i) => f && team(f, i) === side).map(s => s.name).join(' & ');
     const title = f ? `Team ${team(f, w)} wins!` : iWon ? 'YOU WIN!' : hotseat ? `${this.s.seats[w].name} wins!` : `${this.s.seats[w].name} wins!`;
     const sub = f ? `${names(team(f, w))} vs ${names(team(f, w) === 'A' ? 'B' : 'A')}` : iWon ? 'What a legend! 🏆' : hotseat ? '🏆 Champion of the board' : me !== null && st.out[me] ? 'You were knocked out' : 'So close! Try again?';
@@ -1238,7 +1239,7 @@ export class GameScreen {
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
-          ${f ? `<div class="battle-result">${this.s.seats.map((_, i) => won(st, i) ? this.avatar(i, 'big') : '').join('')}</div>` : `<div class="dance-wrap dance-${esc(this.s.seats[w]?.cos?.dance ?? 'classic')}">${this.avatar(w, 'big')}</div>`}
+          ${f ? `<div class="battle-result">${this.s.seats.map((_, i) => won(st, i) ? this.avatar(i, 'big') : '').join('')}</div>` : `<victory-preview class="dance-wrap dance-${dance}" data-dance="${dance}" hidden>${this.avatar(w, 'big')}</victory-preview>`}
           <p class="result-title" style="color:${f ? '#4b2fb8' : COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>
@@ -1255,6 +1256,7 @@ export class GameScreen {
     window.setTimeout(() => {
       if (this.overlay !== overlay) return;
       overlay.style.opacity = '1';
+      overlay.querySelector('victory-preview')?.removeAttribute('hidden');
       if (xp?.gained) playXp(overlay.querySelector<HTMLElement>('.xp-slot')!, xp);
     }, 1500);
     this.root.appendChild(this.overlay);

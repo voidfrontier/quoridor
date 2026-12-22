@@ -17,6 +17,12 @@ export const accessories: CosmeticItem[] = [
   { kind: 'wings', id: 'luna', name: 'Luna Wings', level: 45 },
   { kind: 'face', id: 'stars', name: 'Star Freckles', level: 46 },
   { kind: 'pet', id: 'wisp', name: 'Moon Wisp', level: 47 },
+  { kind:'face', id:'star-eyes',name:'Star Eyes',level:11 },
+  { kind:'face', id:'pixel-eyes',name:'Pixel Eyes',level:12 },
+  { kind:'wings', id:'crystal',name:'Crystal Wings',level:21 },
+  { kind:'wings', id:'saturn',name:'Saturn',level:35 },
+  { kind:'pet', id:'boo',name:'Boo',level:17 },
+  { kind:'pet', id:'luna-pet',name:'Luna',level:36 },
 ];
 
 export function cleanAccessories(raw: Record<string, unknown>, level = Infinity): Accessories {
@@ -56,6 +62,28 @@ const gold = '#ffcb44', pink = '#ff5179', mint = '#5bf3cf';
 
 // Wings use one half, mirrored by both renderers. Keep all art inside the cell.
 const art: Record<string, Shape[]> = {
+  'star-eyes': [-10,10].flatMap(x=>[
+    dot(x,-12,7,ink), { k:'poly' as const,fill:gold,p:Array.from({length:10},(_,i)=>{
+      const a=i*Math.PI/5-Math.PI/2,r=i%2?2.9:6.5;
+      return [x+r*Math.cos(a),-12+r*Math.sin(a)];
+    }).flat() },
+  ]),
+  'pixel-eyes': [-10,10].flatMap((x):Shape[]=>[
+    {k:'rect',x:x-7,y:-20,w:14,h:16,fill:ink},
+    {k:'rect',x:x-4,y:-17,w:6,h:4,fill:mint},
+  ]),
+  crystal:[
+    path('M19 -11 L44 -30 L39 -8 L44 -6 L33 10 L19 13 Z','#88d8ff'),
+    {k:'poly',p:[19,7,42,-26,32,-7],fill:'#ffffff'},
+    {k:'poly',p:[21,10,40,-5,31,8],fill:'#9871ff'},
+  ],
+  saturn:[
+    {k:'path',d:'M0 -13 C58 -13 58 13 0 13',stroke:ink,sw:7,fill:null},
+    {k:'path',d:'M0 -13 C58 -13 58 13 0 13',stroke:gold,sw:3,fill:null},
+    {...dot(39,-6,4,'#fff9bc'),...edge},
+  ],
+  boo:[path('M23 21 L23 10 C23 -4 42 -4 42 10 L42 21 L37 18 L33 22 L28 18 Z','#fffaff'),...eyes,dot(37,16,2,'#ff9bce')],
+  'luna-pet':[{...dot(32,12,10,gold),...edge},...eyes,gem(40,2,4,'#fff9bc')],
   feather: [
     path('M18 7 Q25 -10 43 -23 Q44 -10 39 -7 Q44 1 36 3 Q35 13 20 13 Z', '#f0fbff'),
     path('M22 9 Q29 -1 39 -7 Q33 5 22 9 Z', '#89caff'),

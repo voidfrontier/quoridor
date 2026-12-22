@@ -104,6 +104,11 @@ export function blossom(x: number, y: number, radius: number): Shape[] {
 }
 
 const HAT_ART: Record<string, Shape[]> = {
+  'prism-tiara': [
+    { k:'poly',p:[-21,-30,-24,-51,-10,-42,0,-62,10,-42,24,-51,21,-30],fill:'#6935cf',...O },
+    { k:'poly',p:[-20,-33,0,-43,20,-33],fill:'#dc92ff' },
+    { k:'poly',p:[0,-56,6,-44,0,-36,-6,-44],fill:'#69fff6',stroke:'#ffffff',sw:1.5 },
+  ],
   cloud: [
     { k: 'path', d: 'M-21 -31 C-40 -32 -35 -53 -20 -52 C-18 -73 14 -73 17 -54 C39 -57 40 -31 22 -31 Z', fill: '#ecf9ff', ...O },
     { k: 'path', d: 'M-25 -39 Q0 -34 25 -39', fill: null, stroke: '#aad7ff', sw: 5 },
@@ -280,8 +285,65 @@ const WALL_ART: Record<string, Shape[]> = {
 
 // -------------------------------------------------------------- catalog
 
-export type CosmeticKind = Slot | 'hat' | 'wall' | 'dance' | 'emote';
+export const fxSlots = ['skin','aura','trail','spawn','victory'] as const;
+export type FxSlot = typeof fxSlots[number];
+export type Effects = Partial<Record<FxSlot,string>>;
+export type CosmeticKind = FxSlot | Slot | 'hat' | 'wall' | 'dance' | 'emote';
 export interface CosmeticItem { kind: CosmeticKind; id: string; name: string; level: number }
+
+export const effects: CosmeticItem[] = [
+  { kind: 'aura', id: 'orbit-blue', name: 'Azure Orbit', level: 1 },
+  { kind: 'aura', id: 'rift-red', name: 'Crimson Rift', level: 1 },
+  { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 1 },
+  { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 1 },
+  {kind:'skin', id:'galaxy-skin',name:'Galaxy',level:32},
+  {kind:'skin', id:'lava',name:'Lava',level:29},
+  {kind:'skin', id:'holo',name:'Hologram',level:18},
+  {kind:'aura', id:'volt',name:'Lightning',level:20},
+  {kind:'aura', id:'flame',name:'Fire & Smoke',level:30},
+  {kind:'aura', id:'cosmic',name:'Cosmic',level:33},
+  {kind:'aura', id:'glitch',name:'Glitch',level:26},
+  {kind:'trail', id:'rainbow',name:'Rainbow',level:13},
+  {kind:'trail', id:'dust',name:'Stardust',level:15},
+  {kind:'trail', id:'echo',name:'Afterimage',level:25},
+  {kind:'spawn', id:'portal',name:'Portal',level:23},
+  {kind:'spawn', id:'phase',name:'Dissolve',level:37},
+  {kind:'victory', id:'nova',name:'Nova Burst',level:34},
+  {kind:'victory', id:'aurora',name:'Aurora',level:47},
+];
+
+export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effects {
+  const result:Effects={};
+  for(const key of fxSlots){
+    const item=effects.find(i=>i.kind===key && i.id===raw[key] && i.level<=level);
+    if(item) result[key]=item.id;
+  }
+  return result;
+}
+
+// Version 1: one digit per slot. Append only, never reorder or reuse a code.
+const wireEffects = {
+  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna'],
+  aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
+  trail: ['', 'rainbow', 'dust', 'echo'],
+  spawn: ['', 'portal', 'phase'],
+  victory: ['', 'nova', 'aurora'],
+} satisfies Record<FxSlot, string[]>;
+
+export function encodeEffects(look: Effects): string {
+  const digits = fxSlots.map(key => Math.max(0, wireEffects[key].indexOf(look[key] ?? '')).toString(36)).join('');
+  return digits === '00000' ? '' : '1' + digits;
+}
+
+export function decodeEffects(value?: string | null): Effects {
+  const result: Effects = {};
+  if (!value || value.length !== 6 || !/^1[0-9a-z]{5}$/.test(value)) return result;
+  fxSlots.forEach((key, index) => {
+    const id = wireEffects[key][parseInt(value[index + 1], 36)];
+    if (id) result[key] = id;
+  });
+  return result;
+}
 
 export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'classic', name: 'Classic', level: 1 },
@@ -302,6 +364,7 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'sleepy', name: 'Sleepy Cat', level: 39 },
   { kind: 'hat', id: 'butterfly', name: 'Butterfly Dream', level: 48 },
   { kind: 'hat', id: 'worldtree', name: 'World Tree', level: 49 },
+  { kind: 'hat', id: 'prism-tiara', name: 'Prism Tiara', level: 28 },
   { kind: 'hat', id: 'genesis', name: 'Cosmic Genesis', level: 50 },
 ];
 
@@ -321,8 +384,7 @@ export const WALLS: CosmeticItem[] = [
 
 /**
  * Victory dances: what the winner's pawn does on the board (and on the results card).
- * The animations live in board.ts (PixiJS) and wardrobe.css (previews). Two are free so
- * everyone has a choice from the start; the rest share a level with another unlock.
+ * Shared choreography lives in client/game/dances.ts.
  */
 export const mythicDances = [
   { kind: 'dance', id: 'prism', name: 'Prism Waltz', level: 48, colors: [0xff74cd, 0x71eeff], shape: 'circle', points: 6 },
@@ -346,6 +408,9 @@ export const DANCES: CosmeticItem[] = [
   { kind: 'dance', id: 'supernova', name: 'Supernova', level: 34 },
   { kind: 'dance', id: 'blossoms', name: 'Thousand Blossoms', level: 37 },
   ...mythicDances,
+  { kind: 'dance', id: 'levitate', name: 'Gravity Bloom', level: 1 },
+  { kind: 'dance', id: 'crosscut', name: 'Crimson Cross', level: 1 },
+  { kind: 'dance', id: 'meltdown', name: 'Meltdown', level: 1 },
 ];
 
 const EMOTE_LEVELS: Record<string, number> = {
@@ -355,7 +420,7 @@ export const EMOTE_ITEMS: CosmeticItem[] = UNLOCK_EMOTES.map((e) => ({
   kind: 'emote', id: e, name: e, level: EMOTE_LEVELS[e] ?? 99,
 }));
 
-export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS, ...accessories];
+export const ALL_ITEMS: CosmeticItem[] = [...HATS, ...WALLS, ...DANCES, ...EMOTE_ITEMS, ...accessories, ...effects];
 export const MAX_UNLOCK_LEVEL = Math.max(...ALL_ITEMS.map((i) => i.level));
 
 export function hatArt(id: string | undefined, stage = 2, reacting = false): Shape[] {
@@ -380,7 +445,7 @@ export function hatArt(id: string | undefined, stage = 2, reacting = false): Sha
 export function wallArt(id: string | undefined): Shape[] { return WALL_ART[id ?? ''] ?? WALL_ART.classic; }
 
 /** What a player wears, and how they celebrate. Every id defaults to 'classic'. */
-export interface Cosmetics extends Accessories { title?: string; hat: string; wall: string; dance: string }
+export interface Cosmetics extends Accessories, Effects { title?: string; hat: string; wall: string; dance: string }
 export const DEFAULT_COSMETICS: Cosmetics = { hat: 'classic', wall: 'classic', dance: 'classic' };
 
 /** Accept only known ids (the server runs this on what a browser sends). */
@@ -389,7 +454,7 @@ export function cleanCosmetics(raw: unknown): Cosmetics {
   const hat = typeof o.hat === 'string' && HATS.some((h) => h.id === o.hat) ? o.hat : 'classic';
   const wall = typeof o.wall === 'string' && WALLS.some((w) => w.id === o.wall) ? o.wall : 'classic';
   const dance = typeof o.dance === 'string' && DANCES.some((d) => d.id === o.dance) ? o.dance : 'classic';
-  return { hat, wall, dance, ...cleanAccessories(o) };
+  return { hat, wall, dance, ...cleanAccessories(o), ...cleanEffects(o) };
 }
 
 /** Compact form for a WebSocket URL: "hat.wall.dance" (older clients send "hat.wall"). */

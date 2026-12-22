@@ -10,8 +10,10 @@ vi.mock('cloudflare:workers', () => ({
   },
 }));
 vi.mock('../src/client/guest', () => ({ guest: () => ({ id: 'test-user', name: 'A' }) }));
-vi.mock('../src/client/progress', () => ({ equipped: () => ({}), gmProof: () => null }));
-vi.mock('../src/shared/cosmetics', () => ({ encodeCosmetics: () => '' }));
+vi.mock('../src/client/progress', () => ({
+  equipped: () => ({ hat: 'classic', wall: 'classic', dance: 'levitate', skin: 'gojo', aura: 'orbit-blue' }),
+  gmProof: () => null,
+}));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -45,6 +47,9 @@ it('routes 144 idle client heartbeats per hour through the runtime auto-response
   vi.stubGlobal(
     'WebSocket',
     class {
+      constructor(url) {
+        this.url = url;
+      }
       static OPEN = 1;
       readyState = 1;
       send(raw) {
@@ -53,6 +58,7 @@ it('routes 144 idle client heartbeats per hour through the runtime auto-response
     },
   );
   const connection = new RoomConnection('ABCDE');
+  expect(new URL(connection.ws.url).searchParams.get('fx')).toBe('145000');
   connection.ws.onopen();
   vi.advanceTimersByTime(3600000);
   expect(frames).toHaveLength(144);

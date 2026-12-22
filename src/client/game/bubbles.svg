@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="384" height="64" viewBox="0 0 384 64">
+<g stroke="white" stroke-width="1.6" fill="#a6faff" fill-opacity=".48">
+<g transform="translate(0 0)"><circle cx="9" cy="52" r="2"/><circle cx="53" cy="49" r="2"/><circle cx="18" cy="46" r="2"/></g>
+<g transform="translate(64 0)"><circle cx="9" cy="45" r="2.63"/><circle cx="53" cy="41" r="2.63"/><circle cx="18" cy="37" r="2.63"/></g>
+<g transform="translate(128 0)"><circle cx="9" cy="38" r="3.26"/><circle cx="53" cy="33" r="3.26"/><circle cx="18" cy="28" r="3.26"/></g>
+<g transform="translate(192 0)"><circle cx="9" cy="31" r="3.89"/><circle cx="53" cy="25" r="3.89"/><circle cx="18" cy="19" r="3.89"/></g>
+<g transform="translate(256 0)"><circle cx="9" cy="24" r="4.52"/><circle cx="53" cy="17" r="4.52"/><circle cx="18" cy="10" r="4.52"/></g>
+<g transform="translate(320 0)"><circle cx="9" cy="17" r="1"/><circle cx="53" cy="9" r="1"/><circle cx="18" cy="1" r="1"/></g>
+</g></svg>
