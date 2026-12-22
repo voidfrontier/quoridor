@@ -166,6 +166,13 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 .namebar { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
 .namebar .avatar { flex: 0 0 auto; }
 .namebar input { flex: 1; }
+.namebar:has(+ .nickname-hint) input { border-color: #ae8aff; box-shadow: 0 0 0 4px #8f63ff18; }
+.nickname-hint { display: block; margin: -6px 0 12px; color: #6944bc; text-align: center; cursor: pointer; }
+.nickname-dialog { margin: auto; border: 0; color: var(--ink); text-align: center; width: min(400px, 92vw); }
+.nickname-dialog::backdrop { background: var(--overlay); }
+.nickname-dialog h2, .nickname-dialog p { margin: 0; }
+.nickname-pawn svg { margin: auto; width: 76px; height: 76px; }
+.nickname-dialog small { text-align: right; margin-top: -8px; }
 .stats { font-size: 14px; color: var(--ink-soft); margin-top: -6px; margin-bottom: 10px; text-align: center; min-height: 18px; }
 
 .toprow { display: flex; justify-content: space-between; width: min(440px, 100%); margin-bottom: 10px; }

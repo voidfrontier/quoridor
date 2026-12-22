@@ -62,6 +62,11 @@ try {
         ws.send(JSON.stringify({ t: 'welcome', seat: 0, room: room(seats) }));
       });
       await page.goto(origin + '/?room=ABCDE', { waitUntil: 'domcontentloaded' });
+      const prompt = page.locator('dialog.nickname-dialog');
+      await prompt.waitFor();
+      assert.equal(sockets, 0);
+      await prompt.getByRole('textbox').fill('GSP');
+      await prompt.getByRole('button', { name: "Let's Play!" }).click();
       await page.locator('.seat').first().waitFor();
       const portraits = page.locator('.seat .static-avatar');
       assert.equal(await portraits.count(), 3);
