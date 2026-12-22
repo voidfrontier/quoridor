@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- **Match results** now show evenly aligned replay and sharing buttons that stack on narrow screens. ([#70](https://github.com/voidfrontier/quoridor/pull/70), [14c9854](https://github.com/voidfrontier/quoridor/commit/14c9854db2c702cb132fbb6afdd925ffb4342b5f))
+
 ## [1.11.9](https://github.com/voidfrontier/quoridor/compare/v1.11.8...v1.11.9) (2026-12-22)
 
 ### Features

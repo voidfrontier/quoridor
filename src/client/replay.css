@@ -7,7 +7,11 @@
   max-height: 95%;
   overflow-wrap: anywhere;
 }
-.result-sharing,
+.result-sharing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 132px), 1fr));
+  gap: 14px;
+}
 .replay-page .replay-share,
 .archive footer,
 .viewer .invite {

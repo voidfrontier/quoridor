@@ -1293,7 +1293,7 @@ export class GameScreen {
     const actions = watching
       ? `<p class="muted">Stay to watch if the players start a rematch.</p>
             <button class="btn ghost" data-act="exit">Back to menu</button>`
-      : `<button class="btn green" data-act="rematch"><span class="emoji">🔁</span> <span class="rm">Rematch</span></button>
+      : `<button class="btn green" data-act="rematch"><span class="rm">Rematch</span></button>
             <button class="btn ghost" data-act="exit">Back to menu</button>`;
     this.overlay = el(`
       <div class="overlay">
@@ -1303,7 +1303,7 @@ export class GameScreen {
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>
           <div class="stack">
-            ${this.s.recording ? '<button class="btn blue" data-act="replay">🎬 Watch replay</button>' : ''}
+            ${this.s.recording ? '<button class="btn blue" data-act="replay">Watch replay</button>' : ''}
             ${actions}
           </div>
         </div>
