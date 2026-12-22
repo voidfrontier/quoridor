@@ -1,3 +1,5 @@
+import { packReplay, unpackReplay, lifetime } from '../src/shared/replay-transfer';
+import { replayProof } from '../src/server/replay-proof';
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
@@ -42,15 +44,16 @@ function setup() {
       .run(code, Date.now() + 60000, JSON.stringify(data), JSON.stringify([key, other]));
     return code;
   }
-  const request = (path = '', method = 'GET', token) =>
+  const request = (path = '', method = 'GET', token, body) =>
     community(
       new Request('https://local/api/community' + path, {
         method,
+        body: JSON.stringify(body),
         headers: token ? { Authorization: 'Bearer ' + token } : {},
       }),
       db,
     );
-  return { sql, insert, request, key, other };
+  return { db, sql, insert, request, key, other };
 }
 
 it('requires participant access, preserves unlisted data and restricts removal to the publisher', async () => {
@@ -90,5 +93,86 @@ it('paginates latest publications and immediately excludes expired matches', asy
   sql.exec('UPDATE replays SET expires=0');
   expect((await request('/' + last.id)).status).toBe(404);
   expect((await (await request()).json()).entries).toEqual([]);
+  sql.close();
+});
+
+function champion() {
+  const events = [];
+  function move(seat, x, y) {
+    events.push({ t: 'play', seat, ms: events.length, auto: false, a: { type: 'move', x, y } });
+  }
+  move(0, 4, 7);
+  events.push({ t: 'undo', seat: 0, ms: 1, state: { bad: true } });
+  for (let i = 1; i <= 8; i++) {
+    move(0, 4, 8 - i);
+    if (i < 8) move(1, 3, i - 1);
+  }
+  return {
+    version: 2,
+    started: Date.now(),
+    names: ['Guest', 'Champ'],
+    first: 0,
+    reactions: 0,
+    info: { mode: 'bot', champion: true, seats: [{ bot: false, cos: { hat: 'private' } }, { bot: true }] },
+    events,
+  };
+}
+
+it('round trips Champion links and validates local uploads before writing D1', async () => {
+  const { request, sql, key, other } = setup();
+  const replay = champion();
+  const unpacked = await unpackReplay(await packReplay(replay));
+  expect(unpacked.events[1].state.ply).toBe(0);
+  expect(JSON.stringify(unpacked)).not.toContain('private');
+  const path = '/' + crypto.randomUUID().replace(/^(.{14})4/, '$1b');
+  const expires = replay.started + lifetime;
+  const upload = (r) => request(path, 'PUT', key, { replay: r, expires });
+  for (const r of [
+    { ...replay, info: { ...replay.info, champion: false } },
+    { ...replay, events: replay.events.slice(0, -1) },
+    { ...replay, events: [{ ...replay.events[0], seat: 1 }, ...replay.events] },
+  ])
+    expect((await upload(r)).ok).toBe(false);
+  expect(sql.prepare('SELECT count(*) n FROM replays').get().n).toBe(0);
+  expect((await upload(replay)).ok).toBe(true);
+  expect((await upload(replay)).ok).toBe(true);
+  const { entries } = await (await request()).json();
+  expect(entries).toHaveLength(1);
+  expect(entries[0].mode).toBe('bot');
+  expect((await (await request('/' + entries[0].id)).json()).info.champion).toBe(true);
+  expect((await request(path, 'DELETE', other)).ok).toBe(false);
+  expect((await request(path, 'DELETE', key)).ok).toBe(true);
+  expect(sql.prepare('SELECT count(*) n FROM replays').get().n).toBe(0);
+  sql.close();
+});
+
+it('binds online uploads to match, participant, expiry and exact replay including team formation', async () => {
+  const { db, sql, key, other, request } = setup();
+  const code = crypto.randomUUID();
+  const replay = {
+    version: 2,
+    started: Date.now(),
+    first: 0,
+    names: ['A', 'B', 'C', 'D'],
+    reactions: 0,
+    info: { mode: 'friends', formation: 'Parallel', seats: Array(4).fill({ bot: false }) },
+    events: [
+      { t: 'out', seat: 0, ms: 5 },
+      { t: 'out', seat: 1, ms: 10 },
+    ],
+  };
+  const expires = replay.started + lifetime;
+  const proof = await replayProof(db, code, key, expires, replay);
+  const body = { replay, expires, proof };
+  const upload = (token, data) => request('/' + code, 'PUT', token, data);
+  expect((await upload(other, body)).ok).toBe(false);
+  expect((await upload(key, { ...body, expires: expires - 1 })).ok).toBe(false);
+  expect((await upload(key, { ...body, replay: { ...replay, first: 1 } })).ok).toBe(false);
+  expect((await request('/' + crypto.randomUUID(), 'PUT', key, body)).ok).toBe(false);
+  expect((await upload(key, body)).ok).toBe(true);
+  const entry = (await (await request()).json()).entries[0];
+  expect(entry.team).toBe(true);
+  expect((await (await request('/' + entry.id)).json()).info.formation).toBe('Parallel');
+  expect((await unpackReplay(await packReplay(replay))).info.formation).toBe('Parallel');
   sql.close();
 });

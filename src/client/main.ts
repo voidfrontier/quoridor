@@ -656,6 +656,8 @@ function howTo() {
 
 // ----------------------------------------------------------------- boot
 
+const embeddedReplay = location.hash.startsWith('#replay=') ? location.hash.slice(8) : '';
+if (embeddedReplay) history.replaceState(history.state, '', location.pathname + location.search);
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
@@ -672,7 +674,8 @@ if (isValidCode(deepRoom)) {
 }
 else {
   menu();
-  if (params.has('replay')) void openLink(params.get('replay')!);
+  if (embeddedReplay) void openLink(embeddedReplay, true);
+  else if (params.has('replay')) void openLink(params.get('replay')!);
   else void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
 }
 

@@ -32,7 +32,7 @@ export function showLibrary(watch: (item: Recording) => void) {
       b.setAttribute('aria-pressed', String(i === Number(publicTab)));
     });
     filters[0].parentElement!.hidden = publicTab;
-    description.textContent = publicTab ? 'Latest · Quick Matches' : 'Last 20 games on this device';
+    description.textContent = publicTab ? 'Latest · Online & Champion' : 'Last 20 games on this device';
     if (publicTab) gallery(list, watch);
     else render(active);
   }
@@ -63,7 +63,7 @@ export function showLibrary(watch: (item: Recording) => void) {
               ? '🏆 Victory'
               : 'Defeat';
       const card = el(`<article class="card">
-        <header><strong>${esc(title)}</strong><span class="tag">${mode ? modes[mode] : 'Unknown mode'}</span></header>
+        <header><strong>${esc(title)}</strong><span class="tag">${r.info?.champion ? 'Vs Bot Champion' : mode ? modes[mode] : 'Unknown mode'}</span></header>
         <div class="lineup">${r.names.map((name, i) => `<span>${avatar(r, i)}${esc(name)}</span>`).join('')}</div>
         ${summary(r)}<time class="muted">${new Date(r.started).toLocaleString()}</time>
         <footer><button class="btn small entry">▶ Watch</button>
@@ -71,11 +71,13 @@ export function showLibrary(watch: (item: Recording) => void) {
         <button class="btn small ghost remove" title="Delete from device" aria-label="Delete from device">🗑️</button></footer></article>`);
       card.querySelector<HTMLButtonElement>('.entry')!.onclick = () => watch(item);
       const copy = card.querySelector<HTMLButtonElement>('.copy');
-      if (copy) copy.onclick = () => void share(item.code!);
+      if (copy) copy.onclick = () => void share(item);
       card.querySelector<HTMLButtonElement>('.remove')!.onclick = () => {
-        const message = item.code
-          ? 'Delete this device copy? Existing links will keep working until they expire.'
-          : 'Delete this replay from this device?';
+        const message = item.expires
+          ? 'Delete this device copy? Shared copies and existing publications stay available.'
+          : item.code
+            ? 'Delete this device copy? Existing links will keep working until they expire.'
+            : 'Delete this replay from this device?';
         if (!confirm(message)) return;
         try {
           removeRecording(item);

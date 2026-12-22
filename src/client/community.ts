@@ -21,9 +21,9 @@ function publications(): Publication[] {
   }
 }
 
-export function publicationButton(item: Access & { replay?: Recording['replay'] }, refresh?: () => void) {
+export function publicationButton(item: Partial<Recording>, refresh?: () => void) {
   const { code, publishKey } = item;
-  if (!code || !publishKey) return;
+  if (!code || !publishKey || (item.expires && item.expires <= Date.now())) return;
   const storage = prefix + code;
   const button = el<HTMLButtonElement>('<button class="btn small blue"></button>');
   const mine = () => publications().some((p) => p.code === code && p.publishKey === publishKey);
@@ -37,7 +37,7 @@ export function publicationButton(item: Access & { replay?: Recording['replay'] 
       !confirm(
         remove
           ? 'Remove this replay from Community Replays? Existing Share links stay active.'
-          : 'Make all player nicknames, moves and reactions public until 30 days after the match? Use this browser to unpublish. Clearing site data removes your controls.',
+          : 'Publish player nicknames, moves and reactions for up to 30 days after the match? Confirm the players agree. Use this browser to unpublish. Clearing site data removes your controls.',
       )
     )
       return;
@@ -47,22 +47,28 @@ export function publicationButton(item: Access & { replay?: Recording['replay'] 
         code,
         publishKey,
         started: item.replay?.started ?? Date.now(),
-        expires: Date.now() + 30 * 86400000,
+        expires: item.expires ?? Date.now() + 30 * 86400000,
       };
       // Keep revocation possible even if the response is lost or the device copy is evicted.
       if (!remove) localStorage.setItem(storage, JSON.stringify(publication));
       const res = await fetch('/api/community/' + code, {
         method: remove ? 'DELETE' : 'PUT',
         headers: { Authorization: 'Bearer ' + publishKey },
+        body:
+          !remove && item.replay && item.expires
+            ? JSON.stringify({ replay: item.replay, proof: item.proof, expires: item.expires })
+            : undefined,
       });
-      if (res.status === 404 || res.status === 409) {
+      if (res.status === 404 || (!remove && [400, 409, 413, 429].includes(res.status))) {
         localStorage.removeItem(storage);
         toast(
-          res.status === 409
-            ? 'Already published by another player.'
-            : remove
-              ? 'No active publication.'
-              : 'Replay unavailable or expired. Try again shortly.',
+          res.status === 429
+            ? 'Too many publications. Try again later.'
+            : res.status === 409
+              ? 'Already published by another player.'
+              : remove
+                ? 'No active publication.'
+                : 'Replay unavailable or expired. Try again shortly.',
         );
       } else if (!res.ok) throw Error();
       else if (remove) {
@@ -89,7 +95,7 @@ export function managedReplays(codes: Set<string>, refresh: () => void) {
   return publications()
     .filter((p) => !codes.has(p.code))
     .map((p) => {
-      const card = el('<article class="card"><strong>Published Quick Match</strong><time></time></article>');
+      const card = el('<article class="card"><strong>Published replay</strong><time></time></article>');
       card.querySelector('time')!.textContent = new Date(p.started).toLocaleString();
       card.append(publicationButton(p, refresh)!);
       return card;
@@ -111,7 +117,7 @@ export function gallery(list: HTMLElement, watch: (item: Recording) => void) {
       for (const entry of page.entries) {
         const { id, names, moves, ms, published } = entry;
         const card = el(`<article class="card">
-          <header><strong>Quick Match</strong><span class="tag">${names.length} players</span></header>
+          <header><strong>${entry.mode === 'bot' ? 'Vs Bot Champion · Local' : entry.team ? 'Team Battle' : entry.mode === 'friends' ? 'Friends' : 'Quick Match'}</strong><span class="tag">${names.length} players</span></header>
           <div class="lineup">${names.map((name, i) => `<span><div class="avatar c${i}"></div>${esc(name)}</span>`).join('')}</div>
           <p>${moves} moves · ${duration(ms)}</p><time class="muted">Published ${new Date(published).toLocaleString()}</time>
           <footer><button class="btn entry">▶ Watch</button></footer></article>`);
@@ -140,7 +146,9 @@ export function gallery(list: HTMLElement, watch: (item: Recording) => void) {
       if (!page.more) more.remove();
       if (!list.children.length)
         list.append(
-          el('<div class="card center">No public replays yet. Publish a Quick Match from My Replays.</div>'),
+          el(
+            '<div class="card center">No public replays yet. Publish an online or Champion match from My Replays.</div>',
+          ),
         );
       more.textContent = 'Load more';
     } catch {

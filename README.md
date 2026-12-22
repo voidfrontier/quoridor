@@ -49,27 +49,29 @@ Version 2 saves starting cosmetics, match mode and bot control changes. The view
 the device. Shared links and older recordings default to Player 1. Older recordings without mode
 metadata or a share code appear under All with an unknown mode.
 
-- Quick Match players can copy an unlisted link. Anyone with it can see player nicknames, moves and
-  reactions for 30 days after the game. The local copy remains available after the link expires.
-- Private rooms deliver the replay only to connected players at game end. No share link is generated.
-  Pass & Play and Vs Bot record entirely on the device.
+- **Share** copies a self-contained link for new online and Vs Bot Champion games. The compressed URL
+  fragment contains names, moves and reactions. It omits cosmetics and publishing credentials. The link
+  never uploads the replay to D1 and cannot be revoked. Some messaging apps may truncate long links.
+  Older Quick Match links still use their original 30-day server lifetime.
+- Online players receive the replay at game end. Spectators cannot publish. Pass & Play and
+  other Vs Bot difficulties stay on the device.
 - Recording stops at the winning move or forfeit. The first 120 reactions include bot chatter and anonymous
   spectator reactions. A round with over 600 recorded events or no winner is skipped. Reactions since the
   last room save may be lost if a room hibernates before its next checkpoint.
 
-**Community Replays** shows the latest published Quick Matches, 20 at a time. Participants can
-choose **Publish replay** on the results screen or in **My Replays** for new Quick Matches.
-The gallery and viewer show all recorded nicknames. The viewer shows moves and reactions with generic cosmetics.
-The original Share link remains separate. Publishing never extends the 30-day match lifetime.
+**Community Replays** lists 20 published matches per page. Choose **Publish replay** on the results
+screen or in **My Replays**. Ask the other players first. Nicknames, moves and reactions become public.
+Quick Match, public and private rooms, and Team Battle use server-signed recordings. Vs Bot Champion
+is labeled local. The server checks legal play and a finished game but cannot verify the bot's identity.
 
-Only the publishing browser can unpublish using its saved participant key. Deleting the device copy
-or rotating out of the last 20 games leaves a management entry in My Replays. Clearing site data
-loses that access. Older games and recipients of Share links have no publishing key.
+Only Publish uploads a new replay to D1. The first publisher can unpublish from the same browser, even
+after the local game rotates out of the last 20. Clearing site data loses this control. Unpublish deletes
+the new server copy. Previously shared links are independent. Online publication expires 30 days after
+the game ends, Champion 30 days after it starts. A daily cron removes expired rows.
 
-Apply all D1 migrations through `0004_community.sql` before deployment. Only completed Quick Match logs are archived in
-D1. The read endpoint checks expiration immediately and a daily cron deletes expired rows. If a D1 write
-fails the device copy still works. There is no automatic upload retry. Monitor database size and room
-storage usage as traffic increases.
+Apply migrations through `0007_replay_signing.sql` before deployment. Keep the signing table private
+and stable across deployments. Uploads are capped at 256 KiB and the Worker rate limit is 10 PUT
+requests per minute per IP at each location. Match statistics continue to be recorded separately.
 
 ## Showcase
 

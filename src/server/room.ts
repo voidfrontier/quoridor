@@ -1,3 +1,4 @@
+import { replayProof } from './replay-proof';
 // One Durable Object per room. It is the single source of truth for the game:
 // it validates every action with the shared rules engine, runs the turn timer
 // and reconnect windows with alarms, and plays for bots.
@@ -100,7 +101,6 @@ interface RoomData {
 
 interface PendingResult {
   match?: MatchRecord;
-  replay?: { code: string; data: Replay; expires: number; keys?: string[] };
   attempts: number;
   nextAt: number;
 }
@@ -432,7 +432,7 @@ export class Room extends DurableObject<Env> {
     if (d.undo) return this.err(ws, 'undo_pending', 'Waiting for an answer about an undo.');
     const e = validate(g, seat, a);
     if (e) return this.err(ws, e, errorText(e));
-    this.applyAndBroadcast(seat, sanitize(a), false);
+    await this.applyAndBroadcast(seat, sanitize(a), false);
     await this.commit();
   }
 
@@ -548,7 +548,7 @@ export class Room extends DurableObject<Env> {
     } else if (d.phase === 'playing' && d.game && d.game.winner === null) {
       s.left = true;
       s.connected = false;
-      this.forfeitSeat(seat);
+      await this.forfeitSeat(seat);
     } else {
       s.left = true;
       s.connected = false;
@@ -574,7 +574,7 @@ export class Room extends DurableObject<Env> {
   private async onResign(seat: number) {
     const d = this.data!;
     if (d.phase !== 'playing' || !d.game || d.game.winner !== null || d.game.out[seat]) return;
-    this.forfeitSeat(seat);
+    await this.forfeitSeat(seat);
     await this.commit();
   }
 
@@ -705,7 +705,7 @@ export class Room extends DurableObject<Env> {
       // Nobody human left watching: stop burning requests on a bot-only game.
       if (!d.seats.some((s) => s && !s.bot && s.connected)
           && !d.seats.some((s) => s && !s.bot && !s.left && s.disconnectedAt)) {
-        this.endGame();
+        await this.endGame();
       }
     }
 
@@ -716,13 +716,13 @@ export class Room extends DurableObject<Env> {
       const s = d.seats[seat]!;
       if (s.bot && (d.botAt === null || now >= d.botAt)) {
         const a = chooseAction(d.game, s.level);
-        this.applyAndBroadcast(seat, a, false);
+        await this.applyAndBroadcast(seat, a, false);
       } else if (!s.bot && d.turnDeadline && now >= d.turnDeadline) {
         s.timeouts++;
         if (s.timeouts >= MAX_TIMEOUTS) {
-          this.forfeitSeat(seat);
+          await this.forfeitSeat(seat);
         } else {
-          this.applyAndBroadcast(seat, bestPawnMove(d.game, seat), true);
+          await this.applyAndBroadcast(seat, bestPawnMove(d.game, seat), true);
         }
       } else if (!s.bot && d.turnDeadline === null) {
         // Recover a missing clock without extending another seat’s turn.
@@ -821,7 +821,7 @@ export class Room extends DurableObject<Env> {
     if (bots.length) this.botSay(bots[Math.floor(Math.random() * bots.length)], 'hello');
   }
 
-  private applyAndBroadcast(seat: number, a: Action, auto: boolean) {
+  private async applyAndBroadcast(seat: number, a: Action, auto: boolean) {
     const d = this.data!;
     const before = cloneState(d.game!);
     append(d.replay, { t: 'play', seat, a, auto });
@@ -836,7 +836,7 @@ export class Room extends DurableObject<Env> {
     const history = d.history ?? [];
     history.push({ seat, ply: before.ply, auto, bot: !!d.seats[seat]?.bot, before, counters });
     d.history = history.slice(-historyLimit(d.size));
-    if (d.game!.winner !== null) this.endGame();
+    if (d.game!.winner !== null) await this.endGame();
     else this.scheduleTurn();
     this.broadcast({ t: 'played', seat, a, auto, room: this.view() });
     this.botChatter(seat, a, before);
@@ -882,7 +882,7 @@ export class Room extends DurableObject<Env> {
     if (victim) this.botSay(victim.seat, 'walled');
   }
 
-  private forfeitSeat(seat: number) {
+  private async forfeitSeat(seat: number) {
     const d = this.data!;
     // Someone dropping out changes who must agree and what a rewind would bring back.
     if (d.undo) this.undoFailed(null, 'cancelled');
@@ -891,12 +891,12 @@ export class Room extends DurableObject<Env> {
     const wasActive = d.game!.turn === seat;
     forfeit(d.game!, seat);
     if (d.marks?.length) { d.marks = expire(d.game!, d.marks, seat); this.sendMarks(); }
-    if (d.game!.winner !== null) this.endGame();
+    if (d.game!.winner !== null) await this.endGame();
     else if (wasActive) this.scheduleTurn();
     this.broadcastRoom();
   }
 
-  private endGame() {
+  private async endGame() {
     const d = this.data!;
     d.phase = 'ended';
     d.undo = null;
@@ -911,19 +911,25 @@ export class Room extends DurableObject<Env> {
       const replay = d.replay;
       delete d.replay;
       if (d.game.winner !== null && replay && !replay.incomplete) {
-        const code = d.matchmade ? crypto.randomUUID() : undefined;
-        const keys = code ? d.seats.map(() => crypto.randomUUID()) : undefined;
-        // Private matches are only delivered to their connected participants.
-        for (const ws of this.ctx.getWebSockets()) {
-          const att = ws.deserializeAttachment() as Attachment | null;
-          if (att && !att.spectator && d.seats.some(s => s?.pid === att.pid)) {
-            const publishKey = keys?.[d.seats.findIndex(s => s?.pid === att.pid)];
-            this.sendTo(ws, { t: 'replay', replay, code, publishKey });
-          }
-        }
-        if (code) {
-          job.replay = { code, data: replay, keys, expires: d.lastActive + 30 * 86400000 };
-        }
+        const code = crypto.randomUUID();
+        const expires = d.lastActive + 30 * 86400000;
+        const keys = d.seats.map(() => crypto.randomUUID());
+        // Deliver credentials before the final room update, even across rematches.
+        await this.ctx.blockConcurrencyWhile(async () => {
+          await Promise.all(this.ctx.getWebSockets().map(async ws => {
+            const att = ws.deserializeAttachment() as Attachment | null;
+            if (!att || att.spectator) return;
+            const publishKey = keys[d.seats.findIndex(s => s?.pid === att.pid)];
+            if (!publishKey) return;
+            try {
+              const proof = await replayProof(this.env.DB, code, publishKey, expires, replay);
+              this.sendTo(ws, { t: 'replay', replay, code, publishKey, expires, proof });
+            } catch {
+              console.error('Replay signing unavailable');
+              this.sendTo(ws, { t: 'replay', replay });
+            }
+          }));
+        });
       }
       const game = d.game;
       const seats = d.seats.map((s, i) => ({
@@ -1014,22 +1020,9 @@ export class Room extends DurableObject<Env> {
         console.error('Match save failed', err);
       }
     }
-    if (job.replay) {
-      const { code, expires, data } = job.replay;
-      try {
-        if (expires > Date.now()) {
-          await this.env.DB.prepare(
-            'INSERT INTO replays (code, expires, data, publish_keys) VALUES (?, ?, ?, ?) ON CONFLICT(code) DO NOTHING',
-          ).bind(code, expires, JSON.stringify(data), JSON.stringify(job.replay.keys ?? [])).run();
-        }
-        delete job.replay;
-      } catch (err) {
-        console.error('Replay save failed', err);
-      }
-    }
     this.saving = false;
     const d = this.data!;
-    if (job.match || job.replay) {
+    if (job.match) {
       job.nextAt = Date.now() + Math.min(3_600_000, 5000 * 2 ** job.attempts++);
     } else {
       d.pending = d.pending?.filter(other => other !== job);

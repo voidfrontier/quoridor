@@ -145,7 +145,7 @@ async function fixture(matchmade = true) {
   async function finish() {
     room.startGame();
     room.data.game.winner = 0;
-    room.endGame();
+    await room.endGame();
     await room.commit();
     await drain();
   }
@@ -156,7 +156,7 @@ async function fixture(matchmade = true) {
   }
   return { ...env, storage, finish, retry, clock, room, drain };
 }
-it.each(['matches', 'replays', 'ack'])('recovers %s failure after eviction', async (target) => {
+it.each(['matches', 'ack'])('recovers %s failure after eviction', async (target) => {
   const { sql, DB, finish, retry, storage } = await fixture();
   if (target === 'ack') {
     const batch = DB.batch;
@@ -169,16 +169,15 @@ it.each(['matches', 'replays', 'ack'])('recovers %s failure after eviction', asy
   await finish();
   expect(storage.at).toBe(1005000);
   const job = storage.saved.pending[0];
-  expect(!!job.match).toBe(target !== 'replays');
-  expect(!!job.replay).toBe(target === 'replays');
+  expect(!!job.match).toBe(true);
+  expect(!!job.replay).toBe(false);
   if (target !== 'ack') sql.exec('DROP TRIGGER fail');
   await retry();
-  expect(counts(sql)).toEqual([1, 2, 2, 1]);
+  expect(counts(sql)).toEqual([1, 2, 2, 0]);
   expect(sql.prepare("SELECT games,rating FROM players WHERE id='a'").get()).toEqual({
     games: 1,
     rating: 1016,
   });
-  expect(sql.prepare('SELECT expires FROM replays').get().expires).toBe(1000000 + 30 * 86400000);
 });
 it('keeps private replays off D1', async () => {
   const { sql, finish } = await fixture(false);
@@ -191,7 +190,7 @@ it('retains both rounds through idle cleanup and caps backoff at one hour', asyn
   sql.exec("CREATE TRIGGER fail BEFORE INSERT ON matches BEGIN SELECT RAISE(ABORT,'offline'); END");
   await finish();
   await finish();
-  expect(counts(sql)).toEqual([0, 0, 0, 2]);
+  expect(counts(sql)).toEqual([0, 0, 0, 0]);
   for (let i = 1; i <= 11; i++) {
     const previous = storage.at;
     await retry();
@@ -199,20 +198,15 @@ it('retains both rounds through idle cleanup and caps backoff at one hour', asyn
   }
   sql.exec('DROP TRIGGER fail');
   await retry();
-  expect(counts(sql)).toEqual([2, 4, 2, 2]);
+  expect(counts(sql)).toEqual([2, 4, 2, 0]);
   await retry();
   expect(storage.saved).toBeNull();
 });
 
-it('drops an expired replay instead of renewing its link', async () => {
-  const { sql, finish, retry, storage } = await fixture();
-  sql.exec("CREATE TRIGGER fail BEFORE INSERT ON replays BEGIN SELECT RAISE(ABORT,'offline'); END");
+it('does not archive an unpublished Quick Match', async () => {
+  const {sql,finish} = await fixture();
   await finish();
-  sql.exec('DROP TRIGGER fail');
-  storage.at += 31 * 86400000;
-  await retry();
-  expect(counts(sql)).toEqual([1, 2, 2, 0]);
-  expect(storage.saved.pending).toBeUndefined();
+  expect(counts(sql)).toEqual([1,2,2,0]);
 });
 
 function badgeMatch(round, walls, jumps, wallless = false) {
@@ -243,7 +237,7 @@ it('rolls back a badge failure and recovers a lost acknowledgement after evictio
   room.data.seats[0].badgeKey = 'device';
   sql.exec("CREATE TRIGGER fail BEFORE INSERT ON achievement_claims BEGIN SELECT RAISE(ABORT,'offline'); END");
   await finish();
-  expect(counts(sql)).toEqual([0, 0, 0, 1]);
+  expect(counts(sql)).toEqual([0, 0, 0, 0]);
   expect(sql.prepare('SELECT * FROM achievement_totals').get()).toBeUndefined();
   sql.exec('DROP TRIGGER fail');
   const batch = DB.batch;
@@ -255,7 +249,7 @@ it('rolls back a badge failure and recovers a lost acknowledgement after evictio
   await retry();
   expect(sql.prepare('SELECT wallless FROM achievement_totals').get().wallless).toBe(1);
   expect(sql.prepare('SELECT count(*) n FROM achievement_claims').get().n).toBe(1);
-  expect(counts(sql)).toEqual([1, 2, 2, 1]);
+  expect(counts(sql)).toEqual([1, 2, 2, 0]);
 });
 it('counts manual jumps including diagonal ones, reverses undo and ignores bot and auto actions', async () => {
   const { room } = await fixture(false);
@@ -263,22 +257,22 @@ it('counts manual jumps including diagonal ones, reverses undo and ignores bot a
   room.startGame();
   const d = room.data;
   d.game.pawns[1].y = 7;
-  room.applyAndBroadcast(0, { type: 'move', x: 4, y: 6 }, false);
+  await room.applyAndBroadcast(0, { type: 'move', x: 4, y: 6 }, false);
   expect(d.counters[0].jumps).toBe(1);
   room.doUndo(0);
   expect(d.counters[0].jumps).toBe(0);
   d.game.pawns[0].y = 1;
   d.game.pawns[1].y = 0;
-  room.applyAndBroadcast(0, { type: 'move', x: 3, y: 0 }, false);
+  await room.applyAndBroadcast(0, { type: 'move', x: 3, y: 0 }, false);
   expect(d.pending[0].match.seats[0].contribution.jumps).toBe(1);
   room.startGame();
   d.game.pawns[0].y = 1;
-  room.applyAndBroadcast(1, { type: 'move', x: 4, y: 2 }, true);
+  await room.applyAndBroadcast(1, { type: 'move', x: 4, y: 2 }, true);
   d.seats[0].bot = true;
   d.seats[0].takeover = true;
-  room.applyAndBroadcast(0, { type: 'wall', x: 4, y: 3, o: 'h' }, false);
+  await room.applyAndBroadcast(0, { type: 'wall', x: 4, y: 3, o: 'h' }, false);
   expect(d.counters).toEqual([{ walls: 0, jumps: 0 }, { walls: 0, jumps: 0 }]);
-  room.endGame();
+  await room.endGame();
   expect(d.pending[1].match.seats[0].contribution).toBeUndefined();
 });
 it('never transfers a live round to a different browser on reconnect', async () => {
@@ -288,7 +282,7 @@ it('never transfers a live round to a different browser on reconnect', async () 
   room.seatFor('a', 'a', undefined, false, 'first');
   expect(room.data.owners[0]).toBe('first');
   room.seatFor('a', 'a', undefined, false, 'other');
-  room.forfeitSeat(1);
+  await room.forfeitSeat(1);
   expect(room.data.pending[0].match.seats[0].contribution).toBeUndefined();
 });
 it('requires both the badge cookie and guest ID and keeps progress private', async () => {

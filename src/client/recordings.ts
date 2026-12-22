@@ -4,6 +4,8 @@ export interface Recording {
   replay: Replay;
   code?: string;
   publishKey?: string;
+  proof?: string;
+  expires?: number;
   community?: boolean;
   // Private to this browser and never included in shared replay JSON.
   seat?: number | null;

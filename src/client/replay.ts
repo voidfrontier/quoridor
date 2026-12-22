@@ -5,7 +5,7 @@ import { BoardView } from './game/board';
 import { sfx, sfxEnabled, setSfx } from './audio';
 import { supported, type Recording } from './recordings';
 import { el, esc, toast } from './ui';
-import { addShareButton, cards, closeSheet, fetchReplay, page, sheet, summary } from './replay-pages';
+import { addShareButton, cards, closeSheet, fetchReplay, unpackReplay, page, sheet, summary } from './replay-pages';
 import { showLibrary } from './replay-library';
 import { duration, isReaction, markerGroups, replayIndex, stats, type RecordedEvent } from './replay-model';
 import type { Session } from './session';
@@ -15,12 +15,12 @@ export function openLibrary() {
   showLibrary(watch);
 }
 
-export async function openLink(code: string) {
+export async function openLink(code: string, embedded = false) {
   history.replaceState(history.state, '', location.pathname);
   try {
-    const replay = await fetchReplay(code);
+    const replay = embedded ? await unpackReplay(code) : await fetchReplay(code);
     if (!supported(replay)) throw Error();
-    watch({ replay, code });
+    watch(embedded ? { replay } : { replay, code });
   } catch {
     toast('Replay unavailable or expired.');
   }
