@@ -100,6 +100,8 @@ try {
       assert.equal(apiRequests.length, requestCount);
       assert.equal(sent.length, sentCount);
       await page.locator('.toprow [data-act=back]').click();
+      await page.locator('[data-act=replays]').waitFor();
+      await page.waitForFunction(() => window.history.state?.qpBack !== true);
       await page.locator('[data-act=replays]').click();
       await page.getByRole('button', {name: 'Community Replays'}).click();
       await page.locator('.replay-list article').first().waitFor();

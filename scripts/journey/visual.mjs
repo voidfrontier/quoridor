@@ -48,6 +48,9 @@ async function closeJourney(page) {
   assert.equal(await page.locator('.journey-chip').getAttribute('aria-expanded'), 'false');
   assert.equal(await page.locator('#app').evaluate(el => el.inert), false);
   await page.waitForFunction(() => window.document.activeElement?.matches('.journey-chip'));
+  // Closing the dialog also unwinds the PWA history guard asynchronously.
+  // Wait for the traversal before reloading or opening another dialog.
+  await page.waitForFunction(() => window.history.state?.qpBack !== true);
 }
 
 async function screenshot(page, label) {
