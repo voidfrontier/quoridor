@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       bump:
-        description: Version bump
+        description: Version bump or publish the already deployed v1.11.13 without redeploying
         type: choice
-        options: [patch, minor, major]
+        options: [patch, minor, major, sync-v1.11.13]
         default: patch
       dry_run:
         description: Preview only (no deploy, no tag)
@@ -28,7 +28,49 @@ jobs:
   ci:
     uses: ./.github/workflows/ci.yml
 
+  sync:
+    if: inputs.bump == 'sync-v1.11.13' && github.ref == 'refs/heads/main'
+    name: Publish existing v1.11.13 (no deploy)
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: prod
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Verify the release tree from run 34 and extract notes
+        id: existing
+        run: |
+          set -eu
+          target=$(git log -1 --format=%H -- package.json)
+          test "$(node -p "require('./package.json').version")" = 1.11.13
+          # A squash merge may include CI-only changes in the metadata commit.
+          # Compare the deployed tree after restoring just those paths in a temporary index.
+          export GIT_INDEX_FILE="$RUNNER_TEMP/release-index"
+          git read-tree "$target"
+          git restore --staged --source=1d79f636f322baac278dfabc6111c029a4e707b3 -- .github/workflows/release.yml scripts/release/check-deploy.mjs docs/releasing.md test/deploy-cache.test.mjs
+          test "$(git write-tree)" = 0f09d3fecaf991678730174e50d67ee302c18d9c
+          git show "$target:CHANGELOG.md" | awk '/^## \[1\.11\.13\]/{found=1;next} /^## /{found=0} found' > "$RUNNER_TEMP/notes.md"
+          test -s "$RUNNER_TEMP/notes.md"
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish missing tag and release only
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ steps.existing.outputs.target }}
+        run: |
+          set -eu
+          if git show-ref --verify --quiet refs/tags/v1.11.13; then
+            test "$(git rev-list -1 v1.11.13)" = "$TARGET"
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" tag -a v1.11.13 "$TARGET" -m v1.11.13
+            git push origin refs/tags/v1.11.13
+          fi
+          gh release create v1.11.13 --verify-tag --title v1.11.13 --notes-file "$RUNNER_TEMP/notes.md"
+
   release:
+    if: inputs.bump != 'sync-v1.11.13'
     name: Release ${{ inputs.bump }}
     needs: ci
     runs-on: ubuntu-latest
@@ -52,6 +94,13 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Avoid deploying a duplicate version before run 34 is reconciled
+        run: |
+          if [[ "$(node -p "require('./package.json').version")" == 1.11.13 ]] && ! git show-ref --verify --quiet refs/tags/v1.11.13; then
+            echo "::error::Run sync-v1.11.13 first to publish the existing deployment."
+            exit 1
+          fi
 
       - name: Prepare release (version, CHANGELOG.md, whatsnew.json)
         id: prep

@@ -56,6 +56,48 @@ it.each(['Accepted', 'Skipped', 'Failed', 'Bad JS'])(
   },
 );
 
+it.each([
+  ['/', 'challenge', false, false, 1],
+  ['/sw.js', 'challenge', false, false, 2],
+  ['/assets/app-123.js', 'challenge', false, false, 4],
+  ['/', '', false, true, 3],
+  ['/', 'other', false, true, 3],
+  ['/assets/app-123.js', 'challenge', true, true, 12],
+])('handles 403 at %s (marker %s, bad CSS %s)', async (path, marker, badCss, fatal, calls) => {
+  const dir = mkdtempSync(join(tmpdir(), 'qp-challenge-'));
+  const summary = join(dir, 'summary.md');
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const request = vi.fn(async (url) => {
+    if (url === site + path)
+      return new Response(html, {
+        status: 403,
+        headers: { 'Content-Type': 'text/html', 'Cf-Mitigated': marker },
+      });
+    if (url.endsWith('/')) return response('text/html', html);
+    if (url.endsWith('/sw.js')) return response('text/javascript', worker);
+    return response(badCss ? 'text/html' : 'text/css');
+  });
+  vi.stubGlobal('fetch', request);
+  try {
+    const run = checkDeployment(site, html, worker, { GITHUB_STEP_SUMMARY: summary });
+    if (fatal) await expect(run).rejects.toThrow(badCss ? 'style.css' : '403');
+    else await run;
+    const report = readFileSync(summary, 'utf8');
+    expect(log).not.toHaveBeenCalled();
+    expect(request).toHaveBeenCalledTimes(calls);
+    if (fatal) expect(report).toContain('❌ Failed');
+    else {
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('verification incomplete'));
+      expect(report).toContain('Unverified (Cloudflare challenge)');
+      expect(report).not.toContain('❌ Failed');
+      expect(report).toContain(path === '/' ? '| Service worker | Not run' : '| HTML | ✅ Passed');
+    }
+  } finally {
+    rmSync(dir, { recursive: true });
+  }
+});
+
 it('purges only the five shell URLs in one request', async () => {
   const request = vi.fn(async () => Response.json({ success: true }));
   vi.stubGlobal('fetch', request);

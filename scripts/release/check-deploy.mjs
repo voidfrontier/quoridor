@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url';
 
 const shell = ['/', '/index.html', '/sw.js', '/manifest.webmanifest', '/whatsnew.json'];
 const js = /^(text|application)\/(java|ecma)script$/;
+const challenged = '⚠️ Unverified (Cloudflare challenge)';
+class CloudflareChallenge extends Error {}
 
 export async function purge(site, zone, token) {
   if (!zone || !token) {
@@ -28,6 +30,10 @@ export async function purge(site, zone, token) {
 
 async function read(site, path, mime, method = 'GET') {
   const res = await fetch(site + path, { method, redirect: 'error', signal: AbortSignal.timeout(10000) });
+  // Only an explicit Cloudflare challenge can downgrade a 403. HTML alone is not evidence.
+  if (res.status === 403 && res.headers.get('cf-mitigated') === 'challenge') {
+    throw new CloudflareChallenge(path);
+  }
   const type = (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
   if (res.status !== 200 || !mime.test(type)) throw Error(path + ' returned ' + res.status + ' ' + type);
   return res.text();
@@ -51,13 +57,21 @@ export async function verify(site, html, worker, checks = {}) {
   const results = await Promise.allSettled(
     assets.map((path) => read(site, path, path.endsWith('.css') ? /^text\/css$/ : js, 'HEAD')),
   );
+  let failure;
   for (const [i, path] of assets.entries()) {
     const key = path.endsWith('.css') ? 'CSS' : 'JavaScript';
-    if (results[i].status === 'rejected') checks[key] = '❌ Failed';
-    else if (checks[key] !== '❌ Failed') checks[key] = '✅ Passed';
+    const result = results[i];
+    if (result.status === 'fulfilled') {
+      if (!checks[key] || checks[key] === 'Not run') checks[key] = '✅ Passed';
+    } else if (result.reason instanceof CloudflareChallenge) {
+      if (checks[key] !== '❌ Failed') checks[key] = challenged;
+      failure ??= result;
+    } else {
+      checks[key] = '❌ Failed';
+      failure = result;
+    }
   }
-  const failed = results.find((result) => result.status === 'rejected');
-  if (failed) throw failed.reason;
+  if (failure) throw failure.reason;
 }
 
 export async function checkDeployment(site, html, worker, env) {
@@ -69,6 +83,7 @@ export async function checkDeployment(site, html, worker, env) {
     console.warn('::warning::Selective purge failed. Check the zone ID and Cache Purge permission.');
   }
   let checks;
+  let previousFailure;
   try {
     for (const wait of [0, 5000, 15000]) {
       checks = {
@@ -84,6 +99,17 @@ export async function checkDeployment(site, html, worker, env) {
         console.log('✅ Verified deployed HTML, service worker and startup asset types');
         break;
       } catch (error) {
+        if (error instanceof CloudflareChallenge) {
+          for (const key of ['HTML', 'Service worker']) {
+            if (checks[key] === '❌ Failed') checks[key] = challenged;
+          }
+          console.warn(
+            `::warning::Cloudflare challenged ${error.message}. Deployment verification incomplete. Check the site in a browser.`,
+          );
+          if (previousFailure) throw previousFailure;
+          break;
+        }
+        previousFailure = error;
         if (wait === 15000) throw error;
         console.warn('Retrying deployment check:', error.message);
       }
