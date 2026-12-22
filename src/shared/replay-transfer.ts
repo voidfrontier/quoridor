@@ -1,4 +1,5 @@
 import { ALL_EMOTES } from './protocol';
+import { isPhrase } from './quickchat';
 import { isSticker } from './taunt';
 import { cloneState, forfeit, newGame, play, type GameState } from './rules';
 import type { Replay } from './replay';
@@ -113,7 +114,8 @@ export function checkedReplay(r: Replay): Replay {
         clean.events.push({ t, seat, ms, s: e.s, to: e.to });
         break;
       case 'emote':
-        if (!ALL_EMOTES.includes(e.e)) invalid();
+        // Champion has preset lines that players cannot send in online chat.
+        if (!ALL_EMOTES.includes(e.e) && !(champion && seats[seat].bot && isPhrase(e.e))) invalid();
         clean.events.push({ t, seat, ms, e: e.e });
         break;
       default:
