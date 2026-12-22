@@ -6,7 +6,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
-* Complete a daily quest by opening a replay, copying its link, watching a Community game or publishing with consent. The replay activity rotates daily and the match goal stays available. ([56ec2ba](https://github.com/voidfrontier/quoridor/commit/56ec2bab0d1954b271eaf043506903bb755d20d2))
+- Complete a daily quest by opening a replay, copying its link, watching a Community game or publishing with consent. The replay activity rotates daily and the match goal stays available. ([56ec2ba](https://github.com/voidfrontier/quoridor/commit/56ec2bab0d1954b271eaf043506903bb755d20d2))
 
 ## [1.11.13](https://github.com/voidfrontier/quoridor/compare/v1.11.12...v1.11.13) (2026-12-22)
 
