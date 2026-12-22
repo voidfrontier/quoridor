@@ -229,6 +229,68 @@ function pawnMoves(b: Board, seat: number, out: number[]) {
   }
 }
 
+// With both wall stocks empty, the entire 1v1 game fits in 2 * 81² states.
+// Propagate results backwards in order of finish time. One losing reply
+// suffices for a win, but a loss requires every successor to be winning.
+function solveRace(e: Engine, root: Array<{ code: number }>): ThinkResult | null {
+  const b = e.b;
+  const count = 2 * CELLS * CELLS;
+  const parents: number[][] = [];
+  const remaining = new Uint8Array(count);
+  const result = new Int8Array(count);
+  const length = new Uint16Array(count);
+  const pending: number[] = [];
+  const cells: number[] = [];
+  // Encode the moving pawn first, then its opponent and the moving seat.
+  const id = (a: number, other: number, seat: number) => (a * CELLS + other) * 2 + seat;
+  const me = e.me, other = 1 - me;
+  const start = id(b.pawn[me], b.pawn[other], me);
+  const board = new Board();
+  board.blk = b.blk;
+  for (let seat = 0; seat < 2; seat++) {
+    for (let a = 0; a < CELLS; a++) {
+      if (e.now() >= e.deadline) return null;
+      board.pawn[seat] = a;
+      for (let p = 0; p < CELLS; p++) {
+        if (a === p || isGoalCell(b.goal[seat], a)) continue;
+        const key = id(a, p, seat);
+        if (isGoalCell(b.goal[1 - seat], p)) {
+          result[key] = -1;
+          pending.push(key);
+          continue;
+        }
+        board.pawn[1 - seat] = p;
+        cells.length = 0;
+        pawnMoves(board, seat, cells);
+        remaining[key] = cells.length;
+        for (const c of cells) (parents[id(p, c, 1 - seat)] ??= []).push(key);
+        e.nodes++;
+      }
+    }
+  }
+  for (let i = 0; i < pending.length; i++) {
+    if ((i & 255) === 0 && e.now() >= e.deadline) return null;
+    const key = pending[i];
+    for (const parent of parents[key] ?? []) {
+      if (result[parent]) continue;
+      if (result[key] > 0 && --remaining[parent] > 0) continue;
+      result[parent] = -result[key];
+      length[parent] = length[key] + 1;
+      pending.push(parent);
+    }
+  }
+  // Keep the static ordering for ties. In a forced loss, keep racing.
+  if (result[start] < 0) return null;
+  const move = root.find(m => {
+    const child = id(b.pawn[other], m.code, other);
+    return result[start] === 0 ? result[child] === 0 :
+      result[child] < 0 && length[child] + 1 === length[start];
+  });
+  if (!move) return null;
+  return { action: toAction(move.code), depth: length[start], nodes: e.nodes,
+    score: result[start] ? WIN - length[start] : 0 };
+}
+
 interface Undo { seat: number; code: number; from: number; turn: number }
 
 class Engine {
@@ -238,6 +300,7 @@ class Engine {
   stopped = false;
   private dists = new Int16Array(4);
   private ts = new Float64Array(3);
+  private replies: number[] = [];
 
   constructor(public b: Board, private t: BrainTuning, readonly now: () => number, budget: number) {
     this.me = b.turn;
@@ -267,6 +330,15 @@ class Engine {
       if (d < 0) return NaN;
       if (d === 0) return i === me ? WIN - ply : -WIN + ply;
       this.dists[i] = d;
+    }
+    // A finish on the next turn cannot be prevented. Check actual moves
+    // because an adjacent pawn can enable a jump or block the exit.
+    if (b.n === 2 && this.dists[b.turn] <= 2) {
+      this.replies.length = 0;
+      pawnMoves(b, b.turn, this.replies);
+      for (const c of this.replies) {
+        if (isGoalCell(b.goal[b.turn], c)) return b.turn === me ? WIN - ply - 1 : -WIN + ply + 1;
+      }
     }
     // Plies until each player could finish, in real turn order from whoever moves now.
     const m = b.active;
@@ -337,6 +409,21 @@ class Engine {
       const slots = new Set<number>();
       if (max) { for (let i = 0; i < b.n; i++) if (i !== me && !b.out[i]) pathBlockers(b, i, slots); }
       else pathBlockers(b, me, slots);
+      // A perpendicular wall can protect our route by denying the
+      // opponent the anchor they would need to block it.
+      if (ply === 0 && b.n === 2 && b.walls[1 - me]) {
+        const threats = new Set<number>();
+        pathBlockers(b, me, threats);
+        const distance = dist(b, me);
+        for (const code of threats) {
+          const o = (code - WALL) >> 6, k = code & 63;
+          if (!b.fits(o, k)) continue;
+          b.toggleWall(o, k);
+          const delay = dist(b, me) - distance;
+          b.toggleWall(o, k);
+          if (delay > 0) slots.add(code ^ 64);
+        }
+      }
       for (const code of slots) {
         const o = (code - WALL) >> 6, k = (code - WALL) & 63;
         if (!b.fits(o, k)) continue;
@@ -438,6 +525,10 @@ export function think(s: GameState, opts: ThinkOptions = {}): ThinkResult {
 
   // Root moves: all of them, ordered by static score.
   let root = e.gen(true, 0, 999);
+  if (b.n === 2 && !b.walls[0] && !b.walls[1] && root.length > 1 && root[0].v < WIN - 1000) {
+    const solved = solveRace(e, root);
+    if (solved) return solved;
+  }
   const race = s.wallsLeft[me] === 0 ? raceMoves(s).map(p => p.y * S + p.x) : [];
   const canBlock = s.wallsLeft.some((count, i) => i !== me && !s.out[i] && count > 0);
   if (race.length) {
@@ -467,20 +558,18 @@ export function think(s: GameState, opts: ThinkOptions = {}): ThinkResult {
     for (const mv of root) {
       const u = e.make(me, mv.code, next(me));
       const won = mv.code < WALL && isGoalCell(b.goal[me], mv.code);
-      // Tiny noise so equal moves vary between games; never enough to change a real choice.
-      const bonus = canBlock && race.includes(mv.code) ? 0.25 : 0;
-      const v = (won ? mv.v : e.search(depth - 1, alpha - bonus, Infinity, false, 1)) + bonus + rng() * 0.2;
+      // Include the tie-breaker in the window so a pruned upper bound
+      // cannot beat a fully evaluated move after noise is added.
+      const bonus = (canBlock && race.includes(mv.code) ? 0.25 : 0) + rng() * 0.2;
+      const v = (won ? mv.v : e.search(depth - 1, alpha - bonus, Infinity, false, 1)) + bonus;
       e.unmake(u);
       if (e.stopped) break;
       scored.push({ ...mv, v });
       if (v > iterBest) { iterBest = v; iterCode = mv.code; }
       if (v > alpha) alpha = v;
     }
-    if (e.stopped) {
-      // A partly searched depth still counts if its best move beat the previous choice.
-      if (iterCode >= 0 && iterCode !== bestCode && iterBest > bestScore + 5) { bestCode = iterCode; bestScore = iterBest; }
-      break;
-    }
+    // Never compare a partial iteration against scores from a different depth.
+    if (e.stopped) break;
     bestCode = iterCode; bestScore = iterBest; done = depth;
     // Best first for the next, deeper pass (moves cut by alpha keep their old order below).
     root = scored.sort((a, c) => c.v - a.v);

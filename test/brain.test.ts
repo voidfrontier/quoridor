@@ -55,6 +55,29 @@ describe('bots without walls', () => {
 });
 
 describe('champion bot', () => {
+  it('spends the last wall to prevent a loss even at depth one', () => {
+    const s = newGame(2);
+    s.pawns = [{ x: 2, y: 4 }, { x: 4, y: 7 }];
+    s.wallsLeft = [1, 0];
+    const a = think(s, { maxDepth: 1 }).action;
+    expect(validate(s, 0, a)).toBeNull();
+    applyAction(s, 0, a);
+    expect(distances(s)[1]).toBeGreaterThan(1);
+  });
+
+  it('wins a pawn race where taking the other shortest route gives the opponent a win', () => {
+    const s = newGame(2);
+    s.wallsLeft.fill(0);
+    s.pawns = [{ x: 1, y: 4 }, { x: 3, y: 3 }];
+    for (const k of [23, 9, 20, 55, 15, 61]) s.h[k] = 1;
+    for (const k of [6, 16, 3, 57, 7, 51, 5, 41, 27, 32]) s.v[k] = 1;
+    const win = think(s, fast);
+    expect(win.action).toEqual({ type: 'move', x: 2, y: 4 });
+    expect(win.depth).toBe(11);
+    applyAction(s, 0, { type: 'move', x: 1, y: 3 });
+    expect(think(s, fast).score).toBeGreaterThan(99000);
+  });
+
   it('only plays legal moves, in 2 and 4 player games', () => {
     for (const n of [2, 4] as const) {
       const rng = seeded(n);
