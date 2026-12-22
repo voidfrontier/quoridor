@@ -1487,6 +1487,8 @@ export class BoardView {
     const s = this.state!;
     const ok = this.activeSeat !== null && canPlaceWall(s, this.activeSeat, w);
     const g = this.ghost;
+    gsap.killTweensOf(g, 'alpha');
+    g.alpha = 1;
     g.clear();
     const len = C * 2 + G, th = G - 2;
     const col = ok ? 0x4be37a : 0xff4d4d;
@@ -1504,7 +1506,8 @@ export class BoardView {
 
   private flashGhost() {
     if (!this.ghost.visible) return;
-    gsap.fromTo(this.ghost, { alpha: 0.2 }, { alpha: 1, duration: 0.08, repeat: 3, yoyo: true });
+    gsap.killTweensOf(this.ghost, 'alpha');
+    gsap.fromTo(this.ghost, { alpha: 1 }, { alpha: 0.2, duration: 0.08, repeat: 3, yoyo: true });
   }
 
   private clearHover() {

@@ -8,6 +8,10 @@ All notable changes to this project are documented here. This file is generated 
 
 - **Champion** now wears the Gojo skin in solo and hotseat matches and celebrates wins with a signature “Yowaimoo~” bubble. ([#56](https://github.com/voidfrontier/quoridor/pull/56), [df7276e](https://github.com/voidfrontier/quoridor/commit/df7276ee02d88907325fecd716bf378969c72464))
 
+### Bug Fixes
+
+- **Wall previews** now return to normal brightness after an invalid placement attempt. ([#57](https://github.com/voidfrontier/quoridor/pull/57), [fe31cf1](https://github.com/voidfrontier/quoridor/commit/fe31cf1cb41afc61715ff4729943da6db0b621ee))
+
 ## [1.11.3](https://github.com/voidfrontier/quoridor/compare/v1.11.2...v1.11.3) (2026-12-22)
 
 ### Bug Fixes
