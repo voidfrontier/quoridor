@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- **Champion** now defends its route in 1v1 matches and checks which path can secure a win when both players run out of walls. ([#54](https://github.com/voidfrontier/quoridor/pull/54), [8b29922](https://github.com/voidfrontier/quoridor/commit/8b29922dbd96bbff8729382a7e08e41bb7c87e2a))
+
 ## [1.11.2](https://github.com/voidfrontier/quoridor/compare/v1.11.1...v1.11.2) (2026-12-22)
 
 ### Other Changes
