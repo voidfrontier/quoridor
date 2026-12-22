@@ -29,7 +29,8 @@ describe('Wardrobe layers', () => {
   it('keeps the original outfits and adds two illustrations per expanded slot', () => {
     for (const slot of slots) {
       const items = accessories.filter(i => i.kind === slot);
-      expect(items).toHaveLength(slot==='outfit'?3:5);
+      expect(items.filter(i => i.journeyDays === undefined)).toHaveLength(slot==='outfit'?3:5);
+      expect(items.filter(i => i.journeyDays !== undefined)).toHaveLength(slot === 'wings' || slot === 'pet' ? 1 : 0);
       for (const item of items) expect(accessoryArt(item.id).length).toBeGreaterThan(0);
     }
     expect(accessoryArt('constructor')).toEqual([]);
@@ -41,7 +42,7 @@ describe('Wardrobe layers', () => {
     try {
       const { equipped, wearOutfit } = await import('../src/client/progress');
       expect(equipped()).toEqual({ ...look, ...extras });
-      wearOutfit(look);
+      await wearOutfit(look);
       expect(equipped()).toEqual(look);
       expect(JSON.parse(data).xp).toBe(xpForLevel(47));
     } finally { vi.unstubAllGlobals(); }

@@ -15,7 +15,9 @@ const rewardItem = (days: number) => JOURNEY_COSMETICS.find(item => item.journey
 function rewardArt(item: CosmeticItem) {
   const hat = item.kind === 'hat' ? item.id : 'classic';
   const wear = item.kind === 'pet' ? { pet: item.id } : item.kind === 'wings' ? { wings: item.id } : {};
-  return pawnSvg('#3ec1ff', hat, { wear, tight: item.kind !== 'hat' });
+  const art = pawnSvg('#3ec1ff', hat, { wear, tight: item.kind !== 'hat' });
+  // The crown needs extra headroom without the large blank space in the full-body box.
+  return item.kind === 'hat' ? art.replace('viewBox="-46 -92 92 124"', 'viewBox="-46 -72 92 104"') : art;
 }
 
 /** Reset follows the player's local calendar, including shorter/longer DST days. */

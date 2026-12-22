@@ -34,6 +34,11 @@ async function openJourney(page) {
   assert.ok(box.y >= -1 && box.y + box.height <= viewport.height + 1,
     `Dialog exceeds viewport vertically: ${JSON.stringify(box)}`);
   assert.equal(await page.locator('.journey-milestones .journey-art svg').count(), 3);
+  for (const tile of await page.locator('.journey-milestone').all()) {
+    const art = await tile.locator('.journey-art svg').boundingBox();
+    const label = await tile.locator('strong').boundingBox();
+    assert.ok(art && label && art.y + art.height <= label.y + 1, 'Collectible art must not overlap its label');
+  }
   assert.equal(await page.locator('.journey-quests .journey-quest').count(), 3);
 }
 
@@ -140,6 +145,7 @@ try {
     page.setDefaultTimeout(12000);
     try {
       await visit(page, origin);
+      await page.waitForFunction(() => JSON.parse(window.localStorage.getItem('qp.progress') ?? '{}').xp === 5);
       if (name === 'mobile') await freshCheckin(page);
       const fixture = await seedJourney(page);
       assert.equal(fixture.journeyDays, 8);

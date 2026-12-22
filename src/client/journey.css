@@ -169,9 +169,10 @@
 }
 .journey-milestone.unlocked .journey-day-marker { background: #23813b; }
 .journey-art {
-  display: grid; place-items: center; width: min(100%, 70px); height: 68px; margin: 0 auto;
+  display: flex; align-items: center; justify-content: center; flex: none;
+  width: min(100%, 70px); height: 68px; margin: 0 auto; overflow: hidden;
 }
-.journey-art svg { display: block; height: 100%; width: 100%; overflow: visible; }
+.journey-art svg { display: block; height: 100%; width: 100%; max-height: 100%; max-width: 100%; min-height: 0; min-width: 0; overflow: hidden; }
 /* Reuse the game's actual SVG previews, but don't run idle cosmetic animations here. */
 .journey-art, .journey-art * { animation: none !important; transition: none !important; }
 .journey-milestone strong { font-size: 12px; line-height: 1.1; overflow-wrap: anywhere; }
