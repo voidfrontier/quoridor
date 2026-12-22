@@ -44,6 +44,14 @@ describe('quick chat phrases', () => {
 });
 
 describe('bot lines', () => {
+  it('keeps the Champion victory smirk out of player quick chat', () => {
+    const line = botLine('win', 'champ');
+    expect(line).toBe('Yowaimoo~');
+    expect(moodForPhrase(line)).toBe('smirk');
+    expect(ALL_EMOTES).not.toContain(line);
+    expect(PHRASES).not.toContain(line);
+  });
+
   it('are always phrases from the list, for every voice and moment', () => {
     for (const voice of ['friendly', 'cocky', 'champ'] as const) {
       for (const m of moments) {

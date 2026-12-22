@@ -61,6 +61,18 @@ export const PHRASES: readonly string[] = TONES.flatMap((t) => t.phrases);
 
 const TONE_OF = new Map<string, Tone>(TONES.flatMap((t) => t.phrases.map((p) => [p, t] as const)));
 
+// Local Champion bubbles use the existing expressions without adding player
+// buttons or expanding the online emote allowlist.
+const champLines = {
+  cocky: ['Yowaimoo~', 'Nah, I’d win.', 'I’m the strongest', 'Just warming up~'],
+  dismiss: ['A wall? Cute~', 'Can’t reach me~', 'Missed me~'],
+  amazed: ['Oh? You’re good!'],
+};
+for (const [id, lines] of Object.entries(champLines)) {
+  const tone = TONES.find(t => t.id === id)!;
+  for (const line of lines) TONE_OF.set(line, tone);
+}
+
 export function isPhrase(s: unknown): s is string {
   return typeof s === 'string' && TONE_OF.has(s);
 }
@@ -111,12 +123,12 @@ const BOT_LINES: Record<BotVoice, Record<BotMoment, readonly string[]>> = {
     lead: ['Catch me!', 'Too slow 🐢'],
   },
   champ: {
-    hello: ['I’m No. 1 ☝️', 'Bow to me 👑', 'Watch and learn', 'Born to win'],
-    gloat: ['Too easy 😎', 'Calculated.', 'Bow to me 👑', 'I’m No. 1 ☝️', 'Bye bye! 👋', 'Too slow 🐢'],
-    walled: ['Is that all?', 'Cute move', 'Was that a wall?', 'Yawn… 🥱', 'Calculated.'],
-    win: ['Still No. 1 👑', 'I’m No. 1 ☝️', 'Too easy 😎', 'Bow to me 👑'],
-    lose: ['No way!', 'Not fair!', 'You’ll pay!', 'Rematch?'],
-    lead: ['Catch me!', 'Too slow 🐢', 'Not today!', 'I’m No. 1 ☝️', 'Yawn… 🥱', 'Try harder'],
+    hello: ['Nah, I’d win.', 'I’m the strongest'],
+    gloat: ['Yowaimoo~', 'Missed me~'],
+    walled: ['A wall? Cute~', 'Is that all?'],
+    win: ['Yowaimoo~'],
+    lose: ['Oh? You’re good!', 'Rematch?'],
+    lead: ['Yowaimoo~', 'Can’t reach me~', 'Just warming up~'],
   },
 };
 
@@ -155,7 +167,7 @@ const REPLIES: Record<BotVoice, Record<ToneId, readonly string[]>> = {
   champ: {
     support: ['Calculated.', 'I’m No. 1 ☝️'],
     amazed: ['Calculated.', 'Bow to me 👑', 'I’m No. 1 ☝️'],
-    cocky: ['You wish!', 'Cute move', 'Still No. 1 👑'],
+    cocky: ['Yowaimoo~', 'Nah, I’d win.'],
     dismiss: ['Watch and learn', 'Bow to me 👑'],
     taunt: ['Not today!', 'Too slow 🐢', 'I’m No. 1 ☝️'],
     oops: ['Too easy 😎', 'Yawn… 🥱'],
