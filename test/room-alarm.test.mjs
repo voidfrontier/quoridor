@@ -141,6 +141,14 @@ it.each(['lobby', 'ended'])(
   },
 );
 
+it('lists new room-code games by default and lets the host opt out', async () => {
+  const { room, connect } = await setup(false);
+  const host = connect('a');
+  expect(room.isPublic()).toBe(true);
+  await room.onListed(host, 0, false);
+  expect(room.isPublic()).toBe(false);
+});
+
 it.each([true, false])('initializes the first alarm without a socket (matchmade=%s)', async (matchmade) => {
   const { d, clock, storage, fire } = await setup(matchmade);
   expect(storage.at).toBe(matchmade ? d.joinDeadline : Date.now() + 601_000);

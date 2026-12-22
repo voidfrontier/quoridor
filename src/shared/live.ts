@@ -1,7 +1,7 @@
 // "Live games" list: online games anyone can tap to watch.
 //
-// Which games are listed: every Quick Match game, and room-code games whose host turned on
-// "Show in Live Games" in the lobby (off by default, so a game with friends stays private).
+// Quick Match games are always listed. New room-code games default to listed,
+// and the host can turn off "Show in Live Games" in the lobby.
 // Only games being played are listed; lobbies and finished games are not.
 //
 // How it stays cheap: each Room tells the global Presence Durable Object when its game starts,

@@ -95,7 +95,7 @@ interface RoomData {
   counters?: Counters[];
   owners?: (string | null)[];
   undo?: PendingUndo | null;
-  /** Room-code game the host chose to show in the public Live Games list. */
+  /** Live Games preference. Older rooms without this field stay unlisted. */
   listed?: boolean;
   /** When the game was last sent to the Live Games list (0 or missing: not in it). */
   liveAt?: number;
@@ -170,6 +170,7 @@ export class Room extends DurableObject<Env> {
       size: body.size === 4 ? 4 : 2,
       phase: 'lobby',
       matchmade: !!body.matchmade,
+      listed: true,
       reserved: body.reserved ?? [],
       seats: new Array(body.size === 4 ? 4 : 2).fill(null),
       hostSeat: 0,
