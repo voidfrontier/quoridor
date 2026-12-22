@@ -90,6 +90,12 @@ export function canvasReplayWanted(): boolean {
   return analyticsEnabled && REPLAY_SAMPLE > 0;
 }
 
+/** Actual SDK recording status, not the configured sampling rate. Unknown before SDK load. */
+export function sessionRecordingActive(): boolean | null {
+  try { return ph ? ph.sessionRecordingStarted() : null; }
+  catch { return null; }
+}
+
 export function track(event: AnalyticsEvent, props: Props = {}) {
   run((p) => p.capture(event, props));
 }
@@ -106,6 +112,11 @@ export function setPlayerName(name: string) {
 
 /** All custom events in one place, so dashboards and code agree on names. */
 export type AnalyticsEvent =
+  | 'perf_window'
+  | 'perf_interaction'
+  | 'perf_bot'
+  | 'perf_lifecycle'
+  | 'perf_session'
   | 'replay_published'
   | 'public_replay_play_clicked'
   | 'public_replay_opened'

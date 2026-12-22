@@ -13,4 +13,8 @@ interface ImportMetaEnv {
   readonly VITE_POSTHOG_REPLAY_SAMPLE?: string;
   /** Set to 1 to send analytics from `vite dev`. */
   readonly VITE_POSTHOG_DEV?: string;
+  /** Share of iOS tab sessions sampled for lightweight RUM, 0..1. Defaults to 1. */
+  readonly VITE_PERF_SAMPLE_IOS?: string;
+  /** Share of other tab sessions sampled for lightweight RUM, 0..1. Defaults to 0.1. */
+  readonly VITE_PERF_SAMPLE_OTHER?: string;
 }

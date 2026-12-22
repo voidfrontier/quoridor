@@ -10,20 +10,24 @@ import { pawnSvg } from './game/looks';
 import { el, esc, toast } from './ui';
 import type { Recording } from './recordings';
 import { stats } from './replay-model';
+import { getPerfScene, setPerfScene } from './performance/telemetry';
 
 // Preserve the exact originating screen, including a live room and its connection.
-export function page(className: string, html: string) {
+export function page(className: string, html: string, players?: number) {
+  const perfPrevious = getPerfScene();
   const previous =
     document.querySelector<HTMLElement>('.replay-page:not([hidden])') ?? document.getElementById('app')!;
   const focus = document.activeElement;
   const root = el(`<section tabindex="-1" class="replay-page ${className}">${html}</section>`);
   previous.hidden = true;
   document.body.append(root);
+  setPerfScene('replay', { mode: 'replay', players });
   root.focus({ preventScroll: true });
   root.addEventListener('keydown', (e) => e.stopPropagation());
   function close() {
     root.remove();
     previous.hidden = false;
+    setPerfScene(perfPrevious.scene, perfPrevious.context);
     if (focus instanceof HTMLElement && focus.isConnected) focus.focus({ preventScroll: true });
   }
   return { root, close };

@@ -100,6 +100,7 @@ export function watch(item: Recording, session?: Session) {
       <div class="replay-share"></div>
     </section></div>
     </div>`,
+    r.names.length,
   );
   const q = <T extends HTMLElement = HTMLElement>(s: string) => root.querySelector<T>(s)!;
   const board = new BoardView(q('.boardwrap'), { onAction() {}, onInvalid() {} });
