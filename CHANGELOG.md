@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- **Wardrobe** now unlocks Gojo Satoru at level 20 and Ryomen Sukuna at level 25 alongside the existing rewards. Both skins remain available to preview from level 1. ([#58](https://github.com/voidfrontier/quoridor/pull/58), [38c8940](https://github.com/voidfrontier/quoridor/commit/38c8940e3460e79ccb79ef0225b7d762cc1d556e))
+
 ## [1.11.4](https://github.com/voidfrontier/quoridor/compare/v1.11.3...v1.11.4) (2026-12-22)
 
 ### Features
