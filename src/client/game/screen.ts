@@ -14,6 +14,7 @@ import { pawnSvg } from './looks';
 import { type Action, type GameState, distances, wallsPerPlayer } from '../../shared/rules';
 import { UNDO_REPLY_MS, undoRefusalText } from '../../shared/undo';
 import { track } from '../analytics';
+import { MatchAnalytics } from '../match-analytics';
 import { buzz, setMood, sfx, startMusic } from '../audio';
 import { watch } from '../replay';
 import { share } from '../replay-pages';
@@ -77,7 +78,7 @@ export class GameScreen {
   private keyHandler = (e: KeyboardEvent) => this.onKey(e);
   // Analytics bookkeeping for the current match.
   private matchStart = 0;
-  private matchActive = false;
+  private readonly matchAnalytics = new MatchAnalytics();
   private offlineSince: number | null = null;
   private emotes = 0;
   private myTimeouts = 0;
@@ -228,25 +229,25 @@ export class GameScreen {
     // Watchers didn't play: main.ts tracks spectate_started / spectate_ended for them.
     if (this.s.watching) return;
     this.matchStart = Date.now();
-    this.matchActive = this.s.state.winner === null;
+    this.matchAnalytics.begin(this.s.state.winner === null);
     this.emotes = 0;
     this.undosAccepted = 0;
     this.myTimeouts = 0;
     this.tookOver = false;
-    if (this.matchActive) track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
+    if (this.matchAnalytics.active) track('match_started', { ...this.matchProps(), rejoined: this.s.state.ply > 0 });
   }
 
   private endMatch(how: 'finished' | 'abandoned') {
-    if (!this.matchActive) return;
-    this.matchActive = false;
     const st = this.s.state;
     const me = this.s.viewSeat;
+    const terminal = this.matchAnalytics.finish(how, st, me, this.resigned);
+    if (!terminal) return;
+    const { event, ...outcome } = terminal;
     const w = st.winner;
-    const result = how === 'abandoned' ? 'abandoned' : me === null ? 'n/a' : won(st, me) ? 'win' : 'loss';
     const winner = w === null ? undefined : this.s.seats[w];
-    track(how === 'finished' ? 'match_ended' : 'match_abandoned', {
+    track(event, {
       ...this.matchProps(),
-      result,
+      ...outcome,
       winner_kind: winner ? (winner.kind === 'bot' ? 'bot' : 'human') : undefined,
       winner_bot_level: winner?.kind === 'bot' ? winner.level : undefined,
       knocked_out: me !== null && st.out[me],
@@ -288,7 +289,7 @@ export class GameScreen {
       }
       case 'sync':
         // A sync to a fresh board is a rematch: close the old match, open a new one.
-        if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchActive) this.beginMatch();
+        if (this.s.state.ply === 0 && this.s.state.winner === null && !this.matchAnalytics.active) this.beginMatch();
         this.closeOverlay();
         this.board.setViewSeat(this.s.viewSeat, this.s.state.n, this.s.state.formation);
         this.board.setLooks(this.looks());
@@ -608,7 +609,11 @@ export class GameScreen {
       case 'undo': this.askUndo(); break;
       case 'undo-yes': this.answerUndo(true); break;
       case 'undo-no': this.answerUndo(false); break;
-      case 'leave': sfx.click(); this.opts.onExit(); break;
+      case 'leave':
+        sfx.click();
+        this.matchAnalytics.confirmLeave(this.s.state, this.s.viewSeat);
+        this.opts.onExit();
+        break;
     }
   }
 
@@ -1212,7 +1217,7 @@ export class GameScreen {
   }
 
   private showResults() {
-    const counted = this.matchActive;
+    const counted = this.matchAnalytics.active;
     this.endMatch('finished');
     const xp = counted ? this.awardXp() : null;
     const st = this.s.state;

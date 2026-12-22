@@ -42,8 +42,8 @@ person property `name`.
 | `room_joined` | Joining by code or by link | `via`: code, link |
 | `room_join_failed` | Join refused | `reason` (not_found, watch_full, …), `via` (code, link, room, matchmaking, watch) |
 | `match_started` | A game (or rematch) begins | see match properties |
-| `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `undos` (accepted undos), `my_timeouts`, `bot_took_over` |
-| `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned` |
+| `match_ended` | Someone wins | match properties + `result` (win, loss, n/a for pass & play), `outcome`, `outcome_reason`, `winner_kind`, `winner_bot_level`, `knocked_out`, `rounds`, `duration_s`, `walls_used`, `emotes`, `undos` (accepted undos), `my_timeouts`, `bot_took_over` |
+| `match_abandoned` | Player leaves before a winner | same as `match_ended`, `result = abandoned`; use `outcome` to distinguish confirmed surrender |
 | `emote_sent` | Player or watcher sends an emote | match properties + `emote`, `finished`, `spectator` (sent by a watcher without a seat), `knocked_out` (sent by a player who is out) |
 | `spectate_started` | The room makes this device a watcher | `via`: code, link, list (asked to watch, list = tapped in 👀 Live Games), auto (asked to play but the game had started or the room was full); `phase`, `players`, `matchmade`, `watchers` |
 | `spectate_ended` | A watcher leaves the room | `duration_s`, `saw_result` (a winner was shown), `emotes`, `watchers_max` |
@@ -73,6 +73,54 @@ Match properties: `mode`, `online`, `players`, `humans`, `bots`, `bot_levels`.
 Watchers send no `match_started` / `match_ended`; their time in a room is `spectate_started` and
 `spectate_ended`.
 PostHog also captures `$pageview`, autocapture clicks and web vitals.
+
+## Vs Bot results
+
+Keep legacy dashboards on `result` if needed. The existing terminal events
+(`match_ended`, `match_abandoned`) now include exactly one `outcome` per observed
+match: `win`, `loss`, `surrender`, `abandoned`, or `n/a` when no individual
+viewer is playing a shared-device match. `outcome_reason` describes the evidence:
+`explicit_leave` (confirmed in-game Leave while a human seat is still in play),
+`confirmed_resign` (Give up & watch requested and the authoritative seat is out),
+`winner` (known winner), or `unfinished` (no confirmed surrender or known winner).
+A decided match retains its win/loss outcome even if screen teardown happens before
+the results overlay. No separate terminal event is emitted; `result` and the original
+event names keep their historical meanings. Unobserved force-closes or offline loss
+of analytics may produce no terminal event; do not infer surrender from a missing event.
+
+In PostHog, filter `app = quoridor` and `mode = bot` for dedicated Vs Bot matches.
+Count `match_started` (exclude `rejoined = true`) for starts and unique users; use
+both terminal events together for outcome counts. Break down by `bot_levels`,
+`players`, or person. A nickname is not a unique identifier: group by the existing
+guest `distinct_id`. For local Pass & Play with bots, filter `mode = hotseat` and
+`bots > 0` separately; shared-device matches may have `outcome = n/a`.
+
+Example [PostHog SQL insight](https://posthog.com/docs/sql) for each guest's
+last 30 days of dedicated Vs Bot play (verify properties after deployment):
+
+```sql
+SELECT
+  distinct_id,
+  argMax(person.properties.name, timestamp) AS nickname,
+  countIf(event = 'match_started' AND properties.rejoined = false) AS starts,
+  countIf(event IN ('match_ended', 'match_abandoned') AND properties.outcome = 'win') AS wins,
+  countIf(event IN ('match_ended', 'match_abandoned') AND properties.outcome = 'loss') AS losses,
+  countIf(event IN ('match_ended', 'match_abandoned') AND properties.outcome = 'surrender') AS surrenders,
+  countIf(event IN ('match_ended', 'match_abandoned') AND properties.outcome = 'abandoned') AS abandoned,
+  countIf(event IN ('match_ended', 'match_abandoned') AND properties.outcome IS NULL) AS legacy_results
+FROM events
+WHERE properties.app = 'quoridor'
+  AND properties.mode = 'bot'
+  AND event IN ('match_started', 'match_ended', 'match_abandoned')
+  AND timestamp >= now() - interval 30 day
+GROUP BY distinct_id
+ORDER BY starts DESC
+```
+
+The historical terminal events before this change lack `outcome`; use legacy
+`result` to inspect old wins/losses, but never reclassify legacy abandons as
+surrender. The query's nickname is the latest name observed in that time range,
+not a verified real-world identity. No new identifying properties are collected.
 
 ## Performance telemetry
 
