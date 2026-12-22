@@ -1,13 +1,60 @@
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { runInNewContext } from 'node:vm';
 import { afterEach, expect, it, vi } from 'vitest';
-import { purge, verify } from '../scripts/release/check-deploy.mjs';
+import { checkDeployment, purge, verify } from '../scripts/release/check-deploy.mjs';
+
+vi.mock('node:timers/promises', () => ({ setTimeout: async () => {} }));
 
 const site = 'https://game.example';
 const html = '<script src="/assets/app-123.js"></script><link href="/assets/style.css">';
 const worker = "const VERSION = '1.2.3-abc';";
 const response = (type, body = '') => new Response(body, { headers: { 'content-type': type } });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+it.each(['Accepted', 'Skipped', 'Failed', 'Bad JS'])(
+  'reports purge and verification independently: %s',
+  async (scenario) => {
+    const dir = mkdtempSync(join(tmpdir(), 'qp-summary-'));
+    const summary = join(dir, 'summary.md');
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const request = vi.fn(async (url) => {
+      if (url.endsWith('/purge_cache')) return Response.json({ success: scenario !== 'Failed' });
+      if (url.endsWith('/')) return response('text/html', html);
+      if (url.endsWith('/sw.js')) return response('text/javascript', worker);
+      if (url.endsWith('.css')) return response('text/css');
+      return response(scenario === 'Bad JS' ? 'text/html' : 'text/javascript');
+    });
+    vi.stubGlobal('fetch', request);
+    try {
+      const run = checkDeployment(site, html, worker, {
+        CLOUDFLARE_ZONE_ID: 'a'.repeat(32),
+        CLOUDFLARE_PURGE_TOKEN: scenario === 'Skipped' ? '' : 'secret-token',
+        GITHUB_STEP_SUMMARY: summary,
+      });
+      if (scenario === 'Bad JS') await expect(run).rejects.toThrow('text/html');
+      else await run;
+      const report = readFileSync(summary, 'utf8');
+      const accepted = scenario === 'Accepted' || scenario === 'Bad JS';
+      expect(report).toContain(
+        accepted ? '✅ Accepted (5 URLs)' : scenario === 'Skipped' ? '⚠️ Skipped' : '❌ Failed',
+      );
+      expect(log.mock.calls.some(([line]) => line.includes('Cloudflare accepted'))).toBe(accepted);
+      expect(report).toContain('| JavaScript | ' + (scenario === 'Bad JS' ? '❌ Failed' : '✅ Passed'));
+      for (const name of ['HTML', 'Service worker', 'CSS'])
+        expect(report).toContain('| ' + name + ' | ✅ Passed');
+      expect(report + JSON.stringify([log.mock.calls, warn.mock.calls])).not.toContain('secret-token');
+      expect(request).toHaveBeenCalledTimes(scenario === 'Bad JS' ? 13 : scenario === 'Skipped' ? 4 : 5);
+    } finally {
+      rmSync(dir, { recursive: true });
+    }
+  },
+);
 
 it('purges only the five shell URLs in one request', async () => {
   const request = vi.fn(async () => Response.json({ success: true }));

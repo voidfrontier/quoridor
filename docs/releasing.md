@@ -27,6 +27,8 @@ The job compares the live root HTML with the build's startup filenames, checks t
 
 For local recovery testing run `npm run build`, install Playwright Chromium, then run `node scripts/check-boot-recovery.mjs`. The browser uses intercepted localhost requests. A failing entry module triggers one automatic reload per tab until a successful load. If session storage is blocked, the manual Retry button remains available. The recovery code cannot run in an older HTML document that predates this change.
 
+In **Actions → Release & Deploy → Summary**, check **Deployment checks**. The **Cache purge** row reports **Accepted (5 URLs)** only when Cloudflare confirms the request. This does not measure propagation at every edge. **Skipped** means missing credentials and **Failed** means the purge could not be confirmed. The four asset checks show the last verification attempt, including any failed or unattempted checks. The **Purge game shell and verify deployment** step also logs the acceptance and URL count.
+
 ## Unreleased changelog
 
 For a player-facing PR to `main`, add a single-line bullet under `## Unreleased` at the top of

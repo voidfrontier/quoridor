@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -10,7 +10,7 @@ export async function purge(site, zone, token) {
     console.warn(
       '::warning::Purge skipped. Configure CLOUDFLARE_ZONE_ID and CLOUDFLARE_PURGE_TOKEN in prod.',
     );
-    return;
+    return '⚠️ Skipped';
   }
   if (!/^[a-f0-9]{32}$/i.test(zone)) throw Error('Invalid Cloudflare zone ID');
   const response = await fetch('https://api.cloudflare.com/client/v4/zones/' + zone + '/purge_cache', {
@@ -20,8 +20,10 @@ export async function purge(site, zone, token) {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ files: shell.map((path) => site + path) }),
   });
-  if (!response.ok || !(await response.json()).success)
+  if (!response.ok || (await response.json()).success !== true)
     throw Error('Purge rejected (HTTP ' + response.status + ')');
+  console.log(`✅ Cloudflare accepted the selective cache purge for ${shell.length} URLs.`);
+  return `✅ Accepted (${shell.length} URLs)`;
 }
 
 async function read(site, path, mime, method = 'GET') {
@@ -31,7 +33,8 @@ async function read(site, path, mime, method = 'GET') {
   return res.text();
 }
 
-export async function verify(site, html, worker) {
+export async function verify(site, html, worker, checks = {}) {
+  checks.HTML = '❌ Failed';
   const assets = [
     ...new Set(Array.from(html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g), (m) => m[1])),
   ];
@@ -39,33 +42,70 @@ export async function verify(site, html, worker) {
   const live = await read(site, '/', /^text\/html$/);
   if (!assets.every((path) => live.includes('"' + path + '"')))
     throw Error('HTML references a different build');
+  checks.HTML = '✅ Passed';
+  checks['Service worker'] = '❌ Failed';
   const version = worker.match(/const VERSION = '[^']+';/)?.[0];
   if (!version || !(await read(site, '/sw.js', js)).includes(version))
     throw Error('Service worker version mismatch');
-  await Promise.all(
+  checks['Service worker'] = '✅ Passed';
+  const results = await Promise.allSettled(
     assets.map((path) => read(site, path, path.endsWith('.css') ? /^text\/css$/ : js, 'HEAD')),
   );
+  for (const [i, path] of assets.entries()) {
+    const key = path.endsWith('.css') ? 'CSS' : 'JavaScript';
+    if (results[i].status === 'rejected') checks[key] = '❌ Failed';
+    else if (checks[key] !== '❌ Failed') checks[key] = '✅ Passed';
+  }
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) throw failed.reason;
+}
+
+export async function checkDeployment(site, html, worker, env) {
+  let purgeStatus;
+  try {
+    purgeStatus = await purge(site, env.CLOUDFLARE_ZONE_ID, env.CLOUDFLARE_PURGE_TOKEN);
+  } catch {
+    purgeStatus = '❌ Failed';
+    console.warn('::warning::Selective purge failed. Check the zone ID and Cache Purge permission.');
+  }
+  let checks;
+  try {
+    for (const wait of [0, 5000, 15000]) {
+      checks = {
+        'Cache purge': purgeStatus,
+        HTML: 'Not run',
+        'Service worker': 'Not run',
+        JavaScript: 'Not run',
+        CSS: 'Not run',
+      };
+      if (wait) await delay(wait);
+      try {
+        await verify(site, html, worker, checks);
+        console.log('✅ Verified deployed HTML, service worker and startup asset types');
+        break;
+      } catch (error) {
+        if (wait === 15000) throw error;
+        console.warn('Retrying deployment check:', error.message);
+      }
+    }
+  } finally {
+    if (env.GITHUB_STEP_SUMMARY) {
+      const rows = Object.entries(checks).map(([key, value]) => `| ${key} | ${value} |`);
+      appendFileSync(
+        env.GITHUB_STEP_SUMMARY,
+        ['## Deployment checks', '', '| Check | Result |', '| --- | --- |', ...rows, '', ''].join('\n'),
+      );
+    }
+  }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const site = new URL(process.env.VITE_SITE_URL).origin;
   if (!site.startsWith('https://')) throw Error('Expected HTTPS deployment');
-  const html = readFileSync('dist/index.html', 'utf8');
-  const worker = readFileSync('dist/sw.js', 'utf8');
-  try {
-    await purge(site, process.env.CLOUDFLARE_ZONE_ID, process.env.CLOUDFLARE_PURGE_TOKEN);
-  } catch {
-    console.warn('::warning::Selective purge failed. Check the zone ID and Cache Purge permission.');
-  }
-  for (const wait of [0, 5000, 15000]) {
-    await delay(wait);
-    try {
-      await verify(site, html, worker);
-      console.log('Verified deployed HTML, service worker and startup asset types');
-      break;
-    } catch (error) {
-      if (wait === 15000) throw error;
-      console.warn('Retrying deployment check:', error.message);
-    }
-  }
+  await checkDeployment(
+    site,
+    readFileSync('dist/index.html', 'utf8'),
+    readFileSync('dist/sw.js', 'utf8'),
+    process.env,
+  );
 }
