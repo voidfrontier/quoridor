@@ -9,7 +9,8 @@
 3. `npm run typecheck`
 4. `npm test` (Vitest)
 5. `vite build`
-6. On PRs, the job summary shows a preview of the next release notes.
+6. Run the multiplayer smoke suite against a disposable local Worker (`npm run test:e2e:local -- --skip-build`).
+7. On PRs and pushes to main, the job summary shows a preview of the next release notes (skipped for an already-tagged HEAD). A generator error fails the check; inspect the preview for correctness before releasing.
 
 Locally: `npm run lint`, `npm run lint:fix`, `npm run format` (Prettier, not enforced in CI yet).
 

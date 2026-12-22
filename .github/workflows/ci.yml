@@ -40,13 +40,20 @@ jobs:
       - name: Build
         run: npx vite build
 
+      - name: Multiplayer integration (local)
+        run: npm run test:e2e:local -- --skip-build
+
       - name: Preview release notes
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         run: |
           git fetch --tags --unshallow --quiet || git fetch --tags --quiet
+          if git describe --exact-match --tags --match 'v[0-9]*' HEAD >/dev/null 2>&1; then
+            echo 'Release preview skipped: HEAD already has a release tag.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           {
             echo '### Release preview (if released as a minor bump)'
             echo '```'
-            node scripts/release/release.mjs minor --dry-run 2>&1 || true
+            node scripts/release/release.mjs minor --dry-run 2>&1
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

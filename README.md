@@ -125,10 +125,12 @@ scripts/      e2e-server.mjs: end-to-end test against a running server
 
 ## Develop
 
+For AI-assisted work, start with [AGENTS.md](AGENTS.md) and the [agent workflow](docs/agent-workflow.md). Use Node 22 as in CI.
+
 See the [wardrobe authoring guide](docs/wardrobe/README.md) for sprite templates, multiplayer compatibility and visual regression checks.
 
 ```bash
-npm install
+npm ci
 npm run db:migrate:local      # create the local D1 tables
 npm run build                 # build the frontend into ./dist
 npx wrangler dev              # Worker + Durable Objects + D1 + assets on http://localhost:8787
@@ -141,6 +143,7 @@ Tests:
 
 ```bash
 npm test                      # rules and bot unit tests
+npm run test:e2e:local        # builds, migrates and starts a disposable local Worker
 npm run test:e2e              # needs `wrangler dev` running; add -- --slow to also test timeouts and bot takeover (~65s)
 npm run typecheck
 ```
