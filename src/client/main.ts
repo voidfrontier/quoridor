@@ -742,6 +742,14 @@ if (isValidCode(deepRoom)) {
     joinRoom(deepRoom, 'friends', { watch, via: 'link' });
   });
 }
+else if (!embeddedReplay && !params.has('replay') && ['2', '4'].includes(params.get('quick') ?? '')) {
+  const size = params.get('quick') === '4' ? 4 : 2;
+  const url = new URL(location.href);
+  url.searchParams.delete('quick');
+  url.searchParams.delete('battle');
+  history.replaceState(history.state, '', url);
+  void gmChecked.finally(() => matchmaking(size, size === 4 && params.get('battle') === '1'));
+}
 else {
   menu();
   if (embeddedReplay) void openLink(embeddedReplay, true);

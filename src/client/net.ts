@@ -104,6 +104,8 @@ export class MatchQueue {
     const g = guest();
     const q = new URLSearchParams({ pid: g.id, name: g.name, size: String(size) });
     if (battle) q.set('battle', '1');
+    const gm = gmProof();
+    if (gm) q.set('gm', gm);
     this.ws = new WebSocket(wsUrl(`/api/match?${q}`));
     this.ws.onmessage = (ev) => {
       try {
