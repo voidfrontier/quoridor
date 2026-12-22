@@ -1,3 +1,4 @@
+import { refreshJourney } from './progress';
 import { team } from '../shared/rules';
 import { type Replay } from '../shared/replay';
 import { track } from './analytics';
@@ -465,7 +466,9 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
   }
   preferencesChanged();
   if (unsubscribe) rematch();
-  void render(0);
+  void render(0).then(() => {
+    if (!closed) void refreshJourney(item.community ? 'community_replay' : 'open_replay').catch(() => {});
+  });
 }
 
 function effect(d: HTMLElement, board: BoardView, e: Extract<RecordedEvent, { t: 'throw' | 'emote' }>) {

@@ -1,3 +1,4 @@
+import { refreshJourney } from './progress';
 import { decodePortrait, type CommunityEntry } from '../shared/community';
 import { avatarPortrait } from './avatar-portrait';
 import { track } from './analytics';
@@ -79,6 +80,7 @@ export function publicationButton(item: Partial<Recording>, refresh?: () => void
         publication.expires = (await res.json()).expires;
         localStorage.setItem(storage, JSON.stringify(publication));
         track('replay_published');
+        void refreshJourney('publish_replay').catch(() => {});
         toast('Published to Community Replays.');
       }
     } catch {

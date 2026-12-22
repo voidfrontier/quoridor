@@ -20,6 +20,8 @@ The +40 quest bonus intentionally feels substantial (comparable to the existing 
 
 The Starlight Traveler set is earned at 7 completed Journey days (Starlight Pal pet), 14 (Starlight Wings), and 30 (Starlight Crown). Reward contents and next unlock requirements are visible in advance. Collection items are exclusive, ordinary local cosmetics with no effect on legal moves, clocks, bot difficulty, Elo or leaderboard results. The collection counter uses **completed quest days** (2 of 3), not visits, matches, wins, or consecutive days. Missing a day can reset the consecutive visit streak but never removes awarded XP, the best streak, collection days, or existing rewards. Do not introduce penalties or forced multiplayer.
 
+The third quest also rotates a daily alternative between opening a replay, copying a link via Share, opening a Community replay and publishing with consent. Credit only a loaded viewer, successful clipboard write or confirmed publication. Manual copy prompts cannot confirm success. Either path fills the same quest once, preserving partial match progress and offline completion. No link, publication ID or new receipt is stored.
+
 ## Lifecycle and storage contract
 
 Read the active implementation in `src/shared/daily-journey.ts`, `src/client/progress.ts`, and `src/client/journey.ts`. The engine is a deterministic, pure transition function; the client persistence layer owns side effects. The following invariants matter more than field names:

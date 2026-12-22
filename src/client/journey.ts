@@ -104,12 +104,12 @@ function detailMarkup(s: Status) {
     <ul class="journey-quests">
       ${s.quests.map(q => `<li class="journey-quest ${q.completed ? 'complete' : ''}">
         <span class="journey-quest-mark" aria-hidden="true">${q.completed ? '✓' : '✦'}</span>
-        <div><strong>${esc(q.label)}</strong>${meter(q.progress, q.target, q.label)}</div>
+        <div><strong>${esc(q.label)}</strong>${q.discovery ? '<small>Or try this · ' + esc(q.discovery.hint) + '</small>' : ''}${meter(q.progress, q.target, q.label)}</div>
         <span class="journey-count">${Math.min(q.progress, q.target)}/${q.target}</span>
       </li>`).join('')}
     </ul>
     <div class="journey-full-bonus ${s.fullRewardEarned ? 'complete' : ''}"><span>${s.fullRewardEarned ? '✓ All quests completed' : '✨ Finish all 3 quests'}</span><strong>+10 XP${s.fullRewardEarned ? ' earned' : ''}</strong></div>
-    <p class="journey-section-note">Only valid finished matches with at least 4 rounds count. Leaving or surrendering won’t finish a quest.</p>
+    <p class="journey-section-note">Match goals require 4+ rounds and a finish without surrender. Find replay options in Replays. Share and Publish are available for eligible online and Champion games.</p>
   </section>
   <section class="journey-extra" aria-labelledby="journey-extra-title">
     <h3 id="journey-extra-title">Daily bonuses</h3>
