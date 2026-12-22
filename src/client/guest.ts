@@ -1,6 +1,6 @@
 // Guest identity: a random id and a nickname kept in localStorage.
 
-export interface Guest { id: string; name: string }
+export interface Guest { id: string; name: string; nameConfirmed: boolean }
 
 let cached: Guest | null = null;
 const ADJ = ['Happy', 'Zippy', 'Brave', 'Sneaky', 'Bouncy', 'Lucky', 'Fuzzy', 'Mighty', 'Swift', 'Jolly'];
@@ -17,21 +17,30 @@ export function uuid(): string {
 
 export function guest(): Guest {
   if (cached) return cached;
-  let id = '', name = '';
+  let id = '', name = '', nameConfirmed = false;
   try {
     id = localStorage.getItem('qp.id') ?? '';
     name = localStorage.getItem('qp.name') ?? '';
+    nameConfirmed = !!name && (localStorage.getItem('qp.nameConfirmed') === 'true'
+      || !ADJ.some((adj) => NOUN.some((noun) => adj + noun === name)));
   } catch { /* private mode */ }
   if (!/^[a-zA-Z0-9-]{8,64}$/.test(id)) id = uuid();
   if (!name) name = ADJ[Math.floor(Math.random() * ADJ.length)] + NOUN[Math.floor(Math.random() * NOUN.length)];
-  cached = { id, name };
+  cached = { id, name, nameConfirmed };
   persist();
   return cached;
 }
 
+export function cleanNickname(name: string) {
+  return name.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 16);
+}
+
 export function setGuestName(name: string) {
+  const clean = cleanNickname(name);
+  if (!clean) return;
   const g = guest();
-  g.name = name.replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 16) || g.name;
+  g.name = clean;
+  g.nameConfirmed = true;
   persist();
 }
 
@@ -39,5 +48,6 @@ function persist() {
   try {
     localStorage.setItem('qp.id', cached!.id);
     localStorage.setItem('qp.name', cached!.name);
+    localStorage.setItem('qp.nameConfirmed', String(cached!.nameConfirmed));
   } catch { /* private mode */ }
 }

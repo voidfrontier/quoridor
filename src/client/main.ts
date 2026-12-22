@@ -13,7 +13,7 @@ import { initAnalytics, registerProps, setPlayerName, track } from './analytics'
 import { initPerformanceTelemetry, setPerfScene } from './performance/telemetry';
 import { openLibrary, openLink } from './replay';
 import { GameScreen, type MatchKind } from './game/screen';
-import { guest, setGuestName } from './guest';
+import { cleanNickname, guest, setGuestName } from './guest';
 import {
   MatchQueue, RoomConnection, createRoom, fetchLeaderboard, fetchProfile, roomInfo,
 } from './net';
@@ -83,6 +83,55 @@ async function showWhatsNew(source: Exclude<WhatsNewSource, 'auto'>) {
   else app.querySelector('.wn-dot')?.setAttribute('hidden', '');
 }
 
+function saveNickname(name: string) {
+  const before = guest().name;
+  setGuestName(name);
+  if (guest().name !== before) setPlayerName(guest().name);
+}
+
+function confirmNickname(): Promise<boolean> {
+  const g = guest();
+  if (g.nameConfirmed) return Promise.resolve(true);
+  if (document.querySelector('.nickname-dialog')) return Promise.resolve(false);
+
+  const dialog = el<HTMLDialogElement>(`
+    <dialog class="card nickname-dialog" aria-labelledby="nickname-title">
+      <form class="stack">
+        <div class="nickname-pawn">${myPawn()}</div>
+        <h2 id="nickname-title">What should we call you?</h2>
+        <p class="muted">This is how other players will see you.</p>
+        <input class="text" maxlength="16" placeholder="Enter your nickname" aria-label="Your nickname" autocomplete="nickname" autofocus />
+        <small class="muted">0/16</small>
+        <button class="btn" disabled>Let's Play!</button>
+        <button type="button" class="btn ghost">Keep ${esc(g.name)}</button>
+      </form>
+    </dialog>`);
+  const input = dialog.querySelector('input')!;
+  const submit = dialog.querySelector('button')!;
+  input.oninput = () => {
+    dialog.querySelector('small')!.textContent = `${input.value.length}/16`;
+    submit.disabled = !cleanNickname(input.value);
+  };
+  dialog.querySelector('form')!.onsubmit = (event) => {
+    event.preventDefault();
+    if (!cleanNickname(input.value)) return;
+    saveNickname(input.value);
+    dialog.close();
+  };
+  dialog.querySelector<HTMLButtonElement>('.ghost')!.onclick = () => {
+    saveNickname(g.name);
+    dialog.close();
+  };
+  return new Promise((resolve) => {
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(g.nameConfirmed);
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 function menu() {
   setUrlRoom(null);
   startMusic('menu');
@@ -108,8 +157,9 @@ function menu() {
       <div class="card">
         <div class="namebar">
           <button class="me-pawn" data-act="wardrobe" aria-label="Wardrobe">${myPawn()}</button>
-          <input class="text" maxlength="16" value="${esc(g.name)}" aria-label="Your nickname" />
+          <input id="menu-name" class="text" maxlength="16" value="${esc(g.name)}" aria-label="Your nickname" />
         </div>
+        ${g.nameConfirmed ? '' : '<label class="nickname-hint" for="menu-name">✏️ Pick your own nickname!</label>'}
         <div class="xp-slot"></div>
         <div class="stats"></div>
         <div class="journey-slot"></div>
@@ -124,11 +174,11 @@ function menu() {
       </div>
     </div>`);
   const input = node.querySelector<HTMLInputElement>('input')!;
+  input.addEventListener('focus', () => { if (!g.nameConfirmed) input.select(); });
   input.addEventListener('change', () => {
-    const before = guest().name;
-    setGuestName(input.value);
-    input.value = guest().name;
-    if (guest().name !== before) setPlayerName(guest().name);
+    saveNickname(input.value);
+    input.value = g.name;
+    if (g.nameConfirmed) node.querySelector('.nickname-hint')?.remove();
   });
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); });
   const online = presencePill();
@@ -147,7 +197,6 @@ function menu() {
   node.addEventListener('click', (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (!b) return;
-    setGuestName(input.value);
     const act = b.dataset.act!;
     if (['quick', 'friends', 'bot', 'hotseat'].includes(act)) track('mode_selected', { mode: act });
     switch (act) {
@@ -215,7 +264,8 @@ function bindSegs(node: HTMLElement, onChange: (name: string, v: string) => void
 
 // ----------------------------------------------------------- quick match
 
-function quickMatch() {
+async function quickMatch() {
+  if (!guest().nameConfirmed && !await confirmNickname()) return;
   let size: PlayerCount = 2;
   const node = el(`
     <div class="screen">
@@ -352,6 +402,7 @@ function friends() {
       sfx.invalid();
       return;
     }
+    if (!node.isConnected || (!watch && !await confirmNickname())) return;
     if (!watch) track('room_joined', { via: 'code', players: info.size });
     joinRoom(code, 'friends', { watch, via: 'code' });
   };
@@ -363,6 +414,7 @@ function friends() {
     if (a === 'join') void join(false);
     if (a === 'watch') void join(true);
     if (a === 'create') {
+      if (!await confirmNickname()) return;
       b!.disabled = true;
       try {
         const code = await createRoom(size, size === 4 && battle);
@@ -684,9 +736,11 @@ initPwa();
 startPresence();
 if (isValidCode(deepRoom)) {
   const watch = params.get('watch') === '1';
-  if (!watch) track('room_joined', { via: 'link' });
-  // Wait for the GM check so the room hears about it on the first connection.
-  void gmChecked.finally(() => joinRoom(deepRoom, 'friends', { watch, via: 'link' }));
+  void gmChecked.finally(async () => {
+    if (!watch && !await confirmNickname()) return menu();
+    if (!watch) track('room_joined', { via: 'link' });
+    joinRoom(deepRoom, 'friends', { watch, via: 'link' });
+  });
 }
 else {
   menu();
