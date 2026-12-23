@@ -81,8 +81,8 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
   const art = bodyArt(color);
   const hatClass = hat === 'dragon' ? 'dragon-idle' : evolution(hat)?.forms ? `evolving ${hat}` : '';
   const content: Partial<Record<Layer, string>> = {
-    wings: wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : '',
-    face: character ? shapesSvg([...character.eyes, ...character.smile], color) : faceSvg(),
+    wings: wear?.wings === 'yuta-katana' ? wings : wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : '',
+    face: wear?.face === 'yuta-eyes' ? '' : character ? shapesSvg([...character.eyes, ...character.smile], color) : faceSvg(),
     outfit: shapesSvg(accessoryArt(wear?.outfit), color),
     faceAccessory: shapesSvg(accessoryArt(wear?.face), color),
     head: `<g class="${hatClass}">${shapesSvg(hatArt(hat, opts.form, opts.reacting), color)}</g>`,
@@ -96,7 +96,7 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
   const groups = layers.map(key =>
     `<g data-slot="${key}">${content[key] ?? shapesSvg(art[key] ?? [], color)}</g>`
   ).join('');
-  return `<svg data-skin="${wear?.skin?.replace(/[^a-z0-9-]/g,'') ?? ''}" ${wear?.skin === 'gojo' ? 'data-blindfold' : ''} ${wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
+  return `<svg data-skin="${wear?.skin?.replace(/[^a-z0-9-]/g,'') ?? ''}" ${wear?.skin === 'gojo' && wear.face !== 'yuta-eyes' ? 'data-blindfold' : ''} ${wear?.face === 'yuta-eyes' || wear?.face === 'pixel-eyes' || wear?.face === 'star-eyes' ? 'data-custom-eyes' : ''} data-tint="${color}" data-hat="${hat?.replace(/[^a-z0-9-]/gi,'')??'classic'}" class="pawn-svg ${opts.cls ?? ''}" viewBox="${vb}" overflow="visible" aria-hidden="true">
     <ellipse cx="0" cy="24" rx="26" ry="7" fill="#000" opacity=".18"/>
     <g data-body="">${groups}</g></svg>`;
 }

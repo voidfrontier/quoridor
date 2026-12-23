@@ -5,6 +5,9 @@ export type Slot = typeof slots[number];
 export type Accessories = Partial<Record<Slot, string>>;
 
 export const accessories: CosmeticItem[] = [
+  { kind: 'outfit', id: 'yuta-uniform', name: 'Yuta Uniform', level: 1 },
+  { kind: 'face', id: 'yuta-eyes', name: 'Yuta Eyes', level: 1 },
+  { kind: 'wings', id: 'yuta-katana', name: 'Yuta Katana', level: 1 },
   { kind: 'outfit', id: 'scarf', name: 'Berry Scarf', level: 6 },
   { kind: 'face', id: 'blush', name: 'Peach Blush', level: 7 },
   { kind: 'wings', id: 'feather', name: 'Cloud Wings', level: 8 },
@@ -66,6 +69,30 @@ const gold = '#ffcb44', pink = '#ff5179', mint = '#5bf3cf';
 
 // Wings use one half, mirrored by both renderers. Keep all art inside the cell.
 const art: Record<string, Shape[]> = {
+  'yuta-uniform': [
+    path('M-25 1 Q0 9 25 1 Q23 21 0 23 Q-22 21 -25 1 Z', '#f6f7ff'),
+    path('M-24 5 L-18 6 L-2 22 L-10 20 Z', '#293349'),
+    path('M-25 0 Q-3 6 21 1 L19 9 Q-2 15 -24 7 Z', '#ffffff'),
+    { k: 'path', d: 'M-23 3 Q-8 10 18 6 L18 8 Q-3 13 -23 6 Z', fill: '#d1def0' },
+    path('M18 2 L16 10 L20 10 L16 17', '#d1def0'),
+    ...[6, 15].map(y => ({ ...dot(11, y, 2.5, gold), stroke: ink, sw: 1.4 })),
+  ],
+  'yuta-eyes': [
+    ...[-10, 10].flatMap(x => [
+      dot(x, -9, 7.6, '#ce9379'),
+      path(`M${x-7} -13 Q${x} -16 ${x+7} -13 Q${x+8} -4 ${x} -4 Q${x-8} -4 ${x-7} -13 Z`, '#ffffff'),
+      dot(x, -11, 4, ink),
+      { k: 'path' as const, d: `M${x-7} -18 Q${x} -23 ${x+6} -19`, fill: null, ...edge },
+    ]),
+    { k: 'path', d: 'M-2 -2 Q0 -1 2 -2', fill: null, ...edge },
+  ],
+  // One rigid diagonal silhouette, unlike the mirrored wing pairs.
+  'yuta-katana': [
+    path('M-37 -39 L-31 -44 L35 22 L29 28 Z', '#242538'),
+    path('M-32 -24 L-35 -27 L-23 -39 L-20 -36 Z', gold),
+    path('M25 24 L31 18 L35 22 L29 28 Z', gold),
+    ...[-34, -30].map(x => dot(x, x-7, 1.35, '#ffffff')),
+  ],
   // A tiny star-shaped companion and matching half-wing, in the Starlight set's
   // jewel-purple, gold and cyan. Shared by the board and SVG wardrobe previews.
   'starlight-pal': [

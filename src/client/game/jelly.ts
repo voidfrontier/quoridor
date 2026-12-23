@@ -160,7 +160,7 @@ export function outline(base: Shape[], p: JellyPose): Shape[] {
 
 export function attachments(p: JellyPose, hat: string) {
   const face = section(p, -10);
-  const fitted = hat === 'shades' || hat === 'headphones';
+  const fitted = hat === 'shades' || hat === 'headphones' || hat === 'yuta-hair';
   const top = section(p, -32);
   // Rigid hats sit at the crown. Orbiting decorations share the same offset.
   const head = fitted ? face : { x: top.x, y: 58 * (1 - top.sy) - p.hatLift, sx: 1, sy: 1 };

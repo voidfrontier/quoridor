@@ -11,6 +11,7 @@ export const collections = [
   { name: 'Moon Parade', ids: ['cloak', 'luna', 'stars', 'wisp'] },
   { name: 'Mythic Dances', ids: ['prism', 'grove', 'eclipse'] },
   { name: 'Magical Evolution', ids: ['adaptation', 'butterfly', 'worldtree', 'genesis'] },
+  { name: 'Yuta Okkotsu', ids: ['yuta-hair', 'yuta-eyes', 'yuta-uniform', 'yuta-katana'] },
   { name: 'Starlight Traveler', ids: JOURNEY_COSMETICS.map(i => i.id) },
 ];
 
