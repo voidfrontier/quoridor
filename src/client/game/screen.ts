@@ -1298,7 +1298,7 @@ export class GameScreen {
     this.overlay = el(`
       <div class="overlay">
         <div class="card">
-          ${f ? `<div class="battle-result">${this.s.seats.map((_, i) => won(st, i) ? this.avatar(i, 'big') : '').join('')}</div>` : `<victory-preview class="dance-wrap dance-${dance}" data-dance="${dance}" hidden>${this.avatar(w, 'big')}</victory-preview>`}
+          ${f ? `<div class="battle-result">${this.s.seats.map((_, i) => won(st, i) ? this.avatar(i, 'big') : '').join('')}</div>` : `<victory-preview class="dance-wrap victory-stage dance-${dance}" data-dance="${dance}" hidden>${this.avatar(w, 'big')}</victory-preview>`}
           <p class="result-title" style="color:${f ? '#4b2fb8' : COLORS[w]}">${esc(title)}</p>
           <p class="result-sub">${esc(sub)} · ${Math.ceil(st.ply / st.n)} rounds</p>
           <div class="xp-slot"></div>

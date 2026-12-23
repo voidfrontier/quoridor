@@ -34,7 +34,16 @@ export function previewDance(svg: SVGSVGElement, id: string, pawn?: PawnSprite) 
   if (pawn) effects.push(danceArt(id, pawn.slots, color!, true, svg.dataset.skin));
   const tl = choreograph(gsap.timeline({ paused: true }), id, state, track);
   const original = svg.getAttribute('viewBox')!;
-  svg.setAttribute('viewBox', `${-width / 2} ${-top} ${width} ${248 / scale}`);
+  // The results card reserves space around the full-size avatar for travel and effects.
+  const stage = svg.closest<HTMLElement>('.victory-stage');
+  if (!stage) svg.setAttribute('viewBox', `${-width / 2} ${-top} ${width} ${248 / scale}`);
+  // Spin tall outfits around their visual centre so hats stay inside narrow cards.
+  const pivot = stage && spins ? Math.max(0, -bounds.y - bounds.height / 2) : 0;
+  if (stage) {
+    const pixelsPerUnit = svg.clientWidth / svg.viewBox.baseVal.width;
+    const reach = -bounds.y * 1.4 + 34; // maximum stretch and jump
+    stage.style.paddingTop = `${Math.max(0, reach * pixelsPerUnit - 160)}px`;
+  }
   const saved = pawn && { scale: pawn.root.scale.x, x: pawn.root.x, y: pawn.root.y };
   if (pawn) {
     pawn.root.scale.set(scale);
@@ -42,8 +51,8 @@ export function previewDance(svg: SVGSVGElement, id: string, pawn?: PawnSprite) 
   }
   function render() {
     const { body: b } = state;
-    const x = state.sway * 0.6;
-    const y = Math.min(state.lift * 0.48, 34);
+    const x = state.sway * 0.6 - pivot * Math.sin(b.rotation);
+    const y = Math.min(state.lift * 0.48, 34) + pivot * (1 - Math.cos(b.rotation));
     const pose = jellyDance(id) ? { ...track.jelly } : rest;
     jelly(pose, y);
     body.setAttribute(
