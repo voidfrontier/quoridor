@@ -6,7 +6,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
-- Unlock the Wheel of Adaptation at level 47. Its crystals light up as you approach the goal, and the wheel spins when you move or an opponent places a wall. ([f25f25c](https://github.com/voidfrontier/quoridor/commit/f25f25c8c573c30317f879429a4e56543c371c79))
+- Unlock the Wheel of Adaptation at level 47. Its crystals light up as you approach the goal, and the wheel spins when you move or an opponent places a wall. ([#80](https://github.com/voidfrontier/quoridor/pull/80), [f25f25c](https://github.com/voidfrontier/quoridor/commit/f25f25c8c573c30317f879429a4e56543c371c79))
 
 ## [1.11.15](https://github.com/voidfrontier/quoridor/compare/v1.11.14...v1.11.15) (2026-12-23)
 
