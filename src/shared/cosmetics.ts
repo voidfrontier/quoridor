@@ -313,6 +313,7 @@ export const effects: CosmeticItem[] = [
   { kind: 'aura', id: 'rift-red', name: 'Crimson Rift', level: 1 },
   { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 20 },
   { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 25 },
+  { kind: 'skin', id: 'geto', name: 'Geto Suguru', level: 30 },
   {kind:'skin', id:'galaxy-skin',name:'Galaxy',level:32},
   {kind:'skin', id:'lava',name:'Lava',level:29},
   {kind:'skin', id:'holo',name:'Hologram',level:18},
@@ -340,7 +341,7 @@ export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effec
 
 // Version 1: one digit per slot. Append only, never reorder or reuse a code.
 const wireEffects = {
-  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna'],
+  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto'],
   aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
   trail: ['', 'rainbow', 'dust', 'echo'],
   spawn: ['', 'portal', 'phase'],

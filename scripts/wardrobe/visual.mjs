@@ -15,6 +15,7 @@ const scenes = [
   ['yuta', '', 0, ['yuta-hair', 'yuta-uniform', 'yuta-katana', 'yuta-eyes', '', '', '']],
   ['dragon', 'wiggle', 0, ['dragon', 'scarf', 'feather', 'blush', 'jellypal', 'galaxy-skin', 'cosmic']],
   ['melt', 'meltdown', 315, ['prism-tiara', '', '', '', '', 'lava', 'flame']],
+  ['geto', '', 0, ['classic', '', '', '', '', 'geto', '']],
   ['gojo', 'levitate', 450, ['classic', '', '', '', '', 'gojo', 'orbit-blue']],
   ['sukuna', 'crosscut', 220, ['classic', '', '', '', '', 'sukuna', 'rift-red']],
 ];

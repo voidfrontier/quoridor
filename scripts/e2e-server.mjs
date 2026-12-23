@@ -568,7 +568,8 @@ async function wardrobeRoom(hat = 'dragon') {
     return c;
   };
   const dance = { butterfly: 'prism', worldtree: 'grove', genesis: 'eclipse' }[hat] ?? 'awakening';
-  const a = await connect('Sky', `cos=${hat}.magma.${dance}&wear=1.knight.ember.sunmark.chick&fx=141321`);
+  const skin = hat === 'butterfly' ? 'geto' : 'gojo';
+  const a = await connect('Sky', `cos=${hat}.magma.${dance}&wear=1.knight.ember.sunmark.chick&fx=1${skin === 'geto' ? 6 : 4}1321`);
   const secondary = hat === 'worldtree' ? 'levitate' : hat === 'genesis' ? 'crosscut' : 'supernova';
   const b = await connect('Moon', `cos=universe.galaxy.${secondary}${secondary === 'supernova' ? '' : '&fx=156112'}`);
   const w = await connect('Star', 'watch=1');
@@ -580,7 +581,7 @@ async function wardrobeRoom(hat = 'dragon') {
     const state = rooms[0].game;
     ok(rooms.every(r => JSON.stringify(r.game) === JSON.stringify(state)
       && r.seats[0].cos.hat === hat && r.seats[0].cos.dance === dance
-      && r.seats[0].cos.skin === 'gojo' && r.seats[0].cos.aura === 'volt' && r.seats[1].cos.dance === secondary
+      && r.seats[0].cos.skin === skin && r.seats[0].cos.aura === 'volt' && r.seats[1].cos.dance === secondary
       && (secondary === 'supernova' ? !r.seats[1].cos.skin : r.seats[1].cos.skin === 'sukuna' && r.seats[1].cos.aura === 'rift-red')
       && r.seats[0].cos.trail === 'echo' && r.seats[0].cos.spawn === 'phase' && r.seats[0].cos.victory === 'nova'
       && r.seats[0].cos.pet === 'chick' && r.seats[0].cos.face === 'sunmark'
@@ -611,7 +612,7 @@ async function wardrobeRoom(hat = 'dragon') {
     const final = await sync(m => m.room?.phase === 'ended', 'resignation');
     const { replay } = await a.wait(m => m.t === 'replay');
     ok(final.winner === 0 && replay.info.seats[0].cos.hat === hat && replay.info.seats[0].cos.dance === dance
-      && replay.info.seats[0].cos.skin === 'gojo' && replay.info.seats[0].cos.victory === 'nova'
+      && replay.info.seats[0].cos.skin === skin && replay.info.seats[0].cos.victory === 'nova'
       && replay.info.seats[0].cos.pet === 'chick' && replay.info.seats[0].cos.wings === 'ember'
       && replay.info.seats[1].cos.hat === 'universe', 'wardrobe: replay retains outfits');
     a.send({ t: 'rematch' });
