@@ -85,7 +85,7 @@ describe('Wardrobe catalog contracts', () => {
   });
   it('pins the original codes so a reordered mapping cannot silently change old looks', () => {
     const values = [
-      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna'],
+      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto'],
       ['volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
       ['rainbow', 'dust', 'echo'],
       ['portal', 'phase'],
