@@ -2,11 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.15](https://github.com/voidfrontier/quoridor/compare/v1.11.14...v1.11.15) (2026-12-23)
 
 ### Bug Fixes
 
 - Watch Community replays with the published player skins on the board and player cards, even without a hat. ([#79](https://github.com/voidfrontier/quoridor/pull/79), [2979209](https://github.com/voidfrontier/quoridor/commit/2979209dc604b19b8f6d2f0d62b9900a3fa90b71))
+- **replay:** show skins and auras without hats in player cards ([1cd4a01](https://github.com/voidfrontier/quoridor/commit/1cd4a0188b71d2ea2c4ed0b837821a3f5281d66e))
 
 ## [1.11.14](https://github.com/voidfrontier/quoridor/compare/v1.11.13...v1.11.14) (2026-12-22)
 
