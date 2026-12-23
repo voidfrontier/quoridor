@@ -28,8 +28,9 @@ or that path will answer 403 in production.
 | `/api/rooms/{CODE}/ws`                                                                                                                                        | GET (WebSocket upgrade) | Room socket (players and spectators)                                      |
 | `/api/match`                                                                                                                                                  | GET (WebSocket upgrade) | Quick Match queue                                                         |
 | `/api/presence`                                                                                                                                               | GET, POST               | GET for the Live Games badge; POST heartbeats (paused, `PRESENCE_PAUSED`) |
-| `/api/achievements`                                                                                                                                           | GET, POST               | Read private badge progress and initialize the browser cookie             |
+| `/api/achievements`                                                                                                                                           | GET, POST               | Read private badge progress and issue cookie and optional card proof             |
 | `/api/live`                                                                                                                                                   | GET                     | Live Games list                                                           |
+| `/api/hall-of-fame` | GET | Public online leaders and uncached card previews (card, pid, optional X-Hall-Proof header) |
 | `/api/leaderboard`                                                                                                                                            | GET                     | Leaderboard                                                               |
 | `/api/profile/{id}`                                                                                                                                           | GET                     | Player profile                                                            |
 | `/api/replays/{code}`                                                                                                                                         | GET                     | Legacy replay from a Share link                                           |
@@ -47,7 +48,7 @@ does not need OPTIONS or PATCH. Fonts come from Google Fonts and analytics from
 
 ```
 (http.host eq "sekat.gsphomelab.org" and not (
-  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/achievements" "/api/live" "/api/leaderboard" "/api/community"}
+  http.request.uri.path in {"/" "/index.html" "/sw.js" "/manifest.webmanifest" "/whatsnew.json" "/robots.txt" "/sitemap.xml" "/favicon.ico" "/favicon-32.png" "/icon.svg" "/icon-192.png" "/icon-512.png" "/icon-maskable-192.png" "/icon-maskable-512.png" "/apple-touch-icon.png" "/og-image.jpg" "/api/health" "/api/rooms" "/api/match" "/api/presence" "/api/achievements" "/api/live" "/api/hall-of-fame" "/api/leaderboard" "/api/community"}
   or starts_with(http.request.uri.path, "/assets/")
   or starts_with(http.request.uri.path, "/api/rooms/")
   or starts_with(http.request.uri.path, "/api/profile/")

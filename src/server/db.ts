@@ -1,6 +1,8 @@
 // D1 access: guest profiles, Elo-style rating and match history.
+import { cleanCosmetics, levelFor, xpForGame, type Cosmetics } from '../shared/cosmetics';
+import type { HallOfFame, Honoree } from '../shared/hall';
 import type { BadgeId } from '../shared/achievements';
-import { badgeStatements, type Contribution } from './achievements';
+import { hallProof, badgeStatements, type Contribution } from './achievements';
 import type { Env } from './env';
 
 export interface MatchRecord {
@@ -9,7 +11,7 @@ export interface MatchRecord {
   code: string;
   size: number;
   matchmade: boolean;
-  seats: { pid: string | null; name: string; bot: boolean; contribution?: Contribution }[];
+  seats: { pid: string | null; name: string; bot: boolean; gm?: boolean; takeover?: boolean; outfit?: Cosmetics; contribution?: Contribution }[];
   winner: number | null;
   plies: number;
   startedAt: number;
@@ -43,10 +45,12 @@ export async function recordMatch(env: Env, m: MatchRecord) {
     .filter((s): s is typeof s & { pid: string } => !!s.pid);
 
   const ratings: (number | null)[] = m.seats.map(() => null);
+  const lastDays = new Map<string, number>();
   if (humans.length) {
     const rows = await env.DB.prepare(
-      `SELECT id, rating FROM players WHERE id IN (${humans.map(() => '?').join(',')})`,
-    ).bind(...humans.map((h) => h.pid)).all<{ id: string; rating: number }>();
+      `SELECT id, rating, play_day FROM players WHERE id IN (${humans.map(() => '?').join(',')})`,
+    ).bind(...humans.map((h) => h.pid)).all<{ id: string; rating: number; play_day: number }>();
+    for (const row of rows.results) lastDays.set(row.id, row.play_day);
     for (const h of humans) {
       ratings[h.seat] = rows.results.find((r) => r.id === h.pid)?.rating ?? 1000;
     }
@@ -68,19 +72,51 @@ export async function recordMatch(env: Env, m: MatchRecord) {
   const claims: { index: number; pid: string; player: string }[] = [];
   for (const h of humans) {
     const won = (m.winners ? m.winners.includes(h.seat) : m.winner === h.seat) ? 1 : 0;
+    const xp = m.winner === null || h.bot || h.takeover || h.gm ? 0 : xpForGame({
+      mode: 'online', players: m.size, rounds: Math.ceil(m.plies / m.size), won: !!won, firstWinToday: false,
+    }).reduce((sum, line) => sum + line.xp, 0);
+    const day = xp ? Math.floor(now / 86400000) : -1;
+    // The existing rating read skips redundant writes on the common same-day path.
+    // A concurrent match or retry is harmless thanks to the composite primary key.
+    if (xp && lastDays.get(h.pid) !== day) {
+      statements.push(env.DB.prepare(
+        'INSERT OR IGNORE INTO hall_days (player_id, day) VALUES (?1, ?2)',
+      ).bind(h.pid, day));
+    }
     statements.push(
       env.DB.prepare(
-        `INSERT INTO players (id, name, rating, games, wins, created_at, updated_at)
-         SELECT ?1, ?2, MAX(0, 1000 + ?3), 1, ?4, ?5, ?5
+        `INSERT INTO players (id, name, rating, games, wins, created_at, updated_at,
+           is_gm, online_xp, streak, play_day, outfit, hall_owner)
+         SELECT ?1, ?2, MAX(0, 1000 + ?3), 1, ?4, ?5, ?5, ?7, ?8, ?9, ?10, ?11, ?12
          WHERE NOT EXISTS (
            SELECT 1 FROM match_players
            WHERE match_id = (SELECT id FROM matches WHERE result_id = ?6) AND player_id = ?1
          )
          ON CONFLICT(id) DO UPDATE SET
            name = CASE WHEN players.updated_at <= ?5 THEN excluded.name ELSE players.name END,
+           is_gm = MAX(players.is_gm, excluded.is_gm),
+           hall_owner = COALESCE(players.hall_owner, excluded.hall_owner),
+           outfit = CASE WHEN players.updated_at <= ?5 THEN excluded.outfit ELSE players.outfit END,
+           online_xp = players.online_xp + excluded.online_xp,
+           streak = CASE
+             WHEN excluded.play_day >= 0 AND excluded.play_day = players.play_day - players.streak THEN (
+               -- A delayed day closes the gap. Walk only the newly connected prefix.
+               WITH RECURSIVE prefix(day) AS (
+                 SELECT ?10
+                 UNION ALL
+                 SELECT d.day FROM prefix p JOIN hall_days d
+                   ON d.player_id = ?1 AND d.day = p.day - 1
+               )
+               SELECT players.streak + COUNT(*) FROM prefix
+             )
+             WHEN excluded.play_day <= players.play_day THEN players.streak
+             WHEN excluded.play_day = players.play_day + 1 THEN players.streak + 1
+             ELSE 1 END,
+           play_day = MAX(players.play_day, excluded.play_day),
            rating = MAX(0, players.rating + ?3), games = players.games + 1,
            wins = players.wins + ?4, updated_at = MAX(players.updated_at, ?5)`,
-      ).bind(h.pid, h.name, deltas[h.seat], won, now, m.resultId),
+      ).bind(h.pid, h.name, deltas[h.seat], won, now, m.resultId, h.gm ? 1 : 0,
+        xp, xp ? 1 : 0, day, JSON.stringify(h.outfit ?? {}), h.contribution?.player ?? null),
       env.DB.prepare(
         `INSERT INTO match_players (match_id, player_id, seat, won, rating_change)
          SELECT id, ?2, ?3, ?4, ?5 FROM matches WHERE result_id = ?1
@@ -101,8 +137,8 @@ export async function recordMatch(env: Env, m: MatchRecord) {
 
 export async function leaderboard(env: Env) {
   const rows = await env.DB.prepare(
-    `SELECT name, rating, games, wins FROM players WHERE games > 0
-     ORDER BY rating DESC, wins DESC LIMIT 20`,
+    `SELECT name, rating, games, wins FROM players WHERE games > 0 AND is_gm = 0
+     ORDER BY rating DESC, wins DESC, id LIMIT 20`,
   ).all();
   return rows.results;
 }
@@ -118,4 +154,49 @@ export async function profile(env: Env, pid: string) {
      WHERE mp.player_id = ?1 ORDER BY mp.match_id DESC LIMIT 10`,
   ).bind(pid).all();
   return { ...p, recent: recent.results };
+}
+
+type LeaderRow = { name: string; outfit: string | null; value: number; hall_owner: string | null };
+
+// Public snapshots use one batch. Private previews query only the selected category.
+export async function hallOfFame(
+  env: Env, now = Date.now(), viewer?: string, card?: keyof HallOfFame, proof?: string | null,
+): Promise<HallOfFame> {
+  const queries: D1PreparedStatement[] = [];
+  if (!card || card === 'champion') {
+    queries.push(env.DB.prepare(
+      'SELECT name, hall_owner, outfit, rating AS value FROM players WHERE games > 0 AND is_gm = 0 ORDER BY rating DESC, wins DESC, id LIMIT 1',
+    ));
+  }
+  if (!card || card === 'level') {
+    queries.push(env.DB.prepare(
+      'SELECT name, hall_owner, outfit, online_xp AS value FROM players WHERE online_xp > 0 AND is_gm = 0 ORDER BY online_xp DESC, id LIMIT 1',
+    ));
+  }
+  if (!card || card === 'streak') {
+    const day = Math.floor(now / 86400000);
+    const streak = env.DB.prepare(
+      'SELECT name, hall_owner, outfit, streak AS value FROM players WHERE is_gm = 0 AND streak > 0 AND play_day = ?1 ORDER BY streak DESC, id LIMIT 1',
+    );
+    queries.push(streak.bind(day), streak.bind(day - 1));
+  }
+  const rows = (await env.DB.batch<LeaderRow>(queries)).map(result => result.results[0]);
+  const rating = !card || card === 'champion' ? rows.shift() : undefined;
+  const xp = !card || card === 'level' ? rows.shift() : undefined;
+  const [today, yesterday] = rows;
+  const best = (today?.value ?? 0) >= (yesterday?.value ?? 0) ? today : yesterday;
+
+  async function winner(row?: LeaderRow, level = false): Promise<Honoree | null> {
+    if (!row) return null;
+    const mine = row.hall_owner && (row.hall_owner === viewer
+      || (card && proof && proof === await hallProof(row.hall_owner)));
+    return {
+      name: row.name, outfit: cleanCosmetics(JSON.parse(row.outfit ?? '{}')),
+      ...(mine ? { mine: true } : {}),
+      value: level ? levelFor(row.value) : row.value,
+    };
+  }
+  return {
+    champion: await winner(rating), level: await winner(xp, true), streak: await winner(best),
+  };
 }

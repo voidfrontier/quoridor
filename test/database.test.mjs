@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
 import { badgeApi, badgePlayer, verifiedRewards } from '../src/server/achievements';
-import { recordMatch } from '../src/server/db';
+import { hallOfFame, leaderboard, recordMatch } from '../src/server/db';
 import { Room } from '../src/server/room';
 
 vi.mock('cloudflare:workers', () => ({
@@ -26,6 +26,7 @@ function database() {
     prepare(query) {
       const stmt = sql.prepare(query);
       return {
+        all: () => ({ results: stmt.all() }),
         bind(...values) {
           const args = query.includes('?1')
             ? [Object.fromEntries(values.map((v, i) => ['?' + (i + 1), v]))]
@@ -336,4 +337,118 @@ it('grants each tier once, checks private ownership and backfills existing total
   expect(env.sql.prepare('SELECT COUNT(*) AS n FROM achievement_claims').get().n).toBe(9);
   expect(await verifiedRewards(env.DB, 'device', params)).toEqual({ title: 'warrior2', pet: 'warrior3' });
   env.sql.close();
+});
+
+it('ranks online results once, skips short games and expires missing UTC days', async () => {
+  const { DB, sql } = database();
+  const day = 86400000;
+  const play = (id, d, plies = 9) => recordMatch({ DB }, { ...match, resultId: id, endedAt: day * d, plies });
+  await play('short', 1, 4);
+  expect((await hallOfFame({ DB }, day)).level).toBeNull();
+  await play('one', 2);
+  await play('one', 2);
+  await play('two', 2);
+  await play('three', 3);
+  expect(sql.prepare("SELECT online_xp, streak FROM players WHERE id='a'").get()).toEqual({ online_xp: 180, streak: 2 });
+  expect((await hallOfFame({ DB }, day * 4)).streak.value).toBe(2);
+  expect((await hallOfFame({ DB }, day * 5)).streak).toBeNull();
+  await play('five', 5);
+  expect((await hallOfFame({ DB }, day * 5)).streak.value).toBe(1);
+  sql.close();
+});
+
+it('excludes a verified GM from all public winners even after returning without GM mode', async () => {
+  const { DB, sql } = database();
+  await recordMatch({ DB }, { ...match, seats: [{ ...match.seats[0], gm: true }, match.seats[1]] });
+  await recordMatch({ DB }, { ...match, resultId: 'next' });
+  expect((await leaderboard({ DB })).map(row => row.name)).toEqual(['b']);
+  const hall = await hallOfFame({ DB }, 2);
+  expect(Object.values(hall).map(row => row.name)).toEqual(['b', 'b', 'b']);
+  expect(hall.level.value).toBe(2);
+  sql.close();
+});
+
+it('keeps the outfit public but restricts all three export controls to the original badge session', async () => {
+  const { DB, sql } = database();
+  const first = badgeMatch('first', 0, 0);
+  first.seats[0].outfit = { hat: 'wizard', wings: 'feather', skin: 'lava' };
+  await recordMatch({ DB }, first);
+  const publicHall = await hallOfFame({ DB }, 2);
+  expect(JSON.stringify(publicHall)).not.toContain('device');
+  for (const winner of Object.values(publicHall)) {
+    expect(winner.mine).toBeUndefined();
+    expect(winner.outfit).toMatchObject(first.seats[0].outfit);
+  }
+  const other = badgeMatch('next-session', 0, 0);
+  other.seats[0].contribution.player = 'other';
+  await recordMatch({ DB }, other);
+  const owner = await hallOfFame({ DB }, 2, 'device');
+  const viewer = await hallOfFame({ DB }, 2, 'other');
+  for (const category of ['champion', 'level', 'streak']) {
+    expect(owner[category].mine).toBe(true);
+    expect(viewer[category].mine).toBeUndefined();
+  }
+  sql.close();
+});
+
+it('joins late UTC days across multiple gaps without crediting repeats or short games', async () => {
+  const env = database();
+  const play = (day, id = String(day), plies = 9) => recordMatch(env, {
+    ...match, resultId: id, endedAt: day * 86400000, plies,
+  });
+  for (const day of [1, 3, 2]) await play(day);
+  const current = () => env.sql.prepare("SELECT streak,play_day FROM players WHERE id='a'").get();
+  expect(current()).toEqual({ streak: 3, play_day: 3 });
+  for (const day of [7, 8, 5, 4, 5]) await play(day);
+  await play(6, 'short', 2);
+  expect(current()).toEqual({ streak: 2, play_day: 8 });
+  await play(6);
+  await play(6);
+  await play(8, 'another');
+  expect(current()).toEqual({ streak: 8, play_day: 8 });
+  expect(env.sql.prepare('SELECT COUNT(*) n FROM hall_days').get().n).toBe(16);
+  env.sql.close();
+});
+
+it('recovers card controls after cookie loss without granting badge access', async () => {
+  const env = database();
+  const url = 'https://local.test/api/achievements?pid=guest-123';
+  const session = await badgeApi(new Request(url, { method: 'POST' }), env.DB);
+  const proof = session.headers.get('X-Hall-Proof');
+  const cookie = session.headers.get('Set-Cookie').split(';')[0];
+  const owner = await badgePlayer(new Request(url, { headers: { cookie } }), 'guest-123');
+  expect(proof).toBeTruthy();
+  expect(proof).not.toBe(owner);
+  const round = badgeMatch('recover', 1, 0);
+  round.seats[0].contribution.player = owner;
+  await recordMatch(env, round);
+  expect((await hallOfFame(env, 2, undefined, 'level', proof)).level.mine).toBe(true);
+  expect((await hallOfFame(env, 2, undefined, 'level', 'invalid')).level.mine).toBeUndefined();
+  const other = await badgeApi(new Request(url, { method: 'POST' }), env.DB);
+  expect((await hallOfFame(env, 2, undefined, 'level', other.headers.get('X-Hall-Proof'))).level.mine).toBeUndefined();
+  expect(await badgePlayer(new Request(url, { headers: { 'X-Hall-Proof': proof } }), 'guest-123')).toBeUndefined();
+  env.sql.close();
+});
+
+it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql') && f < '0008').sort()) {
+    db.exec(readFileSync('migrations/' + file, 'utf8'));
+  }
+  db.exec("INSERT INTO players VALUES ('legacy','Legacy',1200,10,7,1,2)");
+  db.exec(readFileSync('migrations/0008_hall_of_fame.sql', 'utf8'));
+  db.exec(readFileSync('migrations/0009_hall_owner.sql', 'utf8'));
+  db.exec(`
+    INSERT INTO players(id,name,created_at,updated_at,play_day,streak) VALUES ('winner','Hero',1,2,9,3);
+    INSERT INTO matches(id,room_code,size,matchmade,winner_seat,plies,players,started_at,ended_at,result_id)
+      VALUES (1,'ABCDE',2,1,1,10,'[]',1,2,'legacy-duel');
+    INSERT INTO match_players VALUES (1,'legacy',0,0,-16),(1,'winner',1,1,16);
+    INSERT INTO achievement_claims VALUES ('private','kingslayer',1,2);
+  `);
+  db.exec(readFileSync('migrations/0010_hall_history.sql', 'utf8'));
+  expect(db.prepare('SELECT id FROM players WHERE is_gm=1').all()).toEqual([{ id: 'legacy' }]);
+  expect(db.prepare('SELECT day FROM hall_days ORDER BY day').all()).toEqual([{ day: 7 }, { day: 8 }, { day: 9 }]);
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name='players_rating'").get()).toBeUndefined();
+  expect(db.prepare("SELECT rating,online_xp,streak FROM players WHERE id='legacy'").get()).toEqual({ rating: 1200, online_xp: 0, streak: 0 });
+  db.close();
 });

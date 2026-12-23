@@ -419,6 +419,8 @@ async function leaderboardCheck(winnerPid) {
   await sleep(500);
   const lb = await fetch(BASE + '/api/leaderboard').then((r) => r.json());
   ok(Array.isArray(lb) && lb.length > 0, `leaderboard has ${lb.length} rows`);
+  const hall = await fetch(BASE + '/api/hall-of-fame').then(r => r.json());
+  ok(hall.champion?.value === lb[0].rating && !('id' in hall.champion), 'Hall of Fame shows public Elo leader');
   const prof = await fetch(`${BASE}/api/profile/${winnerPid}`).then((r) => r.json());
   ok(prof.wins >= 1 && prof.rating > 1000 && prof.recent.length >= 1, `profile rating ${prof.rating}`);
 }
@@ -511,7 +513,8 @@ async function onlineBadges() {
   }).then(r => r.json());
   const join = async (name, watch = false) => {
     const id = pid();
-    const session = await fetch(BASE + '/api/achievements', { method: 'POST' });
+    const session = await fetch(BASE + '/api/achievements?pid=' + id, { method: 'POST' });
+    const proof = session.headers.get('X-Hall-Proof');
     const headers = { cookie: session.headers.get('set-cookie').split(';')[0] };
     const path = `/api/rooms/${code}/ws?pid=${id}&name=${name}${watch ? '&watch=1' : ''}`;
     const connect = async () => {
@@ -520,7 +523,7 @@ async function onlineBadges() {
       return c;
     };
     const progress = () => fetch(BASE + '/api/achievements?pid=' + id, { headers }).then(r => r.json());
-    return { c: await connect(), connect, progress };
+    return { c: await connect(), connect, progress, id, proof };
   };
   const a = await join('Sun'), b = await join('Moon'), w = await join('Watch', true);
   try {
@@ -543,6 +546,10 @@ async function onlineBadges() {
       'badges: server awards a wallless win after undo and reconnect');
     ok(!(await w.progress()).earned.length && !w.c.msgs.some(m => m.t === 'badges')
       && !b.c.msgs.some(m => m.t === 'badges'), 'badges: delivery is private');
+    const preview = proof => fetch(BASE + '/api/hall-of-fame?card=champion&pid=' + a.id,
+      { headers: { 'X-Hall-Proof': proof } }).then(r => r.json());
+    ok((await preview(a.proof)).entry?.mine === true && !(await preview(b.proof)).entry?.mine,
+      'hall: only the original card proof restores export after cookie loss');
     a.c.send({ t: 'rematch' });
     b.c.send({ t: 'rematch' });
     await a.c.wait(m => m.room?.phase === 'playing' && m.room.game.ply === 0 && m.room.game.turn === 1);

@@ -17,7 +17,16 @@ function token(req: Request) {
 export async function badgePlayer(req: Request, pid: string) {
   const secret = token(req);
   if (!secret) return undefined;
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret + ':' + pid));
+  return digestKey(secret + ':' + pid);
+}
+
+// A separate, one-way capability authorizes card controls only. Never return the badge key.
+export function hallProof(owner: string) {
+  return digestKey('hall-export-v1:' + owner);
+}
+
+async function digestKey(value: string) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
 }
 
@@ -28,6 +37,8 @@ export async function badgeApi(req: Request, db: D1Database) {
     const secure = url.protocol === 'https:' ? '; Secure' : '';
     const value = token(req) ?? crypto.randomUUID();
     headers.set('Set-Cookie', `qp_badges=${value}; Path=/api/; HttpOnly; SameSite=Strict; Max-Age=31536000${secure}`);
+    const pid = url.searchParams.get('pid');
+    if (isValidPid(pid)) headers.set('X-Hall-Proof', await hallProof(await digestKey(value + ':' + pid)));
     return new Response(null, { status: 204, headers });
   }
   if (req.method !== 'GET') return new Response(null, { status: 405, headers });

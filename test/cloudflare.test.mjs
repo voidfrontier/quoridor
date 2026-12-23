@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import worker, { Room } from '../src/server/index';
+import { hallHeaders, rememberHallProof } from '../src/client/hall-access';
 import { RoomConnection } from '../src/client/net';
 
 vi.mock('cloudflare:workers', () => ({
@@ -84,7 +85,8 @@ function setup() {
   vi.stubGlobal('caches', { default: cache });
   const all = vi.fn(async () => ({ results: [{ name: 'A', rating: 1000 }] }));
   const first = vi.fn(async () => null);
-  const env = { DB: { prepare: () => ({ all, bind: () => ({ first }) }) } };
+  const batch = vi.fn(async () => Array.from({ length: 4 }, () => ({ results: [] })));
+  const env = { DB: { batch, prepare: () => ({ all, bind: () => ({ first }) }) } };
   async function get(path = '/api/leaderboard') {
     const work = [];
     const response = await worker.fetch(new Request('https://example.org' + path), env, {
@@ -93,7 +95,7 @@ function setup() {
     await Promise.all(work);
     return response;
   }
-  return { cache, all, first, get };
+  return { cache, all, first, get, batch };
 }
 it('serves 20 sequential public reads with one D1 query then refreshes after 30 seconds', async () => {
   const { get, all } = setup();
@@ -127,4 +129,44 @@ it('keeps the leaderboard available during cache failures', async () => {
   cache.match.mockRejectedValue(Error('read'));
   cache.put.mockRejectedValue(Error('write'));
   expect((await get()).status).toBe(200);
+});
+
+it('retains the first card proof across cookie renewal and isolates guest IDs', () => {
+  const values = new Map();
+  vi.stubGlobal('localStorage', { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) });
+  for (const token of ['original', 'renewed']) {
+    rememberHallProof('guest-one', new Response(null, { status: 204, headers: { 'X-Hall-Proof': token } }));
+  }
+  expect(hallHeaders('guest-one').get('X-Hall-Proof')).toBe('original');
+  expect(hallHeaders('guest-two').has('X-Hall-Proof')).toBe(false);
+});
+
+it('bypasses public cache for card ownership and rejects unknown categories', async () => {
+  const { get, cache, batch } = setup();
+  const path = '/api/hall-of-fame?pid=guest-123456&card=';
+  expect((await get(path + 'unknown')).status).toBe(400);
+  const response = await get(path + 'champion');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({ entry: null, now: Date.now() });
+  expect(batch).toHaveBeenCalledTimes(1);
+  await get(path + 'level');
+  await get(path + 'streak');
+  expect(batch.mock.calls.map(([queries]) => queries.length)).toEqual([1, 1, 2]);
+  expect(cache.match).not.toHaveBeenCalled();
+  expect(cache.put).not.toHaveBeenCalled();
+});
+
+it('shares a 15-minute Hall snapshot across query strings', async () => {
+  const { get, batch } = setup();
+  const path = '/api/hall-of-fame';
+  const response = await get(path);
+  expect(response.headers.get('cache-control')).toBe('public, max-age=900');
+  expect(response.headers.get('X-Hall-At')).toBe(String(Date.now()));
+  expect(await response.json()).toEqual({ champion: null, level: null, streak: null });
+  vi.advanceTimersByTime(899999);
+  await get(path + '?ignored=1');
+  expect(batch).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  await get(path);
+  expect(batch).toHaveBeenCalledTimes(2);
 });

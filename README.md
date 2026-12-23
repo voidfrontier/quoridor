@@ -14,6 +14,25 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
 - **Guests only:** a nickname and a random id stored in the browser. Rated online matches feed a shared Elo leaderboard.
 
+## Hall of Fame
+
+The home menu shows the Elo leader, highest online level (ordered by XP), and longest active online streak.
+After migration 0008, completed online matches reaching round four earn base game and win XP.
+The day boundary is midnight UTC. Playing yesterday keeps a streak active through today.
+Bot-controlled finishes earn no online XP or streak credit for that seat.
+Local Daily Journey XP, first-win bonuses and past games do not seed these two rankings.
+A verified GM room connection permanently excludes that guest ID from public rankings.
+Migration 0010 excludes historical GM opponents proven by Kingslayer awards in 1v1 Quick Matches.
+Other past GM guests cannot be identified until they reconnect in GM mode.
+Allow GET /api/hall-of-fame through the WAF. Public snapshots are cached for 15 minutes.
+Apply migrations 0008 through 0010 together. One indexed day key per eligible guest per UTC day
+lets delayed results reconnect a streak. The public rating index also serves the Elo leaderboard.
+Opening a card checks only that category outside the shared cache and updates the displayed leader.
+The original badge session associated with the guest's first verified match can download or share the
+1080 × 1920 PNG. Other browsers can preview it. The original browser retains a card-only proof
+in local storage for cookie loss. Clearing both removes export access. This proof cannot claim badges.
+Cards use the last recorded online outfit and the current UTC date. Rendering stays in the browser.
+
 ## Daily Journey
 
 Open the Daily Journey card on the menu to check in, track your login streak, and complete rotating daily quests. Any two quests earn a daily XP bonus; all three earn an extra bonus. Complete the daily goal on 7, 14 and 30 days to collect Starlight Pal, Starlight Wings and Starlight Crown. Earned collection days never reset when a streak ends. Progress and rewards stay in this browser and work offline; they are not verified competitive entitlements. See [the Daily Journey guide](docs/daily-journey.md) for reward rules and development guidance.

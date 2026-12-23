@@ -3,6 +3,7 @@
 import { type ClientMsg, ROOM_KEEPALIVE, FATAL_ROOM_ERRORS, type MatchServerMsg, type ServerMsg } from '../shared/protocol';
 import type { PlayerCount } from '../shared/rules';
 import type { LiveList } from '../shared/live';
+import { rememberHallProof } from './hall-access';
 import { guest } from './guest';
 import { equipped, gmProof } from './progress';
 import { selectedRewards } from './rewards';
@@ -33,7 +34,9 @@ export class RoomConnection {
     if (!opts.badges) this.open();
     else {
       // Only the initial handshake needs a cookie. Offline badge service must not block play.
-      void fetch('/api/achievements', { method: 'POST', signal: AbortSignal.timeout?.(2500) })
+      const pid = guest().id;
+      void fetch('/api/achievements?pid=' + encodeURIComponent(pid), { method: 'POST', signal: AbortSignal.timeout?.(2500) })
+        .then(response => rememberHallProof(pid, response))
         .catch(() => undefined)
         .then(() => { if (!this.closedByUser) this.open(); });
     }
