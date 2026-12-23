@@ -23,13 +23,16 @@ describe('levels', () => {
 });
 
 describe('unlock ladder', () => {
-  it('unlocks something at every level from 2 to the top, with three rewards only at 20, 25 and 47', () => {
+  it('unlocks something at every level from 2 to the top, with three rewards only at 20, 25, 30 and 47', () => {
     for (let lv = 2; lv <= MAX_UNLOCK_LEVEL; lv++) {
       const n = ALL_ITEMS.filter((i) => i.level === lv).length;
       expect(n, `level ${lv}`).toBeGreaterThanOrEqual(1);
       if (lv === 20 || lv === 25) {
         expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
           .toEqual(lv === 20 ? ['gojo', 'volt', '👀'] : ['echo', 'sukuna', '💯']);
+      } else if (lv === 30) {
+        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
+          .toEqual(['dragon', 'flame', 'geto']);
       } else if (lv === 47) {
         expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
           .toEqual(['adaptation', 'aurora', 'wisp']);
@@ -137,7 +140,7 @@ describe('Fantasy collections', () => {
     expect(Object.fromEntries(rewards.map(item => [item.id, item.level]))).toEqual({
       magma: 29, dragon: 30, awakening: 31, universe: 32, galaxy: 33, supernova: 34,
       kitsune: 35, sakura: 36, blossoms: 37,
-      lava: 29, flame: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37,
+      lava: 29, flame: 30, geto: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37,
     });
   });
 });

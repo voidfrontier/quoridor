@@ -1,3 +1,4 @@
+import { portraitFor } from './game/sorcerers';
 import { refreshJourney } from './progress';
 import { packReplay } from '../shared/replay-transfer';
 export { unpackReplay } from '../shared/replay-transfer';
@@ -107,7 +108,7 @@ export function addShareButton(parent: HTMLElement, item: Recording) {
 export function avatar(r: Replay, i: number, form?: number) {
   const wear = r.info?.seats[i]?.cos;
   const hat = wear?.hat;
-  const tall = wear?.skin === 'gojo' || wear?.skin === 'sukuna';
+  const tall = !!portraitFor(wear?.skin);
   return (hat && hat !== 'classic') || hasAccessories(wear) || wear?.skin || wear?.aura
     ? `<div class="avatar-hat">${pawnSvg(COLORS[i], hat, { tight: !tall, wear, form })}</div>`
     : `<div class="avatar c${i}"></div>`;

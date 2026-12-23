@@ -14,6 +14,7 @@ describe('Wardrobe effects', () => {
   it.each([
     ['gojo', 20],
     ['sukuna', 25],
+    ['geto', 30],
   ] as const)('locks %s until level %i without losing saved outfits', (skin, level) => {
     const slot = parseLocker({ slots: [{ ...DEFAULT_COSMETICS, skin }] }).slots[0];
     expect(slot?.skin).toBe(skin);

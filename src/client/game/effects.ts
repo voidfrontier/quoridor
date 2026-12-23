@@ -1,4 +1,4 @@
-import { portraitFor } from './sorcerers';
+import { geto, portraitFor } from './sorcerers';
 import type { Cosmetics, Shape, FxSlot } from '../../shared/cosmetics';
 import type { Layer } from './rig';
 
@@ -59,6 +59,17 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
   const add = (layer: Layer, motion: Motion, ...shapes: Shape[]) => parts.push({ layer, motion, shapes });
   const character = portraitFor(c.skin);
   if (character) add('cheeks', 'still', ...character.portrait);
+  if (c.skin === 'geto') {
+    add('wings', 'still', ...geto.locks);
+    const orb = (x: number, y: number) => [
+      dot(x, y, 6, '#1a112c'),
+      dot(x, y, 4.8, '#49206d'),
+      dot(x + 0.8, y + 1, 3.6, '#301344'),
+      dot(x - 1.8, y - 2, 1.5, '#e4baff'),
+      dot(x + 2, y + 2, 0.8, '#bb7feb'),
+    ];
+    add('backEffect', 'spin', ...orb(-34, -16), ...orb(34, -16), ...orb(0, 31));
+  }
   if (c.hat === 'prism-tiara') {
     add('head', 'pulse', star(-24, -52, 6), star(24, -52, 6));
     add('head', 'spectrum', star(0, -64, 7));
