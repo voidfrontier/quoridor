@@ -143,8 +143,17 @@
 /* The preview element drives the SVG from the same timeline as the board. */
 .dance-wrap { display: inline-grid; place-items:center; position:relative; }
 .wd-art .dance-wrap { width:100%; height:100%; }
-.overlay .card > .dance-wrap { display:grid; margin:0 auto; width:max-content; }
-.overlay .dance-wrap .avatar-hat.big { animation:none; }
+.overlay .victory-stage { display: grid; width: 100%; }
+/* 1.5 times the 96px result avatar. Leave room for jumps, spinning hats and particles. */
+.overlay .victory-stage .avatar-hat.big {
+  width: 144px;
+  height: 144px;
+  margin: 96px auto 36px;
+  animation: none;
+}
+.overlay .victory-stage:is(.dance-rocket, .dance-supernova) .avatar-hat.big {
+  margin-bottom: 80px;
+}
 
 @media (max-width: 360px) {
   .wd-tabs button { font-size: 13px; padding-left: 4px; padding-right: 4px; }
