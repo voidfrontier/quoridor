@@ -6,7 +6,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
-- Meet the Elo, online level and active streak leaders in the Hall of Fame and share your winning Jelly as a portrait card. ([#84](https://github.com/voidfrontier/quoridor/pull/84), [aacb31c](https://github.com/voidfrontier/quoridor/commit/aacb31c1c5a496e8465b3bbce7441f9400c32833))
+- Meet the Elo, online level and active streak leaders in the Hall of Fame below the play menu. ([#84](https://github.com/voidfrontier/quoridor/pull/84), [aacb31c](https://github.com/voidfrontier/quoridor/commit/aacb31c1c5a496e8465b3bbce7441f9400c32833))
 
 - Show off your winning outfit with a 1.5× larger avatar and more room for spins, jumps and effects on the results screen. ([#83](https://github.com/voidfrontier/quoridor/pull/83), [d21945f](https://github.com/voidfrontier/quoridor/commit/d21945f9f70ee837c5f5ec9046838909497fcb45))
 
