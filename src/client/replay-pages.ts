@@ -107,8 +107,9 @@ export function addShareButton(parent: HTMLElement, item: Recording) {
 export function avatar(r: Replay, i: number, form?: number) {
   const wear = r.info?.seats[i]?.cos;
   const hat = wear?.hat;
-  return (hat && hat !== 'classic') || hasAccessories(wear)
-    ? `<div class="avatar-hat">${pawnSvg(COLORS[i], hat, { tight: true, wear, form })}</div>`
+  const tall = wear?.skin === 'gojo' || wear?.skin === 'sukuna';
+  return (hat && hat !== 'classic') || hasAccessories(wear) || wear?.skin || wear?.aura
+    ? `<div class="avatar-hat">${pawnSvg(COLORS[i], hat, { tight: !tall, wear, form })}</div>`
     : `<div class="avatar c${i}"></div>`;
 }
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- Watch Community replays with the published player skins on the board and player cards, even without a hat. ([#79](https://github.com/voidfrontier/quoridor/pull/79), [2979209](https://github.com/voidfrontier/quoridor/commit/2979209dc604b19b8f6d2f0d62b9900a3fa90b71))
+
 ## [1.11.14](https://github.com/voidfrontier/quoridor/compare/v1.11.13...v1.11.14) (2026-12-22)
 
 ### Features
