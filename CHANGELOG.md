@@ -6,6 +6,8 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
+- Mix and match Yuta Okkotsu’s hair, eyes, uniform and katana from level 1 in the Wardrobe. ([#82](https://github.com/voidfrontier/quoridor/pull/82), [b876e2d](https://github.com/voidfrontier/quoridor/commit/b876e2dff8fe7c5ea993ae65f9bf6253089d7876))
+
 - Unlock the Wheel of Adaptation at level 47. Its crystals light up as you approach the goal, and the wheel spins when you move or an opponent places a wall. ([#80](https://github.com/voidfrontier/quoridor/pull/80), [f25f25c](https://github.com/voidfrontier/quoridor/commit/f25f25c8c573c30317f879429a4e56543c371c79))
 
 ## [1.11.15](https://github.com/voidfrontier/quoridor/compare/v1.11.14...v1.11.15) (2026-12-23)
