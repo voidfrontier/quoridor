@@ -5,6 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { expect, it } from 'vitest';
 import { community } from '../src/server/community';
 import { decodePortrait } from '../src/shared/community';
+import { communityRecording } from '../src/client/recordings';
 
 function setup() {
   const sql = new DatabaseSync(':memory:');
@@ -170,6 +171,7 @@ it('keeps recorded Champion looks in links and public reads while dropping unkno
   ]);
   const published = await (await request('/' + entry.id)).json();
   expect(published.info.seats).toEqual(expected);
+  expect(communityRecording(published, entry.portraits).replay.info.seats).toEqual(expected);
   sql.close();
 });
 
@@ -226,8 +228,12 @@ it('binds online uploads to match, participant, expiry and exact replay includin
   expect(decodePortrait(entry.portraits[0])).toEqual({ hat: 'starlight-crown', wall: 'classic', dance: 'classic', wings: 'starlight-wings', skin: 'gojo' });
   expect(entry.portraits.slice(1)).toEqual([null, null, null]);
   expect(JSON.stringify(entry)).not.toContain('private');
-  expect((await (await request('/' + entry.id)).json()).info.seats[0].cos).toBeUndefined();
-  expect((await (await request('/' + entry.id)).json()).info.formation).toBe('Parallel');
+  const published = await (await request('/' + entry.id)).json();
+  const watched = communityRecording(published, entry.portraits);
+  expect(watched.replay.info.seats.map((seat) => seat.cos)).toEqual(entry.portraits.map(decodePortrait));
+  expect(watched.replay.info.formation).toBe('Parallel');
+  expect(published.info.seats[0].cos).toBeUndefined();
+  expect(communityRecording(published, undefined).replay.info.seats[0].cos).toBeUndefined();
   expect((await unpackReplay(await packReplay(replay))).info.formation).toBe('Parallel');
   sql.close();
 });

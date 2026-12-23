@@ -1,3 +1,4 @@
+import { decodePortrait, type CommunityEntry } from '../shared/community';
 import type { Replay } from '../shared/replay';
 
 export interface Recording {
@@ -19,6 +20,19 @@ export function supported(r?: Replay): r is Replay {
     Array.isArray(r.events) &&
     r.events.length > 0
   );
+}
+
+export function communityRecording(replay: Replay, portraits: CommunityEntry['portraits']): Recording {
+  // Online matches publish looks separately. Champion replays already carry full outfits.
+  const info = replay.info;
+  if (info && portraits) {
+    const seats = info.seats.map((seat, i) => {
+      const cos = seat.cos ?? decodePortrait(portraits[i]);
+      return cos ? { ...seat, cos } : seat;
+    });
+    replay = { ...replay, info: { ...info, seats } };
+  }
+  return { replay, community: true };
 }
 
 export function removeRecording(item: Recording) {

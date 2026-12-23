@@ -2,7 +2,7 @@ import { refreshJourney } from './progress';
 import { decodePortrait, type CommunityEntry } from '../shared/community';
 import { avatarPortrait } from './avatar-portrait';
 import { track } from './analytics';
-import { supported, type Recording } from './recordings';
+import { communityRecording, supported, type Recording } from './recordings';
 import { duration } from './replay-model';
 import { el, esc, toast } from './ui';
 
@@ -134,7 +134,7 @@ export function gallery(list: HTMLElement, watch: (item: Recording) => void) {
             const replay = await response.json();
             if (!supported(replay)) throw Error();
             if (card.isConnected && !card.closest('[hidden]')) {
-              watch({ replay, community: true });
+              watch(communityRecording(replay, entry.portraits));
               track('public_replay_opened');
             }
           } catch {
