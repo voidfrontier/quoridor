@@ -50,7 +50,7 @@ describe('Living Jelly', () => {
     const pose = sampleMotion('shock', 0.5);
     for (const { id } of HATS) {
       const { head, face, pet } = attachments(pose, id);
-      if (id === 'shades' || id === 'headphones') expect(head).toEqual(face);
+      if (id === 'shades' || id === 'headphones' || id === 'yuta-hair') expect(head).toEqual(face);
       else expect(head!.y).toBeLessThan(attachments({ ...pose, hatLift: 0 }, id).head!.y);
       expect(pet!.sy).toBe(1);
     }

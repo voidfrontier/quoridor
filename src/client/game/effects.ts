@@ -58,6 +58,7 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
   const parts: Accent[] = [];
   const add = (layer: Layer, motion: Motion, ...shapes: Shape[]) => parts.push({ layer, motion, shapes });
   const character = portraitFor(c.skin);
+  if (!character && c.face === 'yuta-eyes') add('cheeks', 'still', { k: 'ellipse', x: 0, y: -7, rx: 24, ry: 24, fill: '#ffdfc8' });
   if (character) add('cheeks', 'still', ...character.portrait);
   if (c.skin === 'geto') {
     add('wings', 'still', ...geto.locks);

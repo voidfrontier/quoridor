@@ -116,11 +116,12 @@ export class PawnSprite {
 
   private refreshExpression(expression: JellyPose['expression']) {
     const normal = expression === 'normal';
-    this.eyes.visible = this.brows.visible = this.mouth.visible = normal && !this.character;
+    this.eyes.visible = this.brows.visible = this.mouth.visible = normal && !this.character && !this.yutaFace;
     this.characterFace.visible = normal && !!this.character;
     this.faceAccessory.visible = !this.customEyes || normal;
   }
 
+  private yutaFace = false;
   private customEyes = false;
   private faceAccessory = new Graphics();
   private pet = new Graphics();
@@ -240,14 +241,15 @@ export class PawnSprite {
   private decorations: { art: Graphics; part: Accent }[] = [];
 
   setWear(look: Accessories & Effects = {}, preview?: FxSlot) {
-    const character = portraitFor(look.skin);
+    this.yutaFace = look.face === 'yuta-eyes';
+    const character = this.yutaFace ? undefined : portraitFor(look.skin);
     if (character !== this.character) {
       this.character = character;
       this.characterFace.clear();
       if (character) drawShapes(this.characterFace, [...character.eyes, ...character.smile], SEAT_COLORS[this.seat]);
       this.refreshExpression(this.pose.expression);
     }
-    const decor = JSON.stringify([this.hatId, look.skin, look.aura, preview, preview && look[preview]]);
+    const decor = JSON.stringify([this.hatId, look.skin, this.yutaFace, look.aura, preview, preview && look[preview]]);
     if (this.decorationKey !== decor) {
       this.decorationKey = decor;
       for (const { art } of this.decorations) art.destroy();
@@ -261,9 +263,13 @@ export class PawnSprite {
     if (key === this.wearId) return;
     this.wearId = key;
     const col = SEAT_COLORS[this.seat];
-    for (const wing of [this.leftWing, this.rightWing]) drawShapes(wing.clear(), accessoryArt(look.wings), col);
+    this.leftWing.visible = look.wings !== 'yuta-katana';
+    this.leftWing.clear();
+    if (this.leftWing.visible) drawShapes(this.leftWing, accessoryArt(look.wings), col);
+    drawShapes(this.rightWing.clear(), accessoryArt(look.wings), col);
+    this.rightWing.scale.x = this.leftWing.visible ? -this.leftWing.scale.x : 1;
     drawShapes(this.clothing.clear(), accessoryArt(look.outfit), col);
-    this.customEyes = look.face === 'pixel-eyes' || look.face === 'star-eyes';
+    this.customEyes = this.yutaFace || look.face === 'pixel-eyes' || look.face === 'star-eyes';
     this.refreshExpression(this.pose.expression);
     drawShapes(this.faceAccessory.clear(), accessoryArt(look.face), col);
     drawShapes(this.pet.clear(), accessoryArt(look.pet), col);
@@ -287,7 +293,7 @@ export class PawnSprite {
     this.pet.y = motion ? 2 * Math.sin(phase) : 0;
     const scale = motion ? 0.79 + 0.04 * Math.cos(phase * (this.hopping ? 3 : 1)) : 0.83;
     this.leftWing.scale.x = -scale;
-    this.rightWing.scale.x = scale;
+    this.rightWing.scale.x = this.leftWing.visible ? scale : 1;
   }
 
   setHat(id: string | undefined, form = 0) {

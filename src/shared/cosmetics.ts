@@ -104,6 +104,11 @@ export function blossom(x: number, y: number, radius: number): Shape[] {
 }
 
 const HAT_ART: Record<string, Shape[]> = {
+  'yuta-hair': [
+    { k: 'path', d: 'M-25 -3 L-30 -15 L-33 -13 Q-32 -24 -25 -31 Q-17 -42 -6 -39 Q3 -49 20 -39 Q28 -35 30 -25 L35 -18 L30 -19 L31 -12 L27 -14 L24 -5 Q24 -21 15 -28 Q18 -21 14 -16 Q14 -28 6 -30 Q9 -23 4 -12 Q5 -27 -2 -29 L-9 -24 L-8 -28 Q-18 -25 -20 -12 L-21 -20 Z', fill: '#192334', ...O },
+    { k: 'path', d: 'M-29 -20 Q-23 -38 -8 -37 L-4 -33 Q-17 -35 -29 -20 M-4 -38 Q9 -47 23 -33 L16 -35 L23 -29 Q9 -36 4 -33 Z', fill: '#34465a' },
+    { k: 'path', d: 'M-23 -29 Q-18 -36 -12 -34 Q-15 -31 -23 -29 M8 -39 Q15 -39 17 -36 Q10 -36 8 -39', fill: '#53637a' },
+  ],
   'starlight-crown': [
     { k: 'path', d: 'M-24 -32 L-24 -49 L-13 -43 L0 -66 L13 -43 L24 -49 L24 -32 Q0 -25 -24 -32 Z', fill: '#6943ac', ...O },
     { k: 'path', d: 'M-23 -34 L-23 -47 L-13 -40 L0 -62 L13 -40 L23 -47 L23 -34', fill: null, stroke: '#ffd77a', sw: 3.2 },
@@ -360,6 +365,7 @@ export function decodeEffects(value?: string | null): Effects {
 
 export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'classic', name: 'Classic', level: 1 },
+  { kind: 'hat', id: 'yuta-hair', name: 'Yuta Hair', level: 1 },
   { kind: 'hat', id: 'party', name: 'Party Hat', level: 2 },
   { kind: 'hat', id: 'shades', name: 'Cool Shades', level: 5 },
   { kind: 'hat', id: 'cat', name: 'Cat Ears', level: 8 },

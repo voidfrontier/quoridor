@@ -19,6 +19,15 @@ describe('Wardrobe layers', () => {
     }
   });
 
+  it('round trips every subset of the Yuta set with other gear', () => {
+    const parts = { hat: 'yuta-hair', outfit: 'yuta-uniform', wings: 'yuta-katana', face: 'yuta-eyes' };
+    for (let mask = 0; mask < 16; mask++) {
+      const mix = { ...look, ...extras, ...Object.fromEntries(Object.entries(parts).filter((_, i) => mask & (1 << i))) };
+      expect({ ...decodeCosmetics(encodeCosmetics(mix)), ...decodeWear(encodeWear(mix)) }).toEqual(mix);
+      expect(parseLocker({ slots: [mix] }).slots[0]).toEqual(mix);
+    }
+  });
+
   it('rejects wrong slots and unknown values without discarding valid items', () => {
     expect(decodeWear('1.wisp.luna.constructor.chick')).toEqual({ wings: 'luna', pet: 'chick' });
     expect(cleanAccessories(extras, 45)).toEqual({ outfit: 'cloak', wings: 'luna' });
@@ -26,10 +35,10 @@ describe('Wardrobe layers', () => {
     expect(parseLocker({ slots: [look, { ...look, ...extras }] }).slots).toEqual([look, { ...look, ...extras }, null]);
   });
 
-  it('keeps the original outfits and adds two illustrations per expanded slot', () => {
+  it('keeps the catalog counts and art for each accessory slot', () => {
     for (const slot of slots) {
       const items = accessories.filter(i => i.kind === slot);
-      expect(items.filter(i => i.journeyDays === undefined)).toHaveLength(slot==='outfit'?3:5);
+      expect(items.filter(i => i.journeyDays === undefined)).toHaveLength({ outfit: 4, face: 6, wings: 6, pet: 5 }[slot]);
       expect(items.filter(i => i.journeyDays !== undefined)).toHaveLength(slot === 'wings' || slot === 'pet' ? 1 : 0);
       for (const item of items) expect(accessoryArt(item.id).length).toBeGreaterThan(0);
     }

@@ -12,6 +12,7 @@ const failures = [];
 const candidates = new Map();
 const scenes = [
   ['classic', '', 0, ['classic', '', '', '', '', '', '']],
+  ['yuta', '', 0, ['yuta-hair', 'yuta-uniform', 'yuta-katana', 'yuta-eyes', '', '', '']],
   ['dragon', 'wiggle', 0, ['dragon', 'scarf', 'feather', 'blush', 'jellypal', 'galaxy-skin', 'cosmic']],
   ['melt', 'meltdown', 315, ['prism-tiara', '', '', '', '', 'lava', 'flame']],
   ['geto', '', 0, ['classic', '', '', '', '', 'geto', '']],
