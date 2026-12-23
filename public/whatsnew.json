@@ -1,6 +1,24 @@
 {
-  "latest": "1.11.15",
+  "latest": "1.11.16",
   "releases": [
+    {
+      "version": "1.11.16",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Unlock the evolving Wheel of Adaptation at level 47"
+        },
+        {
+          "kind": "new",
+          "text": "Unlock Geto Suguru at level 30"
+        },
+        {
+          "kind": "new",
+          "text": "Mix and match Yuta Okkotsu hair, face, uniform and katana"
+        }
+      ]
+    },
     {
       "version": "1.11.15",
       "date": "2026-12-23",
@@ -178,32 +196,6 @@
         {
           "kind": "new",
           "text": "Mix outfits, wings and companions, watch hats evolve, and unlock Mythic dances. Earn titles and exclusive companions from online badges"
-        }
-      ]
-    },
-    {
-      "version": "1.10.0",
-      "date": "2026-12-19",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Publish and watch Community Replays with player nicknames"
-        },
-        {
-          "kind": "improved",
-          "text": "Online rooms use lighter keepalives and the leaderboard refreshes every 30 seconds on demand"
-        },
-        {
-          "kind": "fix",
-          "text": "Turn timers keep their remaining time when other players reconnect or an undo request expires. Active games stay visible in Live Games"
-        },
-        {
-          "kind": "fix",
-          "text": "Quick Match retries temporary room setup failures and keeps your place in line"
-        },
-        {
-          "kind": "fix",
-          "text": "Finished matches and Quick Match replay links recover after temporary database failures without counting wins twice"
         }
       ]
     }
