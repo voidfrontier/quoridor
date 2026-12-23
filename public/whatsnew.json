@@ -1,6 +1,20 @@
 {
-  "latest": "1.11.16",
+  "latest": "1.11.17",
   "releases": [
+    {
+      "version": "1.11.17",
+      "date": "2026-12-23",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Show victory dances at 1.5x avatar size"
+        },
+        {
+          "kind": "new",
+          "text": "Celebrate online leaders in the Hall of Fame"
+        }
+      ]
+    },
     {
       "version": "1.11.16",
       "date": "2026-12-23",
@@ -178,24 +192,6 @@
         {
           "kind": "fix",
           "text": "Keep bots moving toward the goal when they run out of walls"
-        }
-      ]
-    },
-    {
-      "version": "1.11.0",
-      "date": "2026-12-21",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Add fantasy collections, saved outfits and online achievement badges"
-        },
-        {
-          "kind": "new",
-          "text": "Play 2v2 Team Battle online with private tactical pings"
-        },
-        {
-          "kind": "new",
-          "text": "Mix outfits, wings and companions, watch hats evolve, and unlock Mythic dances. Earn titles and exclusive companions from online badges"
         }
       ]
     }
