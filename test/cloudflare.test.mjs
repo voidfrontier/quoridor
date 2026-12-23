@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import worker, { Room } from '../src/server/index';
+import { hallHeaders, rememberHallProof } from '../src/client/hall-access';
 import { RoomConnection } from '../src/client/net';
 
 vi.mock('cloudflare:workers', () => ({
@@ -130,6 +131,16 @@ it('keeps the leaderboard available during cache failures', async () => {
   expect((await get()).status).toBe(200);
 });
 
+it('retains the first card proof across cookie renewal and isolates guest IDs', () => {
+  const values = new Map();
+  vi.stubGlobal('localStorage', { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) });
+  for (const token of ['original', 'renewed']) {
+    rememberHallProof('guest-one', new Response(null, { status: 204, headers: { 'X-Hall-Proof': token } }));
+  }
+  expect(hallHeaders('guest-one').get('X-Hall-Proof')).toBe('original');
+  expect(hallHeaders('guest-two').has('X-Hall-Proof')).toBe(false);
+});
+
 it('bypasses public cache for card ownership and rejects unknown categories', async () => {
   const { get, cache, batch } = setup();
   const path = '/api/hall-of-fame?pid=guest-123456&card=';
@@ -138,6 +149,9 @@ it('bypasses public cache for card ownership and rejects unknown categories', as
   expect(response.headers.get('cache-control')).toBe('no-store');
   expect(await response.json()).toEqual({ entry: null, now: Date.now() });
   expect(batch).toHaveBeenCalledTimes(1);
+  await get(path + 'level');
+  await get(path + 'streak');
+  expect(batch.mock.calls.map(([queries]) => queries.length)).toEqual([1, 1, 2]);
   expect(cache.match).not.toHaveBeenCalled();
   expect(cache.put).not.toHaveBeenCalled();
 });
@@ -147,6 +161,7 @@ it('shares a 15-minute Hall snapshot across query strings', async () => {
   const path = '/api/hall-of-fame';
   const response = await get(path);
   expect(response.headers.get('cache-control')).toBe('public, max-age=900');
+  expect(response.headers.get('X-Hall-At')).toBe(String(Date.now()));
   expect(await response.json()).toEqual({ champion: null, level: null, streak: null });
   vi.advanceTimersByTime(899999);
   await get(path + '?ignored=1');

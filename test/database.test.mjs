@@ -391,6 +391,45 @@ it('keeps the outfit public but restricts all three export controls to the origi
   sql.close();
 });
 
+it('joins late UTC days across multiple gaps without crediting repeats or short games', async () => {
+  const env = database();
+  const play = (day, id = String(day), plies = 9) => recordMatch(env, {
+    ...match, resultId: id, endedAt: day * 86400000, plies,
+  });
+  for (const day of [1, 3, 2]) await play(day);
+  const current = () => env.sql.prepare("SELECT streak,play_day FROM players WHERE id='a'").get();
+  expect(current()).toEqual({ streak: 3, play_day: 3 });
+  for (const day of [7, 8, 5, 4, 5]) await play(day);
+  await play(6, 'short', 2);
+  expect(current()).toEqual({ streak: 2, play_day: 8 });
+  await play(6);
+  await play(6);
+  await play(8, 'another');
+  expect(current()).toEqual({ streak: 8, play_day: 8 });
+  expect(env.sql.prepare('SELECT COUNT(*) n FROM hall_days').get().n).toBe(16);
+  env.sql.close();
+});
+
+it('recovers card controls after cookie loss without granting badge access', async () => {
+  const env = database();
+  const url = 'https://local.test/api/achievements?pid=guest-123';
+  const session = await badgeApi(new Request(url, { method: 'POST' }), env.DB);
+  const proof = session.headers.get('X-Hall-Proof');
+  const cookie = session.headers.get('Set-Cookie').split(';')[0];
+  const owner = await badgePlayer(new Request(url, { headers: { cookie } }), 'guest-123');
+  expect(proof).toBeTruthy();
+  expect(proof).not.toBe(owner);
+  const round = badgeMatch('recover', 1, 0);
+  round.seats[0].contribution.player = owner;
+  await recordMatch(env, round);
+  expect((await hallOfFame(env, 2, undefined, 'level', proof)).level.mine).toBe(true);
+  expect((await hallOfFame(env, 2, undefined, 'level', 'invalid')).level.mine).toBeUndefined();
+  const other = await badgeApi(new Request(url, { method: 'POST' }), env.DB);
+  expect((await hallOfFame(env, 2, undefined, 'level', other.headers.get('X-Hall-Proof'))).level.mine).toBeUndefined();
+  expect(await badgePlayer(new Request(url, { headers: { 'X-Hall-Proof': proof } }), 'guest-123')).toBeUndefined();
+  env.sql.close();
+});
+
 it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => {
   const db = new DatabaseSync(':memory:');
   for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql') && f < '0008').sort()) {
@@ -399,6 +438,17 @@ it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => 
   db.exec("INSERT INTO players VALUES ('legacy','Legacy',1200,10,7,1,2)");
   db.exec(readFileSync('migrations/0008_hall_of_fame.sql', 'utf8'));
   db.exec(readFileSync('migrations/0009_hall_owner.sql', 'utf8'));
-  expect(db.prepare('SELECT rating,online_xp,streak FROM players').get()).toEqual({ rating: 1200, online_xp: 0, streak: 0 });
+  db.exec(`
+    INSERT INTO players(id,name,created_at,updated_at,play_day,streak) VALUES ('winner','Hero',1,2,9,3);
+    INSERT INTO matches(id,room_code,size,matchmade,winner_seat,plies,players,started_at,ended_at,result_id)
+      VALUES (1,'ABCDE',2,1,1,10,'[]',1,2,'legacy-duel');
+    INSERT INTO match_players VALUES (1,'legacy',0,0,-16),(1,'winner',1,1,16);
+    INSERT INTO achievement_claims VALUES ('private','kingslayer',1,2);
+  `);
+  db.exec(readFileSync('migrations/0010_hall_history.sql', 'utf8'));
+  expect(db.prepare('SELECT id FROM players WHERE is_gm=1').all()).toEqual([{ id: 'legacy' }]);
+  expect(db.prepare('SELECT day FROM hall_days ORDER BY day').all()).toEqual([{ day: 7 }, { day: 8 }, { day: 9 }]);
+  expect(db.prepare("SELECT name FROM sqlite_master WHERE name='players_rating'").get()).toBeUndefined();
+  expect(db.prepare("SELECT rating,online_xp,streak FROM players WHERE id='legacy'").get()).toEqual({ rating: 1200, online_xp: 0, streak: 0 });
   db.close();
 });

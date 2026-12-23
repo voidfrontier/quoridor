@@ -1,5 +1,6 @@
 import type { HallOfFame, Honoree } from '../shared/hall';
 import { pawnSvg } from './game/looks';
+import { hallHeaders } from './hall-access';
 import { guest } from './guest';
 import { renderCard, themes, type Category } from './hall-card';
 import { el, esc } from './ui';
@@ -14,7 +15,10 @@ function player(key: Category, entry: Honoree | null, format: (n: number) => str
     <small>${title}</small><b>${format(entry.value)}</b></button>`;
 }
 
-function preview(key: Category) {
+// Keep up to three fresher card results while the browser serves an older public snapshot.
+const recent = new Map<Category, { entry: Honoree | null; now: number }>();
+
+function preview(key: Category, update: (entry: Honoree | null) => void) {
   const dialog = el<HTMLDialogElement>(`<dialog class="hall-preview" aria-label="Hall of Fame card">
     <button class="iconbtn" aria-label="Close">×</button>
     <img hidden alt="">
@@ -38,10 +42,14 @@ function preview(key: Category) {
 
   async function prepare() {
     // Recheck the live winner and ownership outside the public 15-minute cache.
-    const params = new URLSearchParams({ card: key, pid: guest().id });
-    const response = await fetch('/api/hall-of-fame?' + params, { signal: controller.signal, cache: 'no-store' });
+    const pid = guest().id;
+    const params = new URLSearchParams({ card: key, pid });
+    const response = await fetch('/api/hall-of-fame?' + params, { headers: hallHeaders(pid), signal: controller.signal, cache: 'no-store' });
     if (!response.ok) throw new Error('Card unavailable');
     const { entry, now }: { entry: Honoree | null; now: number } = await response.json();
+    if (!dialog.open) return;
+    recent.set(key, { entry, now });
+    update(entry);
     if (!entry) {
       status.textContent = 'No current leader for this category.';
       return;
@@ -81,20 +89,33 @@ export function mountHall(menu: HTMLElement) {
   const hall = el('<section class="hall" aria-label="Hall of Fame"></section>');
   menu.append(hall);
   let dialog: HTMLDialogElement | undefined;
+  let winners: HallOfFame;
+  function draw() {
+    const { champion, level, streak } = winners;
+    const cards = player('champion', champion, n => n.toLocaleString('en-US') + ' Elo')
+      + player('level', level, n => 'Lv. ' + n)
+      + player('streak', streak, n => n === 1 ? '1 day' : n + ' days');
+    hall.innerHTML = cards ? `<h2>Hall of Fame</h2><div>${cards}</div>` : '';
+  }
   hall.onclick = event => {
     const key = (event.target as Element).closest('button')?.dataset.card as Category | undefined;
-    if (key && !dialog?.open) dialog = preview(key);
+    if (key && !dialog?.open) dialog = preview(key, entry => {
+      winners[key] = entry;
+      draw();
+    });
   };
   const controller = new AbortController();
   async function load() {
     try {
       const response = await fetch('/api/hall-of-fame', { signal: controller.signal });
       if (!response.ok) return;
-      const { champion, level, streak }: HallOfFame = await response.json();
-      const cards = player('champion', champion, n => n.toLocaleString('en-US') + ' Elo')
-        + player('level', level, n => 'Lv. ' + n)
-        + player('streak', streak, n => n === 1 ? '1 day' : n + ' days');
-      if (cards) hall.innerHTML = `<h2>Hall of Fame</h2><div>${cards}</div>`;
+      winners = await response.json();
+      const snapshot = Number(response.headers.get('X-Hall-At'));
+      for (const [key, result] of recent) {
+        if (result.now > snapshot) winners[key] = result.entry;
+        else recent.delete(key);
+      }
+      draw();
     } catch { /* Optional public rankings are unavailable offline. */ }
   }
   const observer = new IntersectionObserver(entries => {

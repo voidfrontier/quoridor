@@ -80,7 +80,7 @@ export default {
           }
           const viewer = await badgePlayer(req, pid);
           const now = Date.now();
-          const winners = await hallOfFame(env, now, viewer);
+          const winners = await hallOfFame(env, now, viewer, card, req.headers.get('X-Hall-Proof'));
           return json({ entry: winners[card], now });
         }
         return await publicLeaderboard(url, env, ctx, true);
@@ -126,7 +126,9 @@ async function publicLeaderboard(url: URL, env: Env, ctx: ExecutionContext, hall
     });
   }
 
-  const response = json(hall ? await hallOfFame(env) : await leaderboard(env));
+  const now = Date.now();
+  const response = json(hall ? await hallOfFame(env, now) : await leaderboard(env));
+  if (hall) response.headers.set('X-Hall-At', String(now));
   response.headers.set('cache-control', policy);
   const snapshot = response.clone();
   snapshot.headers.set('cache-control', hall ? policy : 'public, max-age=30');
