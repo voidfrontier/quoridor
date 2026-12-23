@@ -10,7 +10,7 @@ export const collections = [
   { name: 'Sun Guard', ids: ['knight', 'ember', 'sunmark', 'chick'] },
   { name: 'Moon Parade', ids: ['cloak', 'luna', 'stars', 'wisp'] },
   { name: 'Mythic Dances', ids: ['prism', 'grove', 'eclipse'] },
-  { name: 'Magical Evolution', ids: ['butterfly', 'worldtree', 'genesis'] },
+  { name: 'Magical Evolution', ids: ['adaptation', 'butterfly', 'worldtree', 'genesis'] },
   { name: 'Starlight Traveler', ids: JOURNEY_COSMETICS.map(i => i.id) },
 ];
 

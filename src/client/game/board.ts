@@ -9,7 +9,7 @@ import { Application, Container, Graphics, Point, Rectangle, UPDATE_PRIORITY, ty
 import { key } from '../../shared/team';
 import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
-import { evolution, evolutionStage } from '../../shared/evolution';
+import { evolution, evolutionStage, wheelArt, wheelTilt, wheelY } from '../../shared/evolution';
 import { accessoryArt, encodeWear, type Accessories } from '../../shared/accessories';
 import { type Shape, type Cosmetics, mythicDance, WALL_LEN, WALL_TH, ORBIT, hatArt, wallArt } from '../../shared/cosmetics';
 import {
@@ -124,7 +124,8 @@ export class PawnSprite {
   private customEyes = false;
   private faceAccessory = new Graphics();
   private pet = new Graphics();
-  hat = new Graphics();
+  hat = new Container();
+  private hatArt = this.hat.addChild(new Graphics());
   hatId = 'classic';
   mouth = new Graphics();
   brows = new Graphics();
@@ -298,14 +299,32 @@ export class PawnSprite {
     // Keep the highest crown inside the top edge even during idle movement.
     this.hat.scale.set(id === 'dragon' && form === 3 ? 0.84 : evolution(id)?.forms ? 0.9 : 1);
     this.reactionUntil = 0;
-    this.hat.clear();
-    drawShapes(this.hat, hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
+    const wheel = id === 'adaptation';
+    this.hat.alpha = 1;
+    this.hat.y = wheel ? wheelY * 0.9 : 0;
+    if (wheel) this.hat.scale.y *= wheelTilt;
+    gsap.killTweensOf(this.hatArt);
+    this.hatArt.rotation = 0;
+    this.hatArt.clear();
+    drawShapes(this.hatArt, wheel ? wheelArt(form, false) : hatArt(this.hatId, form), SEAT_COLORS[this.seat]);
+  }
+
+  spinWheel(event: 'move' | 'wall' | 'victory') {
+    const victory = event === 'victory';
+    const duration = victory ? 1.1 : 0.42;
+    gsap.fromTo(this.hatArt, { rotation: 0 }, {
+      rotation: victory ? Math.PI * 4 : Math.PI / 2,
+      duration, ease: event === 'wall' ? 'back.out(2)' : 'power2.out', overwrite: true,
+    });
+    const pulse = this.hat.addChild(new Graphics().circle(0, 0, 26).stroke({ width: 4, color: 0xffdf66 }));
+    gsap.to(pulse.scale, { x: victory ? 3 : 1.42, y: victory ? 3 : 1.42, duration });
+    gsap.to(pulse, { alpha: 0, duration, onComplete: () => pulse.destroy() });
   }
 
   reactHat() {
     this.reactionUntil = performance.now() + 1150;
-    this.hat.clear();
-    drawShapes(this.hat, hatArt(this.hatId, this.form, true), SEAT_COLORS[this.seat]);
+    this.hatArt.clear();
+    drawShapes(this.hatArt, hatArt(this.hatId, this.form, true), SEAT_COLORS[this.seat]);
   }
 
   lookAt(dx: number, dy: number) {
@@ -665,7 +684,7 @@ export class BoardView {
       const hat = looks[p.seat]?.hat ?? 'classic';
       if (p.hatId !== hat) {
         const state = this.state;
-        const form = state && evolution(hat) ? evolutionStage(distances(state)[p.seat], state.winner === p.seat) : 0;
+        const form = state && evolution(hat) ? evolutionStage(distances(state)[p.seat], hat === 'adaptation' ? won(state, p.seat) : state.winner === p.seat) : 0;
         p.setHat(hat, form);
       }
       p.setWear(looks[p.seat]);
@@ -771,6 +790,14 @@ export class BoardView {
       if (after.out[i] && this.pawns[i]?.root.visible) this.poof(i);
     }
     this.refresh(true);
+    if (!this.reducedMotion.matches && after.winner === null) {
+      for (const p of this.pawns) {
+        if (p.hatId !== 'adaptation' || after.out[p.seat]) continue;
+        const opponent = p.seat !== seat && (!after.formation || team(after.formation, seat) !== team(after.formation, p.seat));
+        if (a.type === 'move' && p.seat === seat) p.spinWheel('move');
+        if (a.type === 'wall' && opponent) p.spinWheel('wall');
+      }
+    }
   }
 
   /**
@@ -1376,6 +1403,7 @@ export class BoardView {
   private burstForm(p: PawnSprite, colors: [number, number]) {
     const a = this.viewRotation;
     const x = p.root.x - 42 * Math.sin(a), y = p.root.y - 42 * Math.cos(a);
+    if (p.hatId === 'adaptation' && p.form === 3) p.spinWheel('victory');
     const count = p.form === 3 ? 12 : 7;
     for (let i = 0; i < count; i++) {
       const angle = 2 * Math.PI * i / count;
@@ -1412,7 +1440,7 @@ export class BoardView {
       if (p) p.aura.visible = close;
       const growth = evolution(p?.hatId);
       if (p && growth) {
-        const form = evolutionStage(d[i], s.winner === i);
+        const form = evolutionStage(d[i], p.hatId === 'adaptation' ? won(s, i) : s.winner === i);
         const advanced = form > p.form;
         if (form !== p.form) p.setHat(p.hatId, form);
         if (animateForms && advanced && !this.reducedMotion.matches) this.burstForm(p, growth.colors);
@@ -1647,7 +1675,12 @@ export class BoardView {
     }
     for (const p of this.pawns) {
       const active = this.state?.turn === p.seat && this.state?.winner === null;
-      if (evolution(p.hatId)?.forms) {
+      if (p.hatId === 'adaptation') {
+        const lost = this.state && (this.state.out[p.seat] || (this.state.winner !== null && !won(this.state, p.seat)));
+        p.hat.alpha = lost ? 0.42 : 1;
+        const still = lost || this.reducedMotion.matches || p.hopping;
+        p.hat.y = wheelY * 0.9 + (still ? 0 : 1.7 * Math.sin(t * 3 + p.bobPhase));
+      } else if (evolution(p.hatId)?.forms) {
         const wave = this.reducedMotion.matches || p.hopping ? 0 : Math.sin(t * 3 + p.bobPhase);
         p.hat.scale.x = 0.9 - (p.hatId === 'butterfly' && p.form >= 2 ? Math.abs(wave) * 0.18 : 0);
         p.hat.rotation = wave * (p.hatId === 'genesis' ? 0.12 : 0.035);

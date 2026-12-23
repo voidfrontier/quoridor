@@ -4,7 +4,7 @@ export { unpackReplay } from '../shared/replay-transfer';
 import { evolutionStage } from '../shared/evolution';
 import { hasAccessories } from '../shared/accessories';
 import { COLORS } from '../shared/protocol';
-import { distances, wallsPerPlayer, type GameState } from '../shared/rules';
+import { distances, won, wallsPerPlayer, type GameState } from '../shared/rules';
 import type { Replay } from '../shared/replay';
 import { titleName } from '../shared/achievements';
 import { pawnSvg } from './game/looks';
@@ -125,7 +125,7 @@ export function cards(item: Recording, state: GameState, takeover: boolean[]) {
         (_, k) => `<i class="${k < state.wallsLeft[i] ? '' : 'used'}"></i>`,
       ).join('');
       return `<div class="pcard ${state.turn === i && state.winner === null ? 'turn' : ''} ${state.out[i] ? 'out' : ''} ${hot ? 'hot' : ''}" style="--c:${COLORS[i]}">
-      ${avatar(r, i, evolutionStage(steps[i], state.winner === i))}<div class="info"><div class="pname">${esc(name)}${titleName(r.info?.seats[i]?.cos?.title) ? ' · ' + titleName(r.info?.seats[i]?.cos?.title) : ''}</div>
+      ${avatar(r, i, evolutionStage(steps[i], r.info?.seats[i]?.cos?.hat === 'adaptation' ? won(state, i) : state.winner === i))}<div class="info"><div class="pname">${esc(name)}${titleName(r.info?.seats[i]?.cos?.title) ? ' · ' + titleName(r.info?.seats[i]?.cos?.title) : ''}</div>
       <div class="meta"><span class="pips" title="${state.wallsLeft[i]} walls left">${pips}</span>
       <span class="steps">${state.out[i] ? 'OUT' : '🏁 ' + steps[i]}</span>
       ${who ? `<span class="tag">${who}</span>` : ''}</div></div></div>`;

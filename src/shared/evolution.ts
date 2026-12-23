@@ -74,6 +74,42 @@ const genesis: Shape[][] = [
     spark(0,-49,13), dot(0,-49,3,'#ffffff'), spark(-22,-65,7,pink), spark(24,-37,6), spark(10,-69,5,frost)],
 ];
 
+// The board rotates the circular artwork inside a tilted plane. SVG uses its projected coordinates.
+export const wheelTilt = 0.46;
+export const wheelY = -54;
+export function wheelArt(stage: number, projected = true): Shape[] {
+  const scale = projected ? wheelTilt : 1;
+  const y = (v: number) => (projected ? wheelY : 0) + scale * v;
+  const metal = ['#c47948', '#ffb625', '#ffdb47', '#fff9cd'][stage];
+  const ring = (offset: number, stroke: string, sw: number): Shape =>
+    ({ k: 'ellipse', x: 0, y: y(offset), rx: 25, ry: 25 * scale, fill: null, stroke, sw });
+  const art: Shape[] = [];
+  if (stage >= 2) art.push({ ...ring(0, gold, 17), alpha: 0.22 });
+  art.push(ring(3, ink, 8), ring(3, '#a65323', 5), ring(0, metal, 5), ring(-2, '#fff1ac', 1.5));
+  for (let i = 0; i < 8; i++) {
+    const angle = i * Math.PI / 4;
+    const x = 26 * Math.cos(angle), z = 26 * Math.sin(angle);
+    const lit = stage >= 2 || (stage === 1 && i % 2 === 0);
+    art.push(
+      { k: 'poly', p: [-z / 8, y(x / 8), x, y(z), z / 8, y(-x / 8)], fill: metal, stroke: ink, sw: 1 },
+      { k: 'poly', p: [x, y(z - 9), x + 5, y(z), x, y(z + 9), x - 5, y(z)],
+        fill: lit ? (stage === 3 ? '#ffffff' : '#fff791') : '#463358', ...edge },
+      { k: 'poly', p: [x, y(z - 6), x + 3, y(z), x, y(z + 5)], fill: lit ? '#ffa51e' : '#927798' },
+    );
+  }
+  art.push(oval(0, y(0), 8, 10 * scale, metal),
+    { k: 'ellipse', x: 0, y: y(-2), rx: 4, ry: 5 * scale, fill: stage ? '#ffffff' : '#633b53' });
+  if (stage === 3) {
+    for (const side of [-1, 1]) {
+      const x = 31 * side, z = 18 * side;
+      art.push({ k: 'poly', fill: '#fffde0', stroke: '#ffbc23', sw: 1.2,
+        p: [x, y(z - 12), x + 1.5, y(z - 2), x + 5, y(z), x + 1.5, y(z + 2),
+          x, y(z + 12), x - 1.5, y(z + 2), x - 5, y(z), x - 1.5, y(z - 2)] });
+    }
+  }
+  return art;
+}
+
 interface Evolution {
   names: [string, string, string, string];
   colors: [number, number];
@@ -81,6 +117,8 @@ interface Evolution {
 }
 const evolutions = new Map<string, Evolution>([
   ['dragon', { names: ['Egg', 'Hatching', 'Wings', 'Crowned'], colors: [0xff9235, 0xffdb55] }],
+  ['adaptation', { names: ['Dormant', 'Awakening', 'Adapted', 'Ascended'], colors: [0xffca34, 0xfff9dc],
+    forms: [0, 1, 2, 3].map(stage => wheelArt(stage)) }],
   ['butterfly', { names: ['Caterpillar', 'Cocoon', 'Butterfly', 'Fairy'], colors: [0xff70b4, 0x9b61ff], forms: butterfly }],
   ['worldtree', { names: ['Sprout', 'Sapling', 'Tree', 'Bloom'], colors: [0x79db64, 0xff8dbc], forms: tree }],
   ['genesis', { names: ['Stardust', 'Star', 'Planet', 'Galaxy'], colors: [0x8cefff, 0xffcb55], forms: genesis }],

@@ -10,7 +10,13 @@ describe('Magical Evolution', () => {
       ['butterfly', 48, 'Mythic'], ['worldtree', 49, 'Mythic'], ['genesis', 50, 'Mythic'],
     ]);
   });
-  it.each(['dragon', 'butterfly', 'worldtree', 'genesis'])('shows all four %s stages from a single ID', id => {
+  it('unlocks the Mythic Wheel of Adaptation alongside Moon Wisp', () => {
+    const wheel = unlocksBetween(46, 47).find(i => i.kind === 'hat')!;
+    expect(wheel.id).toBe('adaptation');
+    expect(rarity(wheel)).toBe('Mythic');
+    expect(evolution(wheel.id)?.names).toEqual(['Dormant', 'Awakening', 'Adapted', 'Ascended']);
+  });
+  it.each(['adaptation', 'dragon', 'butterfly', 'worldtree', 'genesis'])('shows all four %s stages from a single ID', id => {
     const look = cleanCosmetics({ hat: id, pet: 'wisp' });
     expect(decodeCosmetics(encodeCosmetics(look)).hat).toBe(id);
     expect(evolution(id)?.names).toHaveLength(4);

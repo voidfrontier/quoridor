@@ -374,6 +374,7 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'kitsune', name: 'Kitsune Ears', level: 35 },
   { kind: 'hat', id: 'cloud', name: 'Moody Cloud', level: 38 },
   { kind: 'hat', id: 'sleepy', name: 'Sleepy Cat', level: 39 },
+  { kind: 'hat', id: 'adaptation', name: 'Wheel of Adaptation', level: 47 },
   { kind: 'hat', id: 'butterfly', name: 'Butterfly Dream', level: 48 },
   { kind: 'hat', id: 'worldtree', name: 'World Tree', level: 49 },
   { kind: 'hat', id: 'prism-tiara', name: 'Prism Tiara', level: 28 },

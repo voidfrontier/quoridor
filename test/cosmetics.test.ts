@@ -23,13 +23,16 @@ describe('levels', () => {
 });
 
 describe('unlock ladder', () => {
-  it('unlocks something at every level from 2 to the top, with three rewards only at 20 and 25', () => {
+  it('unlocks something at every level from 2 to the top, with three rewards only at 20, 25 and 47', () => {
     for (let lv = 2; lv <= MAX_UNLOCK_LEVEL; lv++) {
       const n = ALL_ITEMS.filter((i) => i.level === lv).length;
       expect(n, `level ${lv}`).toBeGreaterThanOrEqual(1);
       if (lv === 20 || lv === 25) {
         expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
           .toEqual(lv === 20 ? ['gojo', 'volt', '👀'] : ['echo', 'sukuna', '💯']);
+      } else if (lv === 47) {
+        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
+          .toEqual(['adaptation', 'aurora', 'wisp']);
       } else {
         expect(n, `level ${lv}`).toBeLessThanOrEqual(2);
       }
