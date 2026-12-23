@@ -76,8 +76,8 @@ export async function recordMatch(env: Env, m: MatchRecord) {
     statements.push(
       env.DB.prepare(
         `INSERT INTO players (id, name, rating, games, wins, created_at, updated_at,
-           is_gm, online_xp, streak, play_day, outfit)
-         SELECT ?1, ?2, MAX(0, 1000 + ?3), 1, ?4, ?5, ?5, ?7, ?8, ?9, ?10, ?11
+           is_gm, online_xp, streak, play_day, outfit, hall_owner)
+         SELECT ?1, ?2, MAX(0, 1000 + ?3), 1, ?4, ?5, ?5, ?7, ?8, ?9, ?10, ?11, ?12
          WHERE NOT EXISTS (
            SELECT 1 FROM match_players
            WHERE match_id = (SELECT id FROM matches WHERE result_id = ?6) AND player_id = ?1
@@ -85,6 +85,7 @@ export async function recordMatch(env: Env, m: MatchRecord) {
          ON CONFLICT(id) DO UPDATE SET
            name = CASE WHEN players.updated_at <= ?5 THEN excluded.name ELSE players.name END,
            is_gm = MAX(players.is_gm, excluded.is_gm),
+           hall_owner = COALESCE(players.hall_owner, excluded.hall_owner),
            outfit = CASE WHEN players.updated_at <= ?5 THEN excluded.outfit ELSE players.outfit END,
            online_xp = players.online_xp + excluded.online_xp,
            streak = CASE
@@ -95,7 +96,7 @@ export async function recordMatch(env: Env, m: MatchRecord) {
            rating = MAX(0, players.rating + ?3), games = players.games + 1,
            wins = players.wins + ?4, updated_at = MAX(players.updated_at, ?5)`,
       ).bind(h.pid, h.name, deltas[h.seat], won, now, m.resultId, h.gm ? 1 : 0,
-        xp, xp ? 1 : 0, xp ? Math.floor(now / 86400000) : -1, JSON.stringify(h.outfit ?? {})),
+        xp, xp ? 1 : 0, xp ? Math.floor(now / 86400000) : -1, JSON.stringify(h.outfit ?? {}), h.contribution?.player ?? null),
       env.DB.prepare(
         `INSERT INTO match_players (match_id, player_id, seat, won, rating_change)
          SELECT id, ?2, ?3, ?4, ?5 FROM matches WHERE result_id = ?1
@@ -136,20 +137,21 @@ export async function profile(env: Env, pid: string) {
 }
 
 // Two indexed day lookups keep yesterday's streak alive until today's UTC cutoff.
-export async function hallOfFame(env: Env, now = Date.now()): Promise<HallOfFame> {
+export async function hallOfFame(env: Env, now = Date.now(), viewer?: string): Promise<HallOfFame> {
   const day = Math.floor(now / 86400000);
   const streak = env.DB.prepare(
-    'SELECT name, outfit, streak AS value FROM players WHERE is_gm = 0 AND streak > 0 AND play_day = ?1 ORDER BY streak DESC, id LIMIT 1',
+    'SELECT name, hall_owner, outfit, streak AS value FROM players WHERE is_gm = 0 AND streak > 0 AND play_day = ?1 ORDER BY streak DESC, id LIMIT 1',
   );
-  const [rating, xp, today, yesterday] = await env.DB.batch<{ name: string; outfit: string | null; value: number }>([
-    env.DB.prepare('SELECT name, outfit, rating AS value FROM players WHERE games > 0 AND is_gm = 0 ORDER BY rating DESC, wins DESC, id LIMIT 1'),
-    env.DB.prepare('SELECT name, outfit, online_xp AS value FROM players WHERE online_xp > 0 AND is_gm = 0 ORDER BY online_xp DESC, id LIMIT 1'),
+  const [rating, xp, today, yesterday] = await env.DB.batch<{ name: string; outfit: string | null; value: number; hall_owner: string | null }>([
+    env.DB.prepare('SELECT name, hall_owner, outfit, rating AS value FROM players WHERE games > 0 AND is_gm = 0 ORDER BY rating DESC, wins DESC, id LIMIT 1'),
+    env.DB.prepare('SELECT name, hall_owner, outfit, online_xp AS value FROM players WHERE online_xp > 0 AND is_gm = 0 ORDER BY online_xp DESC, id LIMIT 1'),
     streak.bind(day), streak.bind(day - 1),
   ]);
   function winner(result: typeof rating, level = false): Honoree | null {
     const row = result.results[0];
     return row ? {
       name: row.name, outfit: cleanCosmetics(JSON.parse(row.outfit ?? '{}')),
+      ...(viewer && row.hall_owner === viewer ? { mine: true } : {}),
       value: level ? levelFor(row.value) : row.value,
     } : null;
   }

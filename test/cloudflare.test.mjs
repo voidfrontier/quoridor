@@ -130,6 +130,18 @@ it('keeps the leaderboard available during cache failures', async () => {
   expect((await get()).status).toBe(200);
 });
 
+it('bypasses public cache for card ownership and rejects unknown categories', async () => {
+  const { get, cache, batch } = setup();
+  const path = '/api/hall-of-fame?pid=guest-123456&card=';
+  expect((await get(path + 'unknown')).status).toBe(400);
+  const response = await get(path + 'champion');
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(await response.json()).toEqual({ entry: null, now: Date.now() });
+  expect(batch).toHaveBeenCalledTimes(1);
+  expect(cache.match).not.toHaveBeenCalled();
+  expect(cache.put).not.toHaveBeenCalled();
+});
+
 it('shares a 15-minute Hall snapshot across query strings', async () => {
   const { get, batch } = setup();
   const path = '/api/hall-of-fame';

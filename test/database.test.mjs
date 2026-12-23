@@ -368,6 +368,29 @@ it('excludes a verified GM from all public winners even after returning without 
   sql.close();
 });
 
+it('keeps the outfit public but restricts all three export controls to the original badge session', async () => {
+  const { DB, sql } = database();
+  const first = badgeMatch('first', 0, 0);
+  first.seats[0].outfit = { hat: 'wizard', wings: 'feather', skin: 'lava' };
+  await recordMatch({ DB }, first);
+  const publicHall = await hallOfFame({ DB }, 2);
+  expect(JSON.stringify(publicHall)).not.toContain('device');
+  for (const winner of Object.values(publicHall)) {
+    expect(winner.mine).toBeUndefined();
+    expect(winner.outfit).toMatchObject(first.seats[0].outfit);
+  }
+  const other = badgeMatch('next-session', 0, 0);
+  other.seats[0].contribution.player = 'other';
+  await recordMatch({ DB }, other);
+  const owner = await hallOfFame({ DB }, 2, 'device');
+  const viewer = await hallOfFame({ DB }, 2, 'other');
+  for (const category of ['champion', 'level', 'streak']) {
+    expect(owner[category].mine).toBe(true);
+    expect(viewer[category].mine).toBeUndefined();
+  }
+  sql.close();
+});
+
 it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => {
   const db = new DatabaseSync(':memory:');
   for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql') && f < '0008').sort()) {
@@ -375,6 +398,7 @@ it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => 
   }
   db.exec("INSERT INTO players VALUES ('legacy','Legacy',1200,10,7,1,2)");
   db.exec(readFileSync('migrations/0008_hall_of_fame.sql', 'utf8'));
+  db.exec(readFileSync('migrations/0009_hall_owner.sql', 'utf8'));
   expect(db.prepare('SELECT rating,online_xp,streak FROM players').get()).toEqual({ rating: 1200, online_xp: 0, streak: 0 });
   db.close();
 });

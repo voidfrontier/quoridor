@@ -2,7 +2,7 @@
 // else is served from static assets (the Vite build in ./dist).
 
 import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
-import { badgeApi } from './achievements';
+import { badgeApi, badgePlayer } from './achievements';
 import { hallOfFame, leaderboard, profile } from './db';
 import type { Env } from './env';
 import { community } from './community';
@@ -72,6 +72,17 @@ export default {
 
       if (p === '/api/hall-of-fame') {
         if (req.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+        const card = url.searchParams.get('card');
+        if (card !== null) {
+          const pid = url.searchParams.get('pid');
+          if (!isValidPid(pid) || (card !== 'champion' && card !== 'level' && card !== 'streak')) {
+            return json({ error: 'bad_card' }, 400);
+          }
+          const viewer = await badgePlayer(req, pid);
+          const now = Date.now();
+          const winners = await hallOfFame(env, now, viewer);
+          return json({ entry: winners[card], now });
+        }
         return await publicLeaderboard(url, env, ctx, true);
       }
       if (p === '/api/leaderboard') {

@@ -24,6 +24,10 @@ Local Daily Journey XP, first-win bonuses and past games do not seed these two r
 A verified GM room connection permanently excludes that guest ID from public rankings.
 Before rollout, identify any historical GM IDs since old profiles did not record this flag.
 Allow GET /api/hall-of-fame through the WAF. Public snapshots are cached for 15 minutes.
+Apply migrations 0008 and 0009 together. Opening a card checks the live winner outside the shared cache.
+The original badge session associated with the guest's first verified match can download or share the
+1080 × 1920 PNG. Other browsers can preview it. Clearing the badge cookie loses export access.
+Cards use the last recorded online outfit and the current UTC date. Rendering stays in the browser.
 
 ## Daily Journey
 
