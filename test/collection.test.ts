@@ -40,7 +40,7 @@ describe('Collection milestones', () => {
     expect(milestones(38).map(m => m.count)).toEqual([3, 3, 3, 1, 4, 0, 0, 0, 0, 0]);
     expect(milestones(50, 30).every(m => m.total === m.count)).toBe(true);
     expect(milestones(50).at(-1)?.count).toBe(0);
-    expect(milestones(48).find(m => m.name === 'Magical Evolution')?.count).toBe(1);
+    expect(milestones(48).find(m => m.name === 'Magical Evolution')?.count).toBe(2);
     expect(milestones(50)).toEqual(milestones(51));
     expect(new Set(ALL_ITEMS.map(rarity)).size).toBe(5);
   });

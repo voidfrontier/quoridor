@@ -272,8 +272,10 @@
 @media (prefers-reduced-motion: no-preference) {
   .wd-pawn .evolving { transform-origin: 0 -32px; animation: dragon-rock 1.5s ease-in-out infinite alternate; }
   .wd-pawn .butterfly { animation: flutter .68s ease-in-out infinite alternate; }
+  .wd-pawn .adaptation { animation: wheel-float 1s ease-in-out infinite alternate; }
   .wd-pawn .genesis { transform-origin: 0 -49px; animation: cosmic-tilt 2s ease-in-out infinite alternate; }
 }
+@keyframes wheel-float { to { transform: translateY(-3px); } }
 @keyframes flutter { to { transform: translateY(-3px) scaleX(.8); } }
 @keyframes cosmic-tilt { from { transform: rotate(-10deg); } to { transform: rotate(10deg); } }
 
