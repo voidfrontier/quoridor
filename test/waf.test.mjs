@@ -88,6 +88,10 @@ it('keeps the path block rule scoped to the host and listed paths and prefixes',
   );
 });
 
+it('allows read-only Hall of Fame requests', () => {
+  expect(table.get('/api/hall-of-fame')).toBe('GET');
+});
+
 it('limits writes to room creation, presence, badge sessions and community items', () => {
   expect([...table].filter(([path, verbs]) => path.startsWith('/api/') && verbs !== 'GET')).toEqual([
     ['/api/rooms', 'POST'],

@@ -202,6 +202,12 @@ export class Room extends DurableObject<Env> {
     const gm = await isGmSecret(url.searchParams.get('gm'));
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
 
+    // Remember verified GM identities even if they later reconnect without GM mode.
+    if (gm) {
+      await this.env.DB.prepare(
+        'INSERT INTO players (id,name,created_at,updated_at,is_gm) VALUES (?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET is_gm=1 WHERE is_gm=0',
+      ).bind(pid, name, Date.now(), Date.now()).run();
+    }
     const badgeKey = await badgePlayer(req, pid);
     if (d && badgeKey && !watch) {
       Object.assign(cos, await verifiedRewards(this.env.DB, badgeKey, url.searchParams));
@@ -955,6 +961,7 @@ export class Room extends DurableObject<Env> {
               && !!d.seats[1 - i]?.connected && !!d.seats[1 - i]?.gm,
             wallless: game.winner === i && !s.bot && !game.walls.some(w => w.by === i),
           } : undefined,
+        gm: s?.gm, takeover: s?.takeover, outfit: s?.cos,
         pid: s && !s.bot ? s.pid : (s?.takeover ? s.pid : null),
         name: s?.name ?? '?',
         bot: !s || (s.bot && !s.takeover),

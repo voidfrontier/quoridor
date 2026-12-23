@@ -3,7 +3,7 @@
 
 import { isValidCode, isValidPid, randomCode } from '../shared/protocol';
 import { badgeApi } from './achievements';
-import { leaderboard, profile } from './db';
+import { hallOfFame, leaderboard, profile } from './db';
 import type { Env } from './env';
 import { community } from './community';
 import type { InitBody } from './room';
@@ -70,6 +70,10 @@ export default {
         return stub.fetch('https://presence/live');
       }
 
+      if (p === '/api/hall-of-fame') {
+        if (req.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+        return await publicLeaderboard(url, env, ctx, true);
+      }
       if (p === '/api/leaderboard') {
         if (req.method !== 'GET') return json(await leaderboard(env));
         return await publicLeaderboard(url, env, ctx);
@@ -98,20 +102,23 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-// Share only public rankings at the edge. Browser responses remain no-store.
-async function publicLeaderboard(url: URL, env: Env, ctx: ExecutionContext): Promise<Response> {
+// Share only public rankings at the edge. Only the Hall of Fame can be cached in browsers.
+async function publicLeaderboard(url: URL, env: Env, ctx: ExecutionContext, hall = false): Promise<Response> {
+  const policy = hall ? 'public, max-age=900' : 'no-store';
   const key = new Request(url.origin + url.pathname);
   const cache = caches.default;
   const hit = await cache.match(key).catch(() => undefined);
   if (hit?.ok) {
+    if (hall) return hit;
     return new Response(hit.body, {
-      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+      headers: { 'content-type': 'application/json', 'cache-control': policy },
     });
   }
 
-  const response = json(await leaderboard(env));
+  const response = json(hall ? await hallOfFame(env) : await leaderboard(env));
+  response.headers.set('cache-control', policy);
   const snapshot = response.clone();
-  snapshot.headers.set('cache-control', 'public, max-age=30');
+  snapshot.headers.set('cache-control', hall ? policy : 'public, max-age=30');
   ctx.waitUntil(cache.put(key, snapshot).catch(() => {
     // Cache availability must never prevent reading the leaderboard.
   }));

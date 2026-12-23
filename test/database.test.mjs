@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, expect, it, vi } from 'vitest';
 import { badgeApi, badgePlayer, verifiedRewards } from '../src/server/achievements';
-import { recordMatch } from '../src/server/db';
+import { hallOfFame, leaderboard, recordMatch } from '../src/server/db';
 import { Room } from '../src/server/room';
 
 vi.mock('cloudflare:workers', () => ({
@@ -26,6 +26,7 @@ function database() {
     prepare(query) {
       const stmt = sql.prepare(query);
       return {
+        all: () => ({ results: stmt.all() }),
         bind(...values) {
           const args = query.includes('?1')
             ? [Object.fromEntries(values.map((v, i) => ['?' + (i + 1), v]))]
@@ -336,4 +337,44 @@ it('grants each tier once, checks private ownership and backfills existing total
   expect(env.sql.prepare('SELECT COUNT(*) AS n FROM achievement_claims').get().n).toBe(9);
   expect(await verifiedRewards(env.DB, 'device', params)).toEqual({ title: 'warrior2', pet: 'warrior3' });
   env.sql.close();
+});
+
+it('ranks online results once, skips short games and expires missing UTC days', async () => {
+  const { DB, sql } = database();
+  const day = 86400000;
+  const play = (id, d, plies = 9) => recordMatch({ DB }, { ...match, resultId: id, endedAt: day * d, plies });
+  await play('short', 1, 4);
+  expect((await hallOfFame({ DB }, day)).level).toBeNull();
+  await play('one', 2);
+  await play('one', 2);
+  await play('two', 2);
+  await play('three', 3);
+  expect(sql.prepare("SELECT online_xp, streak FROM players WHERE id='a'").get()).toEqual({ online_xp: 180, streak: 2 });
+  expect((await hallOfFame({ DB }, day * 4)).streak.value).toBe(2);
+  expect((await hallOfFame({ DB }, day * 5)).streak).toBeNull();
+  await play('five', 5);
+  expect((await hallOfFame({ DB }, day * 5)).streak.value).toBe(1);
+  sql.close();
+});
+
+it('excludes a verified GM from all public winners even after returning without GM mode', async () => {
+  const { DB, sql } = database();
+  await recordMatch({ DB }, { ...match, seats: [{ ...match.seats[0], gm: true }, match.seats[1]] });
+  await recordMatch({ DB }, { ...match, resultId: 'next' });
+  expect((await leaderboard({ DB })).map(row => row.name)).toEqual(['b']);
+  const hall = await hallOfFame({ DB }, 2);
+  expect(Object.values(hall).map(row => row.name)).toEqual(['b', 'b', 'b']);
+  expect(hall.level.value).toBe(2);
+  sql.close();
+});
+
+it('upgrades pre-Hall profiles without replacing rating or inventing XP', () => {
+  const db = new DatabaseSync(':memory:');
+  for (const file of readdirSync('migrations').filter(f => f.endsWith('.sql') && f < '0008').sort()) {
+    db.exec(readFileSync('migrations/' + file, 'utf8'));
+  }
+  db.exec("INSERT INTO players VALUES ('legacy','Legacy',1200,10,7,1,2)");
+  db.exec(readFileSync('migrations/0008_hall_of_fame.sql', 'utf8'));
+  expect(db.prepare('SELECT rating,online_xp,streak FROM players').get()).toEqual({ rating: 1200, online_xp: 0, streak: 0 });
+  db.close();
 });

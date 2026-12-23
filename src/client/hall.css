@@ -1,0 +1,40 @@
+.hall {
+  margin: 32px auto 16px;
+  width: min(440px, 100%);
+  text-align: center;
+  color: white;
+  flex: none;
+  min-height: 1px;
+}
+.hall h2 {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: inherit;
+}
+.hall h2::before, .hall h2::after {
+  content: '';
+  flex: 1;
+  background: #ffffff60;
+  height: 1px;
+}
+.hall > div {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin-top: 16px;
+  background: var(--paper);
+  border-radius: var(--radius);
+  padding: 46px 5px 22px;
+  color: var(--ink);
+  box-shadow: 0 5px 0 #24145226;
+}
+.hall article { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; }
+.hall article + article { border-left: 1px solid #eeeaf8; }
+.hall svg { width: 52px; height: 52px; margin-bottom: 10px; }
+.hall strong { font-size: 17px; max-width: 94%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hall small { font-size: 13px; color: var(--ink-soft); margin: 5px 0 1px; }
+.hall b { font-size: 15px; font-weight: 600; }

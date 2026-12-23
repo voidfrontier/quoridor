@@ -419,6 +419,8 @@ async function leaderboardCheck(winnerPid) {
   await sleep(500);
   const lb = await fetch(BASE + '/api/leaderboard').then((r) => r.json());
   ok(Array.isArray(lb) && lb.length > 0, `leaderboard has ${lb.length} rows`);
+  const hall = await fetch(BASE + '/api/hall-of-fame').then(r => r.json());
+  ok(hall.champion?.value === lb[0].rating && !('id' in hall.champion), 'Hall of Fame shows public Elo leader');
   const prof = await fetch(`${BASE}/api/profile/${winnerPid}`).then((r) => r.json());
   ok(prof.wins >= 1 && prof.rating > 1000 && prof.recent.length >= 1, `profile rating ${prof.rating}`);
 }

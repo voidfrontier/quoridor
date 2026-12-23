@@ -14,6 +14,17 @@ front of your friends, send emotes, and celebrate with confetti.
 - **Bots:** easy, medium and hard, running in the browser for local games and on the server for bot seats.
 - **Guests only:** a nickname and a random id stored in the browser. Rated online matches feed a shared Elo leaderboard.
 
+## Hall of Fame
+
+The home menu shows the Elo leader, highest online level (ordered by XP), and longest active online streak.
+After migration 0008, completed online matches reaching round four earn base game and win XP.
+The day boundary is midnight UTC. Playing yesterday keeps a streak active through today.
+Bot-controlled finishes earn no online XP or streak credit for that seat.
+Local Daily Journey XP, first-win bonuses and past games do not seed these two rankings.
+A verified GM room connection permanently excludes that guest ID from public rankings.
+Before rollout, identify any historical GM IDs since old profiles did not record this flag.
+Allow GET /api/hall-of-fame through the WAF. Public snapshots are cached for 15 minutes.
+
 ## Daily Journey
 
 Open the Daily Journey card on the menu to check in, track your login streak, and complete rotating daily quests. Any two quests earn a daily XP bonus; all three earn an extra bonus. Complete the daily goal on 7, 14 and 30 days to collect Starlight Pal, Starlight Wings and Starlight Crown. Earned collection days never reset when a streak ends. Progress and rewards stay in this browser and work offline; they are not verified competitive entitlements. See [the Daily Journey guide](docs/daily-journey.md) for reward rules and development guidance.

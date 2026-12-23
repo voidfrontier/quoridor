@@ -84,7 +84,8 @@ function setup() {
   vi.stubGlobal('caches', { default: cache });
   const all = vi.fn(async () => ({ results: [{ name: 'A', rating: 1000 }] }));
   const first = vi.fn(async () => null);
-  const env = { DB: { prepare: () => ({ all, bind: () => ({ first }) }) } };
+  const batch = vi.fn(async () => Array.from({ length: 4 }, () => ({ results: [] })));
+  const env = { DB: { batch, prepare: () => ({ all, bind: () => ({ first }) }) } };
   async function get(path = '/api/leaderboard') {
     const work = [];
     const response = await worker.fetch(new Request('https://example.org' + path), env, {
@@ -93,7 +94,7 @@ function setup() {
     await Promise.all(work);
     return response;
   }
-  return { cache, all, first, get };
+  return { cache, all, first, get, batch };
 }
 it('serves 20 sequential public reads with one D1 query then refreshes after 30 seconds', async () => {
   const { get, all } = setup();
@@ -127,4 +128,18 @@ it('keeps the leaderboard available during cache failures', async () => {
   cache.match.mockRejectedValue(Error('read'));
   cache.put.mockRejectedValue(Error('write'));
   expect((await get()).status).toBe(200);
+});
+
+it('shares a 15-minute Hall snapshot across query strings', async () => {
+  const { get, batch } = setup();
+  const path = '/api/hall-of-fame';
+  const response = await get(path);
+  expect(response.headers.get('cache-control')).toBe('public, max-age=900');
+  expect(await response.json()).toEqual({ champion: null, level: null, streak: null });
+  vi.advanceTimersByTime(899999);
+  await get(path + '?ignored=1');
+  expect(batch).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1);
+  await get(path);
+  expect(batch).toHaveBeenCalledTimes(2);
 });

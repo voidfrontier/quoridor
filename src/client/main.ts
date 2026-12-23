@@ -1,4 +1,5 @@
 import './style.css';
+import { mountHall } from './hall';
 import './spectate.css';
 import { AWARDS, titleName } from '../shared/achievements';
 import type { BotLevel } from '../shared/bot';
@@ -215,6 +216,7 @@ function menu() {
       case 'music': unlockAudio(); setMusic(!musicEnabled()); b.classList.toggle('off', !musicEnabled()); return;
     }
   });
+  const offHall = mountHall(node);
   const offInstall = mountInstallChip(node);
   void whatsNewHasUnseen().then((unseen) => {
     if (unseen) node.querySelector('.wn-dot')?.removeAttribute('hidden');
@@ -224,7 +226,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); daily.stop(); }, 'menu');
+  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); offHall(); daily.stop(); }, 'menu');
 }
 
 // ------------------------------------------------------------ live games
