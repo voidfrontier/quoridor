@@ -7,6 +7,7 @@ All notable changes to this project are documented here. This file is generated 
 ### Features
 
 - Team pings glow briefly and show numbered hints in the sender’s color, with dashed wall suggestions that remain distinct from placed walls. ([#88](https://github.com/voidfrontier/quoridor/pull/88), [621d83f](https://github.com/voidfrontier/quoridor/commit/621d83f1e0510917e0d0a64b889e4bb359e7ec0c))
+- Tap any unlocked wardrobe item to equip it immediately, with a clear Equipped badge and Undo; locked items remain preview-only. ([#89](https://github.com/voidfrontier/quoridor/pull/89), [385d096](https://github.com/voidfrontier/quoridor/commit/385d096587b4d2afb8e7832a1e540a1cb17ad5fe))
 
 ## [1.11.20](https://github.com/voidfrontier/quoridor/compare/v1.11.19...v1.11.20) (2026-12-27)
 

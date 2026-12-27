@@ -76,10 +76,23 @@
   border: 3px solid transparent; border-radius: 16px; background: #f6f2ff; padding: 10px 4px 6px; cursor: pointer;
   color: var(--ink); min-width: 0;
 }
-.wd-tile.on { border-color: #59d86b; background: #ecfbef; }
-.wd-tile.on::after {
-  content: '✓'; position: absolute; top: -8px; right: -6px; width: 20px; height: 20px; border-radius: 50%;
-  background: #59d86b; color: #fff; font-size: 13px; font-weight: 700; display: grid; place-items: center;
+.wd-tile.on { border-color: #783ef3; background: #eee8ff; }
+.wd-tile.previewing:not(.on) { border-color: #a998dc; border-style: dashed; }
+.wd-equipped {
+  color: #fff; background: #6735cd; border-radius: 99px; font-size: 10px; font-weight: 700;
+  line-height: 1.3; padding: 2px 5px; max-width: 100%; white-space: nowrap;
+}
+.wd-instruction { color: var(--ink-soft); font-size: 12px; font-weight: 600; margin: 0 0 8px; }
+.wd-feedback {
+  position: absolute; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%);
+  z-index: 1; width: max-content; max-width: min(410px, calc(100% - 32px)); display: flex; align-items: center;
+  gap: 12px; background: var(--ink); color: #fff; border: 2px solid #d5c4ff; border-radius: 16px;
+  box-shadow: 0 4px 0 #5a33c9; padding: 8px 10px 8px 14px; font-size: 14px; font-weight: 600;
+}
+.wardrobe:has(.wd-feedback:not([hidden])) .card { padding-bottom: 90px; scroll-padding-bottom: 90px; }
+.wd-feedback button {
+  flex-shrink: 0; font: inherit; font-weight: 700; background: #ffd23f; color: var(--ink); border: 0; border-radius: 10px;
+  min-height: 38px; padding: 8px 14px; cursor: pointer; box-shadow: 0 2px 0 #d99a00;
 }
 .wd-tile.locked .wd-art { filter: grayscale(1) brightness(1.15); opacity: .45; }
 .wd-tile.locked { background: #f3f1f8; }
@@ -179,7 +192,6 @@
 .wd-bubble { position: absolute; top: 4px; right: -26px; font-size: 30px; background: white; padding: 4px; border-radius: 50%; }
 .wd-actions { display: flex; justify-content: center; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
 .wd-actions button { font: inherit; font-weight: 700; color: #49269e; padding: 8px; border-radius: 12px; border: 0; background: #eee8ff; cursor: pointer; }
-.wd-actions [data-act=equip] { background: #6735cd; color: white; }
 .wd-actions button:disabled { opacity: .5; cursor: default; }
 .wd-grid .wd-tile { min-width: 0; }
 .wd-grid.dance .wd-name { white-space: normal; overflow-wrap: anywhere; }
