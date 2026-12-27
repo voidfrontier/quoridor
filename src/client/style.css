@@ -512,6 +512,13 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 .planbar button:active { transform: translateY(2px); box-shadow: none; }
 .planbar [data-act=plan] { background: var(--sun); box-shadow: 0 3px 0 #d99a00; padding: 0 10px; }
 .planbar [data-act=plan].ready { background: var(--green); box-shadow: 0 3px 0 #2f9e40; }
+.planbar.editing { background: #dfd3ff; }
+.planbar.editing [data-act=plan].ready { background: #6936d9; color: white; box-shadow: 0 3px 0 #442092; }
+.planbar.editing:has(.ready) { flex-wrap: wrap; }
+.planbar.editing .ready { flex-basis: 100%; }
+.controls .hint[data-turn=waiting] { background: #321773; border-radius: 12px; width: auto; padding: 4px 14px; }
+.controls .hint[data-turn=plan] { background: #4b229e; padding: 3px 10px; border-radius: 12px; width: auto; }
+.controls .hint[data-turn=mine]::before { content: 'Your turn'; background: #b4ffcf; color: #164a30; border-radius: 12px; padding: 1px 7px; margin-right: 6px; display: inline-block; }
 .planbar:has(.sequence:empty):has([data-act=clear][hidden]) [data-act=plan] { flex: 1; }
 .planbar [data-act=clear] { color: #b92e52; background: #ffe1e8; box-shadow: 0 3px 0 #f3abc0; }
 .sequence:not(:empty) { flex: 1; }
