@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- Unlock 22 kawaii cosmetics and watch your equipped Mochi Bunny grow through five forms from level 5 to 50. ([#87](https://github.com/voidfrontier/quoridor/pull/87), [7a83f91](https://github.com/voidfrontier/quoridor/commit/7a83f911a2b17f6f50cfcfef3f32cb01e20d0f9d))
+
 ## [1.11.19](https://github.com/voidfrontier/quoridor/compare/v1.11.18...v1.11.19) (2026-12-27)
 
 ### Bug Fixes
