@@ -2,14 +2,14 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## [Unreleased]
+## [1.11.21](https://github.com/voidfrontier/quoridor/compare/v1.11.20...v1.11.21) (2026-12-27)
 
 ### Features
 
-- Replay chat bubbles follow pawns and stay readable longer. Throws arc toward their targets, with up to eight extra seconds per match at 1× for closely spaced reactions. ([#91](https://github.com/voidfrontier/quoridor/pull/91), [fbc76c0](https://github.com/voidfrontier/quoridor/commit/fbc76c0c85527cf2427385e43b721596e7052134))
-- Share a Community Replay link to open the match directly. New private links and newly published matches keep recorded outfits and effects. ([#90](https://github.com/voidfrontier/quoridor/pull/90), [90a693d](https://github.com/voidfrontier/quoridor/commit/90a693d7acf95af20d75ac67e92afbc3902b69ce))
 - Team pings glow briefly and show numbered hints in the sender’s color, with dashed wall suggestions that remain distinct from placed walls. ([#88](https://github.com/voidfrontier/quoridor/pull/88), [621d83f](https://github.com/voidfrontier/quoridor/commit/621d83f1e0510917e0d0a64b889e4bb359e7ec0c))
 - Tap any unlocked wardrobe item to equip it immediately, with a clear Equipped badge and Undo; locked items remain preview-only. ([#89](https://github.com/voidfrontier/quoridor/pull/89), [385d096](https://github.com/voidfrontier/quoridor/commit/385d096587b4d2afb8e7832a1e540a1cb17ad5fe))
+- Share a Community Replay link to open the match directly. New private links and newly published matches keep recorded outfits and effects. ([#90](https://github.com/voidfrontier/quoridor/pull/90), [90a693d](https://github.com/voidfrontier/quoridor/commit/90a693d7acf95af20d75ac67e92afbc3902b69ce))
+- Replay chat bubbles follow pawns and stay readable longer. Throws arc toward their targets, with up to eight extra seconds per match at 1× for closely spaced reactions. ([#91](https://github.com/voidfrontier/quoridor/pull/91), [fbc76c0](https://github.com/voidfrontier/quoridor/commit/fbc76c0c85527cf2427385e43b721596e7052134))
 
 ## [1.11.20](https://github.com/voidfrontier/quoridor/compare/v1.11.19...v1.11.20) (2026-12-27)
 
