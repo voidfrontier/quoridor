@@ -8,7 +8,12 @@
 .gm-ticker div { flex: 1; overflow: hidden; }
 .gm-ticker span { display: block; width: max-content; white-space: nowrap; }
 .gm-banner button.gm-join { display: block; font-size: 15px; text-decoration: underline; }
-.gm-official > span { font-size: 27px; }
+.gm-official > span { display: grid; place-items: center; }
+.gm-banner button:not(.gm-join), .gm-control [data-act=close] { display: grid; place-items: center; }
+.gm-banner svg, .gm-control svg, .gm-hunt svg { vertical-align: middle; flex: none; }
+.gm-ticker strong svg, .gm-control :is(h2, .gm-tabs button, .gm-running strong) svg, .gm-hunt svg { margin-right: 5px; }
+.gm-control h2 svg { color: #a56500; fill: var(--sun); }
+.gm-join svg { margin-left: 4px; }
 .gm-official > div { flex: 1; font-size: 14px; }
 .gm-official small { display: block; font-weight: 700; font-size: 10px; letter-spacing: 1px; }
 .gm-official strong { display: block; font-size: 18px; }

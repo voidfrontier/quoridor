@@ -1,12 +1,12 @@
 export const presets = {
-  hunt: ['👑', 'GM Hunt', 'Beat the GM in Quick Match 1v1 to earn Kingslayer and +500 XP.', '#ffda60'],
-  play: ['🎮', 'Let’s play!', 'The GM is ready to play. Join Quick Match!', '#a9e6ff'],
-  challenge: ['🏆', 'Challenge', 'Think you can beat the GM?', '#ffcc94'],
-  event: ['🎉', 'Community event', 'A community event is live. Come join the party!', '#dacbff'],
-  maintenance: ['🛠️', 'Maintenance soon', 'Finish your match before the break.', '#ffd69e'],
-  notice: ['⚠️', 'Server notice', 'Some services may be temporarily unavailable.', '#ffbaba'],
-  back: ['✅', 'Maintenance complete', 'We’re back! Enjoy the game.', '#a8f2bf'],
-  thanks: ['❤️', 'Thank you!', 'Thanks for playing Quoridor Party!', '#ffcde3'],
+  hunt: ['GM Hunt', 'Beat the GM in Quick Match 1v1 to earn Kingslayer and +500 XP.', '#ffda60'],
+  play: ['Let’s play!', 'The GM is ready to play. Join Quick Match!', '#a9e6ff'],
+  challenge: ['Challenge', 'Think you can beat the GM?', '#ffcc94'],
+  event: ['Community event', 'A community event is live. Come join the party!', '#dacbff'],
+  maintenance: ['Maintenance soon', 'Finish your match before the break.', '#ffd69e'],
+  notice: ['Server notice', 'Some services may be temporarily unavailable.', '#ffbaba'],
+  back: ['Maintenance complete', 'We’re back! Enjoy the game.', '#a8f2bf'],
+  thanks: ['Thank you!', 'Thanks for playing Quoridor Party!', '#ffcde3'],
 } as const;
 export const durations = [5, 15, 30, 60];
 export type Channel = 'marquee' | 'official';
