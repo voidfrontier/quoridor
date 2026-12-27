@@ -2,11 +2,16 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
-## Unreleased
+## [1.11.18](https://github.com/voidfrontier/quoridor/compare/v1.11.17...v1.11.18) (2026-12-27)
 
 ### Features
 
 - Queue pawn moves and walls in every play mode, preview your route and adjust premoves or sound effects from the Game Menu. ([#85](https://github.com/voidfrontier/quoridor/pull/85), [9cba76c](https://github.com/voidfrontier/quoridor/commit/9cba76cff5568ade36181697138d18be5ab06e37))
+
+### Refactoring
+
+- **game:** match premove controls to the board palette and buttons ([526d407](https://github.com/voidfrontier/quoridor/commit/526d4072dc084391f1acf9586c1537b37217a9ea))
+- **game:** group sound, premoves and exit in the game menu ([2594025](https://github.com/voidfrontier/quoridor/commit/25940253af37fc23657aaae783dcc085cf88d792))
 
 ## [1.11.17](https://github.com/voidfrontier/quoridor/compare/v1.11.16...v1.11.17) (2026-12-23)
 
