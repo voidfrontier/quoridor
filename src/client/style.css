@@ -492,3 +492,27 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.planbar, .preferences {
+  display: flex; align-items: center; gap: 8px; color: white;
+  background: #291f54; padding: 4px 8px; border-radius: 16px; font-weight: 700;
+}
+.planbar:has(.sequence:empty) { gap: 3px; }
+.planbar button, .preferences button {
+  border: none; border-radius: 12px; background: #fff; color: #291f54;
+  min-width: 34px; min-height: 34px; font: inherit; cursor: pointer;
+}
+.sequence { display: flex; align-items: center; font-size: 13px; white-space: nowrap; }
+.planbar .sequence button { color: white; background: transparent; min-width: 0; padding: 0 3px; }
+.planbar button svg { vertical-align: middle; }
+.planbar .sequence button:hover { background: #594490; }
+@media (max-width: 370px) {
+  .planbar { gap: 3px; }
+  .planbar .sequence button:nth-child(n+3) { display: none; }
+}
+.preferences {
+  position: absolute; z-index: 20; top: 60px; right: 12px;
+  width: min(270px, 90%); padding: 16px; flex-direction: column; align-items: stretch;
+}
+.preferences label { padding: 6px; }
+.preferences input { accent-color: #78e6ce; }
