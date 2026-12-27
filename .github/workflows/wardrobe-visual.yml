@@ -53,6 +53,8 @@ jobs:
       - run: node scripts/journey/visual.mjs
       - run: node scripts/lobby/visual.mjs
         if: ${{ !cancelled() }}
+      - run: node scripts/wardrobe/equip-visual.mjs
+        if: ${{ !cancelled() }}
       - run: node scripts/team-hints/visual.mjs
         if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
@@ -81,5 +83,12 @@ jobs:
         with:
           name: team-hints-ui
           path: team-hints-results/*.png
+          if-no-files-found: ignore
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wardrobe-equip-ui
+          path: wardrobe-equip-results/*.png
           if-no-files-found: ignore
           retention-days: 5

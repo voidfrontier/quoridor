@@ -7,6 +7,6 @@ Mulai dari satu item yang bisa dicoba di papan dan di Wardrobe. Contoh kerja ter
 3. Ikuti [pedoman visual](design-guidelines.md) dan [panduan gerak](animation-guide.md). Untuk contoh yang bisa dikompilasi, buka [skin](../../.agents/skills/wardrobe/assets/templates/skin.ts), [topi](../../.agents/skills/wardrobe/assets/templates/hat.ts) atau [dance](../../.agents/skills/wardrobe/assets/templates/dance.ts).
 4. Periksa [protokol dan replay](multiplayer.md). Jalankan [validasi dan tes visual](testing.md) sebelum memasukkan perubahan ke PR.
 
-**Contoh Frost Glass** — Salin metadata contoh ke `effects`, tambahkan bentuk ke `accents` ketika skin dipilih, lalu tambahkan ID di ujung daftar kode skin. Uji pratinjau terkunci, Equip, pemuatan ulang, lepas item dan pemulihan outfit lama. File contoh tidak mendaftarkan item di game.
+**Contoh Frost Glass** — Salin metadata contoh ke `effects`, tambahkan bentuk ke `accents` ketika skin dipilih, lalu tambahkan ID di ujung daftar kode skin. Uji pratinjau terkunci, one-tap equip, Undo, pemuatan ulang, lepas item dan pemulihan outfit lama. File contoh tidak mendaftarkan item di game.
 
 Katalog aktif di `src/shared/cosmetics.ts` merupakan acuan ID dan level. [Backlog](../wardrobe-backlog.md) mencatat riwayat fitur.

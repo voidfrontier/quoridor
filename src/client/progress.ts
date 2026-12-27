@@ -4,7 +4,7 @@ import { evolveMochi } from '../shared/kawaii';
 
 import { KINGSLAYER_XP } from '../shared/achievements';
 import {
-  type CosmeticItem, type Cosmetics, type XpGame, type XpLine, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
+  type CosmeticItem, type CosmeticKind, type Cosmetics, type XpGame, type XpLine, ALL_ITEMS, DANCES, DEFAULT_COSMETICS, HATS, WALLS,
   MAX_UNLOCK_LEVEL, JOURNEY_COSMETICS, cleanEffects, fxSlots, cleanCosmetics, isUnlocked, levelFor, unlocksBetween, xpForGame,
 } from '../shared/cosmetics';
 import { cleanAccessories, slots } from '../shared/accessories';
@@ -165,14 +165,42 @@ export function wearOutfit(outfit: Cosmetics): Promise<void> {
   });
 }
 
-export function equip(item: CosmeticItem): Promise<boolean> {
+type WearKind = Exclude<CosmeticKind, 'emote'>;
+export type EquipChange = { kind: WearKind; before: string; after: string };
+type EquipResult = { status: 'locked' | 'unchanged' } | { status: 'equipped'; change: EquipChange };
+
+function setCosmetic(s: Stored, kind: WearKind, id: string) {
+  if (id === 'none' && [...slots, ...fxSlots].some(k => k === kind)) delete s[kind];
+  else s[kind] = id;
+}
+
+/** Capture the actual previous slot inside the progress lock, not a stale UI snapshot. */
+export function equipWithUndo(item: CosmeticItem): Promise<EquipResult> {
+  return mutate<EquipResult>(s => {
+    const kind = item.kind;
+    if (kind === 'emote' || !isUnlocked(item, level(), journeyDays())) return { status: 'locked' };
+    const before = wearable(s)[kind] ?? 'none';
+    if (before === item.id) return { status: 'unchanged' };
+    setCosmetic(s, kind, item.id);
+    save();
+    return { status: 'equipped', change: { kind, before, after: item.id } };
+  });
+}
+
+/** Restore only the changed slot; a newer equip in another tab wins. */
+export function undoEquip(change: EquipChange): Promise<boolean> {
   return mutate(s => {
-    if (item.kind === 'emote' || !isUnlocked(item, level(), journeyDays())) return false;
-    if (item.id === 'none' && [...slots,...fxSlots].some(k => k === item.kind)) delete s[item.kind];
-    else s[item.kind] = item.id;
+    if ((wearable(s)[change.kind] ?? 'none') !== change.after) return false;
+    const previous = ALL_ITEMS.find(i => i.kind === change.kind && i.id === change.before);
+    if (change.before !== 'none' && (!previous || !isUnlocked(previous, level(), journeyDays()))) return false;
+    setCosmetic(s, change.kind, change.before);
     save();
     return true;
   });
+}
+
+export async function equip(item: CosmeticItem): Promise<boolean> {
+  return (await equipWithUndo(item)).status !== 'locked';
 }
 
 const freshKey = (i: CosmeticItem) => `${i.kind}:${i.id}`;

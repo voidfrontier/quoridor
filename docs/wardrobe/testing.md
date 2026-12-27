@@ -39,4 +39,4 @@ Di terminal kedua jalankan `npm run test:e2e -- http://127.0.0.1:8787 --wardrobe
 
 ## Pemeriksaan manusia
 
-Coba kartu terkunci, batal, equip, None, simpan dan muat ulang tiga outfit. Periksa ukuran ponsel dan desktop, semua warna, label, clipping saat meloncat, pendaratan, layer wajah dan mata, kondisi bahaya, reduced motion serta replay setelah undo. Bandingkan aksesori lama dan baru pada kedua renderer. Tambahkan hasil serta keterbatasan ke deskripsi PR.
+Coba kartu terkunci (hanya preview), one-tap equip, Undo, None, simpan dan muat ulang tiga outfit. Jalankan `node scripts/wardrobe/equip-visual.mjs` untuk smoke test 320/390/1280 piksel. Periksa ukuran ponsel dan desktop, semua warna, label, clipping saat meloncat, pendaratan, layer wajah dan mata, kondisi bahaya, reduced motion serta replay setelah undo. Bandingkan aksesori lama dan baru pada kedua renderer. Tambahkan hasil serta keterbatasan ke deskripsi PR.

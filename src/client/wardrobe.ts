@@ -18,7 +18,7 @@ import { track } from './analytics';
 import { buzz, sfx } from './audio';
 import { pawnSvg, shapesSvg, wallSvg } from './game/looks';
 import {
-  type XpResult, awardKingslayer, equip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp, journeyDays, journeyStatus,
+  type XpResult, type EquipChange, awardKingslayer, equip, equipWithUndo, undoEquip, equipped, freshCount, isFresh, isGm, level, markSeen, onProgress, wearOutfit, wearable, xp, journeyDays, journeyStatus,
 } from './progress';
 import { collections, milestones, rarity, readLocker, writeLocker } from './collection';
 import { el, esc, toast } from './ui';
@@ -89,7 +89,7 @@ export function myPawn(): string {
 // ----------------------------------------------------------------- wardrobe
 
 export function openWardrobe(onClose?: () => void) {
-  const locker = readLocker();
+  let locker = readLocker();
   let tab: CosmeticKind = 'hat';
   let color = 0;
   track('wardrobe_opened', { level: level(), new_items: freshCount() });
@@ -139,6 +139,7 @@ export function openWardrobe(onClose?: () => void) {
           <button data-tab="emote">Emotes<i hidden></i></button>
           ${fxSlots.map(key => '<button data-tab="'+key+'">'+KIND_LABEL[key]+'<i hidden></i></button>').join('')}
         </div>
+        <p class="wd-instruction"></p>
         <div class="wd-grid"></div>
         <details class="wd-how">
           <summary>How do I earn XP?</summary>
@@ -153,6 +154,7 @@ export function openWardrobe(onClose?: () => void) {
         </details>
         <button class="btn green" data-act="close">Done</button>
       </div>
+      <div class="wd-feedback" hidden><span role="status"></span><button type="button" data-act="undo-equip">Undo</button></div>
     </div>`);
 
   const renderLevel = () => {
@@ -253,7 +255,7 @@ export function openWardrobe(onClose?: () => void) {
   let preview: CosmeticItem | undefined;
   let form = 0;
   const note = node.querySelector<HTMLElement>('.wd-note')!;
-  const defaultNote = 'Tap an item to try it. Equip saves your choice.';
+  const defaultNote = 'Tap an unlocked item to equip instantly. Locked items are preview only.';
   const renderStage = () => {
     const c = COLORS[color];
     const cos = equipped();
@@ -282,9 +284,9 @@ export function openWardrobe(onClose?: () => void) {
     const growth = item.kind === 'hat' ? evolution(item.id) : undefined;
     const open = isUnlocked(item, level(), journeyDays());
     const equippedNow = item.kind !== 'emote' && (cos[item.kind] ?? 'none') === item.id;
-    const status = !open ? '🔒 ' + unlockLabel(item) : equippedNow ? 'Equipped' : 'Unlocked';
+    const status = !open ? '🔒 Preview only · ' + unlockLabel(item) : equippedNow ? '✓ Equipped' : 'Preview';
     note.innerHTML = `<strong>${esc(item.kind === 'emote' ? item.id : item.name)}</strong> · ${item.id === 'none' ? '' : rarity(item) + ' · '}${status}
-      ${isFx(item.kind)?'<br>Synced on your next match · Preview only until equipped.':''}
+      ${isFx(item.kind) && equippedNow ? '<br>Synced on your next match.' : ''}
       ${(item.kind === 'trail' || item.kind === 'aura') && item.id !== 'none' ? '<br>Equipping enables this effect for all pawns on this device.' : ''}
       ${mythicDance(dance) ? '<br>Enable Glow aura and Star trails in Collection book for matching effects.' : ''}
       ${item.id === 'cloud' ? '<br>Storms when a wall lengthens your route.' : ''}
@@ -298,8 +300,7 @@ export function openWardrobe(onClose?: () => void) {
         ${growth ? '<button data-act="form">Next form</button>' : ''}
         ${item.id === 'cloud' || item.id === 'sleepy' ? '<button data-act="react">React</button>' : ''}
         <button data-act="repeat">Replay</button>
-        ${item.kind === 'emote' ? '' : `<button data-act="equip" ${!open || equippedNow ? 'disabled' : ''}>${item.id === 'none' ? 'Remove' : 'Equip'}</button>`}
-        <button data-act="restore">Cancel</button>
+        <button data-act="restore">Back to outfit</button>
       </span>`;
   };
 
@@ -313,6 +314,36 @@ export function openWardrobe(onClose?: () => void) {
     });
   };
 
+  const tileState = (i: CosmeticItem, cos: ReturnType<typeof equipped>, lv: number, days: number) => {
+    const open = isUnlocked(i, lv, days);
+    const on = i.kind !== 'emote' && (cos[i.kind] ?? 'none') === i.id;
+    const trying = preview?.kind === i.kind && preview.id === i.id && !on;
+    const name = i.kind === 'emote' ? `Emote ${i.id}` : i.name;
+    const action = open && !on && i.kind !== 'emote' ? 'Equip' : 'Preview';
+    const aria = `${action} ${name}${on ? ', equipped' : open ? '' : `, locked, ${unlockLabel(i)}`}`;
+    return { open, on, trying, aria };
+  };
+  const equippedLabel = (i: CosmeticItem) => `✓ ${i.id === 'none' ? 'Active' : 'Equipped'}`;
+  const refreshGridSelection = () => {
+    const cos = equipped(), lv = level(), days = journeyDays();
+    const items = new Map(listFor(tab).map(i => [i.id, i]));
+    node.querySelectorAll<HTMLButtonElement>('.wd-tile').forEach(tile => {
+      const i = items.get(tile.dataset.id!);
+      if (!i) return;
+      const { on, trying, aria } = tileState(i, cos, lv, days);
+      tile.classList.toggle('on', on);
+      tile.classList.toggle('previewing', trying);
+      tile.setAttribute('aria-pressed', String(on));
+      tile.setAttribute('aria-label', aria);
+      const badge = tile.querySelector('.wd-equipped');
+      if (on && !badge) {
+        const label = el('<span class="wd-equipped"></span>');
+        label.textContent = equippedLabel(i);
+        tile.appendChild(label);
+      } else if (!on) badge?.remove();
+    });
+  };
+
   const renderGrid = () => {
     const lv = level();
     const days = journeyDays();
@@ -323,15 +354,16 @@ export function openWardrobe(onClose?: () => void) {
       (!group || group.ids.includes(i.id)) && (!tier.value || rarity(i) === tier.value) &&
       (unlockFilter.selectedIndex === 0 || isUnlocked(i, lv, days) === (unlockFilter.selectedIndex === 1)));
     const c = COLORS[color];
+    node.querySelector('.wd-instruction')!.textContent = tab === 'emote' ? 'Tap an emote to preview it.' : 'Tap to equip · Locked items preview only';
     node.querySelector('.wd-grid')!.className = `wd-grid ${tab}`;
     node.querySelector('.wd-grid')!.innerHTML = list.map((i) => {
-      const open = isUnlocked(i, lv, days);
-      const on = i.kind !== 'emote' && (cos[i.kind] ?? 'none') === i.id;
+      const { open, on, trying, aria } = tileState(i, cos, lv, days);
       const label = i.kind === 'emote' ? (open ? 'Unlocked' : '') : esc(i.name);
-      return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${isFresh(i) ? 'fresh' : ''}"
-          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="Try ${esc(i.kind === 'emote' ? `Emote ${i.id}` : i.name)}${open ? '' : `, unlocks at ${unlockLabel(i)}`}">
+      return `<button class="wd-tile ${open ? '' : 'locked'} ${on ? 'on' : ''} ${trying ? 'previewing' : ''} ${isFresh(i) ? 'fresh' : ''}"
+          data-id="${esc(i.id)}" aria-pressed="${on}" aria-label="${esc(aria)}">
         <span class="wd-art">${itemArt(i, c)}</span>
         <span class="wd-name">${open ? label : i.journeyDays === undefined ? `🔒 Lv ${i.level}` : `🔒 ${i.journeyDays} Journey days`}</span>
+        ${on ? `<span class="wd-equipped">${equippedLabel(i)}</span>` : ''}
         ${isFresh(i) ? '<span class="wd-new">NEW</span>' : ''}
       </button>`;
     }).join('') || '<div class="wd-empty">No matches in this tab. <button data-reset>Clear filters</button></div>';
@@ -342,8 +374,33 @@ export function openWardrobe(onClose?: () => void) {
 
   let saving = false;
   let closePending = false;
+  let lastUndo: { change: EquipChange; effect?: 'trails' | 'aura' } | undefined;
+  let feedbackTimer = 0;
+  const feedback = node.querySelector<HTMLElement>('.wd-feedback')!;
+  const undoButton = feedback.querySelector<HTMLButtonElement>('[data-act=undo-equip]')!;
+  const clearFeedback = () => {
+    window.clearTimeout(feedbackTimer);
+    feedback.hidden = true;
+    lastUndo = undefined;
+  };
+  const showFeedback = (message: string, undo?: typeof lastUndo) => {
+    window.clearTimeout(feedbackTimer);
+    lastUndo = undo;
+    feedback.querySelector('[role=status]')!.textContent = message;
+    undoButton.hidden = !undo;
+    feedback.hidden = false;
+    feedbackTimer = window.setTimeout(clearFeedback, 9000);
+  };
+  // Let keyboard users keep the Undo button while it is focused.
+  undoButton.addEventListener('focus', () => window.clearTimeout(feedbackTimer));
+  undoButton.addEventListener('blur', () => {
+    window.clearTimeout(feedbackTimer);
+    if (!feedback.hidden) feedbackTimer = window.setTimeout(clearFeedback, 9000);
+  });
+  const focusTile = (id: string) => node.querySelector<HTMLButtonElement>(`[data-id="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
   const close = () => {
     if (saving) { closePending = true; return; }
+    clearFeedback();
     void markSeen(tab).catch(() => { /* storage unavailable */ });
     node.remove();
     document.removeEventListener('keydown', onKey);
@@ -358,6 +415,8 @@ export function openWardrobe(onClose?: () => void) {
     const input = e.target as HTMLInputElement;
     const key = input.dataset.effect;
     if (key === 'trails' || key === 'aura') {
+      if (lastUndo?.effect === key) lastUndo.effect = undefined;
+      locker = readLocker();
       locker[key] = input.checked;
       persist();
     } else if (input.matches('select')) {
@@ -389,6 +448,7 @@ export function openWardrobe(onClose?: () => void) {
       const slot = locker.slots[Number(t.dataset.wear)];
       if (slot) {
         saving = true;
+        clearFeedback();
         try {
           await wearOutfit(slot);
           preview = undefined;
@@ -410,35 +470,44 @@ export function openWardrobe(onClose?: () => void) {
       note.querySelector<HTMLButtonElement>(`[data-form="${form}"]`)?.focus({ preventScroll: true });
       return;
     }
-    if (preview && act) {
-      if (act === 'equip' && preview.kind !== 'emote' && isUnlocked(preview, level(), journeyDays())) {
-        const item = preview;
-        saving = true;
-        try {
-          if (!await equip(item)) { toast('This item is still locked.'); return; }
-          if (item.id !== 'none' && (item.kind === 'trail' || item.kind === 'aura')) {
-            locker[item.kind === 'trail' ? 'trails' : 'aura'] = true;
-            persist();
-            renderBook();
-          }
-          sfx.select();
-          buzz(15);
-          track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level() });
-          const savedName = item.id === 'none' ? `${KIND_LABEL[item.kind]} removed` : `Equipped ${item.name} ✨`;
+    if (act === 'undo-equip' && lastUndo) {
+      const undo = lastUndo;
+      saving = true;
+      clearFeedback();
+      try {
+        if (!await undoEquip(undo.change)) {
           preview = undefined;
           form = 0;
-          renderGrid();
-          renderStage();
-          note.textContent = savedName;
-        } catch { toast('Unable to save this item. Try again.'); }
-        finally {
-          saving = false;
-          if (closePending) close();
+          renderAll();
+          toast('Your outfit changed. Choose the item again to restore it.');
+          return;
         }
-        return;
-      } else if (act === 'restore') {
+        if (undo.effect) {
+          locker = readLocker();
+          locker[undo.effect] = false;
+          persist();
+        }
         preview = undefined;
         form = 0;
+        renderStage();
+        renderBook();
+        if (tab === undo.change.kind) refreshGridSelection();
+        else renderGrid();
+        track('cosmetic_equipped', { kind: undo.change.kind, item: undo.change.before, level: level(), from: 'undo' });
+        showFeedback('✓ Previous item restored');
+        if (tab === undo.change.kind) focusTile(undo.change.before);
+      } catch { toast('Unable to undo. Try choosing the item again.'); }
+      finally {
+        saving = false;
+        if (closePending) close();
+      }
+      return;
+    }
+    if (preview && act) {
+      if (act === 'restore') {
+        preview = undefined;
+        form = 0;
+        refreshGridSelection();
       } else if (act === 'form') form = (form + 1) % stages.length;
       else if (act === 'react') form = 1 - form;
       else if (act === 'repeat' && preview.kind === 'emote') sfx.emote();
@@ -469,14 +538,63 @@ export function openWardrobe(onClose?: () => void) {
     }
     const tile = t.closest<HTMLElement>('.wd-tile');
     if (!tile) return;
-    const list = listFor(tab);
-    const item = list.find((i) => i.id === tile.dataset.id)!;
+    const item = listFor(tab).find(i => i.id === tile.dataset.id);
+    if (!item) return;
     preview = item;
     form = 0;
-    if (item.kind === 'emote') sfx.emote();
-    else sfx.click();
-    renderStage();
-    node.querySelector('.wd-stage')!.scrollIntoView({ block: 'start' });
+    if (item.kind === 'emote' || !isUnlocked(item, level(), journeyDays())) {
+      if (item.kind === 'emote') sfx.emote();
+      else sfx.click();
+      renderStage();
+      refreshGridSelection();
+      focusTile(item.id);
+      node.querySelector('.wd-stage')!.scrollIntoView({ block: 'start' });
+      return;
+    }
+    saving = true;
+    try {
+      const result = await equipWithUndo(item);
+      if (result.status === 'locked') {
+        renderStage();
+        renderGrid();
+        toast('This item is still locked.');
+        return;
+      }
+      if (result.status === 'equipped') {
+        let effect: 'trails' | 'aura' | undefined;
+        if (item.id !== 'none' && (item.kind === 'trail' || item.kind === 'aura')) {
+          locker = readLocker();
+          const flag = item.kind === 'trail' ? 'trails' : 'aura';
+          if (!locker[flag]) {
+            locker[flag] = true;
+            effect = flag;
+            persist();
+            renderBook();
+          }
+        }
+        sfx.select();
+        buzz(15);
+        track('cosmetic_equipped', { kind: item.kind, item: item.id, level: level(), from: 'one_tap' });
+        showFeedback(item.id === 'none' ? `✓ ${KIND_LABEL[item.kind]} removed` : `✓ ${item.name} equipped`,
+          { change: result.change, effect });
+      } else {
+        // An already-equipped item can still be inspected/replayed without a write.
+        sfx.click();
+        node.querySelector('.wd-stage')!.scrollIntoView({ block: 'start' });
+      }
+      renderStage();
+      refreshGridSelection();
+      focusTile(item.id);
+    } catch {
+      preview = undefined;
+      renderStage();
+      refreshGridSelection();
+      toast('Unable to save this item. Try again.');
+    } finally {
+      saving = false;
+      if (closePending) close();
+    }
+
   });
   document.addEventListener('keydown', onKey);
   document.body.appendChild(node);

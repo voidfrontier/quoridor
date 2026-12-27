@@ -66,7 +66,7 @@ person property `name`.
 | `xp_gained` | Results card of a finished game that gave XP | match properties + `xp`, `level` (after), `leveled_up` |
 | `cosmetic_unlocked` | A level up unlocks an item (one event per item) | `kind` (hat, wall, emote), `item`, `level` |
 | `wardrobe_opened` | 👕 Wardrobe from the menu (XP chip or own pawn) | `level`, `new_items` (unlocked but not looked at) |
-| `cosmetic_equipped` | A hat or wall style is picked | `kind`, `item`, `level`, `from` (`unlock` when chosen with "Wear it" on the reveal) |
+| `cosmetic_equipped` | An equipped cosmetic changes (not a preview or tap on the already-equipped item) | `kind`, `item`, `level`, `from` (`one_tap` for wardrobe selection, `undo` for restoration, `unlock` for "Wear it" on the reveal) |
 
 Every event also carries `background` and `background_shown` (registered at startup and on change),
 so match length or retention can be broken down by background, plus `level` (XP level, see
