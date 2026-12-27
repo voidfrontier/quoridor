@@ -6,7 +6,7 @@ import { choreograph, jellyDance, danceTrack } from './dances';
 import { danceArt, isFantasy } from './dance-art';
 import { gsap } from 'gsap';
 import { Application, Container, Graphics, Text, Point, Rectangle, UPDATE_PRIORITY, type FederatedPointerEvent } from 'pixi.js';
-import { key } from '../../shared/team';
+import { teamHints, type TeamHint } from './team-hints';
 import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
 import { evolution, evolutionStage, wheelArt, wheelTilt, wheelY } from '../../shared/evolution';
@@ -682,6 +682,7 @@ export class BoardView {
     this.viewRotation = r;
     this.root.rotation = r;
     for (const p of this.pawns) { p.body.rotation = -r; p.shadow.rotation = -r; }
+    this.drawMarks(this.marks);
   }
 
   /** Hats and wall styles per seat. Pawns update now; walls use them when drawn. */
@@ -1500,7 +1501,7 @@ export class BoardView {
   private refresh(animateForms = false) {
     const s = this.state;
     if (!s || this.destroyed) return;
-    if (s.formation) this.drawMarks(this.marks);
+    this.drawMarks(this.marks);
     clearLayer(this.hints);
     this.legal = [];
     for (let i = 0; i < s.n; i++) {
@@ -1552,27 +1553,92 @@ export class BoardView {
 
   ping?: (target: Target) => void;
   private marks: Mark[] = [];
-  private markLayer = new Graphics();
+  private markLayer = new Container({ eventMode: 'none' });
+  private markShapes = this.markLayer.addChild(new Container());
+  private markBadges = this.markLayer.addChild(new Container());
+  private markNodes = new Map<string, { shape: Container; badge: Container; style: string }>();
+
+  private removeMark(id: string) {
+    const node = this.markNodes.get(id);
+    if (!node) return;
+    for (const part of [node.shape, node.badge]) {
+      killTweensDeep(part);
+      part.destroy({ children: true });
+    }
+    this.markNodes.delete(id);
+  }
+
+  private makeMark(hint: TeamHint, animate: boolean) {
+    const { target: t, seat, inner, number, badgeX, badgeY } = hint;
+    const color = SEAT_COLORS[seat];
+    const shape = this.markShapes.addChild(new Container());
+    const base = shape.addChild(new Graphics());
+    const halo = shape.addChild(new Graphics());
+    halo.visible = animate;
+    if (t.type === 'wall') {
+      // A translucent, dashed slot is a suggestion, not a solid placed wall.
+      const h = t.o === 'h';
+      const width = inner ? 8 : 17;
+      base.rotation = halo.rotation = h ? 0 : Math.PI / 2;
+      base.roundRect(-82, -width / 2, 164, width, 5)
+        .fill({ color: 0x241452, alpha: 0.55 })
+        .stroke({ color, width: 4 });
+      for (let d = -73; d < 73; d += 19) base.roundRect(d, -2.5, 10, 5, 2.5).fill(0xffffff);
+      halo.roundRect(-86, -12, 172, 24, 8).stroke({ color, width: 6, alpha: 0.8 });
+    } else {
+      const r = (t.type === 'pawn' ? 45 : 26) - (inner ? 10 : 0);
+      base.circle(0, 0, r).stroke({ color: 0x241452, width: 10 })
+        .circle(0, 0, r).stroke({ color, width: 6 });
+      if (t.type === 'move') base.circle(0, 0, 6).fill(color);
+      halo.circle(0, 0, r + 5).stroke({ color, width: 6, alpha: 0.8 });
+    }
+    // Two short waves on arrival. The static outline and badge never blink.
+    if (animate) {
+      gsap.fromTo(halo, { alpha: 0.95 }, { alpha: 0, duration: 0.8, repeat: 1, repeatDelay: 0.15, ease: 'sine.out',
+        onComplete: () => { halo.visible = false; } });
+      gsap.fromTo(halo.scale, { x: 1, y: 1 }, {
+        x: t.type === 'wall' ? 1.09 : 1.26, y: t.type === 'wall' ? 1.85 : 1.26,
+        duration: 0.8, repeat: 1, repeatDelay: 0.15, ease: 'sine.out',
+      });
+    }
+    const badge = this.markBadges.addChild(new Container());
+    const disc = badge.addChild(new Graphics().circle(0, 3, 23).fill(0x241452)
+      .circle(0, 0, 23).fill(0x241452).stroke({ color: 0xffffff, width: 3 })
+      .circle(0, 0, 18.5).stroke({ color, width: 4 }));
+    disc.position.set(badgeX, badgeY);
+    const label = disc.addChild(new Text({ text: String(number), style: { fontSize: 28, fill: 0xffffff, fontWeight: 'bold' } }));
+    label.anchor.set(0.5);
+    return { shape, badge };
+  }
+
   drawMarks(marks: Mark[]) {
     this.marks = marks;
-    const g = this.markLayer.clear(), s = this.state;
-    if (!s?.formation || s.winner !== null) return;
-    const seen = new Set<string>();
-    for (const { target: t, seat } of marks) {
-      const id = key(t), inner = seen.has(id);
-      seen.add(id);
-      const color = SEAT_COLORS[seat];
-      if (t.type === 'wall') {
-        const h = t.o === 'h', x = cellX(t.x + 1) - G / 2, y = cellX(t.y + 1) - G / 2;
-        const width = inner ? 6 : 15;
-        g.roundRect(x - (h ? 82 : width / 2), y - (h ? width / 2 : 82), h ? 164 : width, h ? width : 164, 4).fill({ color, alpha: .84 }).stroke({ width: 2, color: 0xffffff });
-      } else {
-        const pos = t.type === 'pawn' ? s.pawns[t.seat] : t;
-        const x = cellCenter(pos.x), y = cellCenter(pos.y);
-        const r = (t.type === 'pawn' ? 45 : 25) - (inner ? 9 : 0);
-        g.circle(x, y, r).stroke({ color: 0x211645, width: 10 }).circle(x, y, r).stroke({ color, width: 7 });
-        if (t.type === 'move') g.circle(x, y, 6).fill(color);
+    const s = this.state;
+    if (this.destroyed) return;
+    const hints = s?.formation && s.winner === null ? teamHints(marks, s.pawns) : [];
+    const ids = new Set(hints.map(h => h.id));
+    for (const id of this.markNodes.keys()) if (!ids.has(id)) this.removeMark(id);
+    let index = 0;
+    for (const hint of hints) {
+      const t = hint.target;
+      const pos = t.type === 'pawn' ? s!.pawns[t.seat] : t;
+      if (!pos) continue;
+      const x = t.type === 'wall' ? cellX(pos.x + 1) - G / 2 : cellCenter(pos.x);
+      const y = t.type === 'wall' ? cellX(pos.y + 1) - G / 2 : cellCenter(pos.y);
+      const style = [hint.number, hint.inner, hint.badgeX, hint.badgeY].join('/');
+      let node = this.markNodes.get(hint.id);
+      if (node?.style !== style) {
+        const fresh = !node;
+        this.removeMark(hint.id);
+        node = { ...this.makeMark(hint, fresh && !this.reducedMotion.matches), style };
+        this.markNodes.set(hint.id, node);
       }
+      node.shape.position.set(x, y);
+      node.badge.position.set(x, y);
+      node.badge.rotation = -this.viewRotation;
+      // Keep the nested target outline above its outer one even after rebuilding a badge.
+      this.markShapes.setChildIndex(node.shape, index);
+      this.markBadges.setChildIndex(node.badge, index++);
     }
   }
 

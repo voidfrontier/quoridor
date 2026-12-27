@@ -850,7 +850,7 @@ export class GameScreen {
       }
       this.s.mark?.(target);
     } : undefined;
-    if (on) toast('Tap a square, pawn or wall gap. Repeat to remove.');
+    if (on) toast('Tap a square, pawn or wall gap. Hints are numbered; repeat to remove.');
   }
 
   private get gameMenu() { return this.q<HTMLDialogElement>('.game-menu'); }
