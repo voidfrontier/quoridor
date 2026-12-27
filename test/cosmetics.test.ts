@@ -23,22 +23,31 @@ describe('levels', () => {
 });
 
 describe('unlock ladder', () => {
-  it('unlocks something at every level from 2 to the top, with three rewards only at 20, 25, 30 and 47', () => {
+  it('keeps every XP level populated and pins levels with more than two rewards', () => {
+    const bundles: Record<number, string[]> = {
+      4: ['bunny-ears', 'candy', 'jelly'],
+      5: ['mochi-egg', 'pudding', 'shades'],
+      6: ['bib', 'scarf', '😎'],
+      8: ['cat', 'dango', 'feather'],
+      9: ['eggshell', 'flip', '🤔'],
+      10: ['bricks', 'jellypal', 'love'],
+      12: ['loaf', 'pixel-eyes', '😭'],
+      15: ['dust', 'mochi-baby', 'paws', '💀'],
+      20: ['gojo', 'volt', '👀'],
+      25: ['echo', 'mochi-bow', 'sukuna', '💯'],
+      30: ['dragon', 'flame', 'geto'],
+      35: ['kitsune', 'mochi-angel', 'saturn', 'teddy'],
+      37: ['blossoms', 'phase', 'shortcake'],
+      47: ['adaptation', 'aurora', 'cotton', 'wisp'],
+      48: ['butterfly', 'hearts', 'prism'],
+      49: ['grove', 'princess', 'worldtree'],
+      50: ['dream-dragon', 'eclipse', 'genesis', 'mochi-crown'],
+    };
     for (let lv = 2; lv <= MAX_UNLOCK_LEVEL; lv++) {
-      const n = ALL_ITEMS.filter((i) => i.level === lv).length;
-      expect(n, `level ${lv}`).toBeGreaterThanOrEqual(1);
-      if (lv === 20 || lv === 25) {
-        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
-          .toEqual(lv === 20 ? ['gojo', 'volt', '👀'] : ['echo', 'sukuna', '💯']);
-      } else if (lv === 30) {
-        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
-          .toEqual(['dragon', 'flame', 'geto']);
-      } else if (lv === 47) {
-        expect(ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort())
-          .toEqual(['adaptation', 'aurora', 'wisp']);
-      } else {
-        expect(n, `level ${lv}`).toBeLessThanOrEqual(2);
-      }
+      const ids = ALL_ITEMS.filter(i => i.level === lv).map(i => i.id).sort();
+      expect(ids.length, 'level ' + lv).toBeGreaterThanOrEqual(1);
+      if (bundles[lv]) expect(ids).toEqual(bundles[lv]);
+      else expect(ids.length).toBeLessThanOrEqual(2);
     }
   });
   it('gives everyone a choice of victory dance from the start', () => {
@@ -52,8 +61,8 @@ describe('unlock ladder', () => {
     expect(unlockedEmotes(MAX_UNLOCK_LEVEL)).toEqual([...UNLOCK_EMOTES]);
   });
   it('lists what a level up brings', () => {
-    expect(unlocksBetween(1, 2).map((i) => i.id)).toEqual(['party']);
-    expect(unlocksBetween(3, 5).map((i) => i.id).sort()).toEqual(['candy', 'jelly', 'shades']);
+    expect(unlocksBetween(1, 2).map((i) => i.id)).toEqual(['party', 'strawberry']);
+    expect(unlocksBetween(3, 5).map((i) => i.id).sort()).toEqual(['bunny-ears', 'candy', 'jelly', 'mochi-egg', 'pudding', 'shades']);
     expect(unlocksBetween(4, 4)).toEqual([]);
     expect(nextUnlock(1)?.id).toBe('party');
     expect(nextUnlock(MAX_UNLOCK_LEVEL)).toBeNull();
@@ -140,7 +149,7 @@ describe('Fantasy collections', () => {
     expect(Object.fromEntries(rewards.map(item => [item.id, item.level]))).toEqual({
       magma: 29, dragon: 30, awakening: 31, universe: 32, galaxy: 33, supernova: 34,
       kitsune: 35, sakura: 36, blossoms: 37,
-      lava: 29, flame: 30, geto: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37,
+      lava: 29, flame: 30, geto: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37, teddy: 35, 'mochi-angel': 35, shortcake: 37,
     });
   });
 });

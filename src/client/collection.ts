@@ -1,3 +1,4 @@
+import { mochiHats } from '../shared/kawaii';
 import { evolution } from '../shared/evolution';
 import { ALL_ITEMS, JOURNEY_COSMETICS, mythicDance, cleanCosmetics, type CosmeticItem, type Cosmetics, isUnlocked } from '../shared/cosmetics';
 
@@ -12,6 +13,10 @@ export const collections = [
   { name: 'Mythic Dances', ids: ['prism', 'grove', 'eclipse'] },
   { name: 'Magical Evolution', ids: ['adaptation', 'butterfly', 'worldtree', 'genesis'] },
   { name: 'Yuta Okkotsu', ids: ['yuta-hair', 'yuta-eyes', 'yuta-uniform', 'yuta-katana'] },
+  { name: 'Strawberry Baby', ids: ['strawberry', 'blush', 'scarf', 'pudding', 'dango'] },
+  { name: 'Sleepy Bunny', ids: ['moon-bunny', 'feather', 'stars', 'cloak', 'cotton'] },
+  { name: 'Magical Princess', ids: ['shortcake', 'princess', 'cherub', 'ribbon', 'bubblegum', 'dream-dragon', 'hearts'] },
+  { name: 'Mochi Bunny', ids: mochiHats.map(h => h.id) },
   { name: 'Starlight Traveler', ids: JOURNEY_COSMETICS.map(i => i.id) },
 ];
 

@@ -85,11 +85,11 @@ describe('Wardrobe catalog contracts', () => {
   });
   it('pins the original codes so a reordered mapping cannot silently change old looks', () => {
     const values = [
-      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto'],
-      ['volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
-      ['rainbow', 'dust', 'echo'],
+      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum'],
+      ['volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red', 'love', 'ribbon'],
+      ['rainbow', 'dust', 'echo', 'paws', 'cotton'],
       ['portal', 'phase'],
-      ['nova', 'aurora'],
+      ['nova', 'aurora', 'hearts'],
     ];
     const keys = ['skin', 'aura', 'trail', 'spawn', 'victory'];
     expect(fxSlots).toEqual(keys);

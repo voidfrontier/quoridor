@@ -1,3 +1,4 @@
+import { kawaiiHats, candyWall, mochiHats } from './kawaii';
 // Unlockable cosmetics: pawn hats, wall styles, victory dances and extra emotes, earned with XP.
 //
 // Everything here is shared: the browser draws the art and keeps the XP, the Room
@@ -104,6 +105,7 @@ export function blossom(x: number, y: number, radius: number): Shape[] {
 }
 
 const HAT_ART: Record<string, Shape[]> = {
+  ...kawaiiHats,
   'yuta-hair': [
     { k: 'path', d: 'M-25 -3 L-30 -15 L-33 -13 Q-32 -24 -25 -31 Q-17 -42 -6 -39 Q3 -49 20 -39 Q28 -35 30 -25 L35 -18 L30 -19 L31 -12 L27 -14 L24 -5 Q24 -21 15 -28 Q18 -21 14 -16 Q14 -28 6 -30 Q9 -23 4 -12 Q5 -27 -2 -29 L-9 -24 L-8 -28 Q-18 -25 -20 -12 L-21 -20 Z', fill: '#192334', ...O },
     { k: 'path', d: 'M-29 -20 Q-23 -38 -8 -37 L-4 -33 Q-17 -35 -29 -20 M-4 -38 Q9 -47 23 -33 L16 -35 L23 -29 Q9 -36 4 -33 Z', fill: '#34465a' },
@@ -230,6 +232,8 @@ const range = (from: number, to: number, step: number) => {
 };
 
 const WALL_ART: Record<string, Shape[]> = {
+  dango: [body(), ...candyWall(false)],
+  'candy-kingdom': [body(), ...candyWall(true)],
   classic: [body(), shine],
   galaxy: [
     body(),
@@ -328,6 +332,12 @@ export const effects: CosmeticItem[] = [
   {kind:'spawn', id:'phase',name:'Dissolve',level:37},
   {kind:'victory', id:'nova',name:'Nova Burst',level:34},
   {kind:'victory', id:'aurora',name:'Aurora',level:47},
+  { kind: 'aura', id: 'love', name: 'Love Bubbles', level: 10 },
+  { kind: 'trail', id: 'paws', name: 'Paw Prints', level: 15 },
+  { kind: 'aura', id: 'ribbon', name: 'Magical Ribbon', level: 41 },
+  { kind: 'skin', id: 'bubblegum', name: 'Bubblegum', level: 43 },
+  { kind: 'trail', id: 'cotton', name: 'Cotton Candy', level: 47 },
+  { kind: 'victory', id: 'hearts', name: 'Heart Explosion', level: 48 },
 ];
 
 export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effects {
@@ -341,11 +351,11 @@ export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effec
 
 // Version 1: one digit per slot. Append only, never reorder or reuse a code.
 const wireEffects = {
-  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto'],
-  aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red'],
-  trail: ['', 'rainbow', 'dust', 'echo'],
+  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum'],
+  aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red', 'love', 'ribbon'],
+  trail: ['', 'rainbow', 'dust', 'echo', 'paws', 'cotton'],
   spawn: ['', 'portal', 'phase'],
-  victory: ['', 'nova', 'aurora'],
+  victory: ['', 'nova', 'aurora', 'hearts'],
 } satisfies Record<FxSlot, string[]>;
 
 export function encodeEffects(look: Effects): string {
@@ -387,6 +397,13 @@ export const HATS: CosmeticItem[] = [
   { kind: 'hat', id: 'prism-tiara', name: 'Prism Tiara', level: 28 },
   { kind: 'hat', id: 'genesis', name: 'Cosmic Genesis', level: 50 },
   { kind: 'hat', id: 'starlight-crown', name: 'Starlight Crown', level: 1, journeyDays: 30 },
+  { kind: 'hat', id: 'strawberry', name: 'Strawberry Hat', level: 2 },
+  { kind: 'hat', id: 'bunny-ears', name: 'Bunny Ears', level: 4 },
+  { kind: 'hat', id: 'eggshell', name: 'Eggshell', level: 9 },
+  { kind: 'hat', id: 'loaf', name: 'Bread Loaf', level: 12 },
+  { kind: 'hat', id: 'shortcake', name: 'Royal Shortcake', level: 37 },
+  { kind: 'hat', id: 'moon-bunny', name: 'Moon Bunny', level: 45 },
+  ...mochiHats,
 ];
 
 export const WALLS: CosmeticItem[] = [
@@ -401,6 +418,8 @@ export const WALLS: CosmeticItem[] = [
   { kind: 'wall', id: 'magma', name: 'Magma Scale', level: 29 },
   { kind: 'wall', id: 'galaxy', name: 'Galaxy Rift', level: 33 },
   { kind: 'wall', id: 'sakura', name: 'Sakura Wood', level: 36 },
+  { kind: 'wall', id: 'dango', name: 'Dango Wall', level: 8 },
+  { kind: 'wall', id: 'candy-kingdom', name: 'Candy Kingdom', level: 44 },
 ];
 
 /**

@@ -264,7 +264,7 @@ export class PawnSprite {
     if (key === this.wearId) return;
     this.wearId = key;
     const col = SEAT_COLORS[this.seat];
-    this.leftWing.visible = look.wings !== 'yuta-katana';
+    this.leftWing.visible = look.wings !== 'yuta-katana' && look.wings !== 'teddy';
     this.leftWing.clear();
     if (this.leftWing.visible) drawShapes(this.leftWing, accessoryArt(look.wings), col);
     drawShapes(this.rightWing.clear(), accessoryArt(look.wings), col);
@@ -278,7 +278,7 @@ export class PawnSprite {
 
   animateWear(t: number, motion: boolean, aura = true) {
     for (const { art, part } of this.decorations) {
-      art.visible = part.layer !== 'backEffect' || aura;
+      art.visible = aura || (part.layer !== 'backEffect' && !part.aura);
       const time = motion ? t : 0;
       switch (part.motion) {
         case 'spin': art.rotation = time * 1.6; break;
@@ -1184,13 +1184,14 @@ export class BoardView {
     if (!this.reducedMotion.matches) for (const pawn of this.pawns) {
       const victory = this.looks[pawn.seat]?.victory;
       if (!victory || (pawn !== p && !(this.state?.formation && won(this.state, pawn.seat)))) continue;
-      const nova = victory === 'nova';
+      const hearts = victory === 'hearts';
+      const nova = victory === 'nova' || hearts;
       for (let i = 0; i < 24; i++) {
         const angle = i * Math.PI / 12;
         this.fx.spawn({ x: pawn.root.x + (nova ? 0 : (i - 12) * 6), y: pawn.root.y,
           vx: Math.cos(angle) * (nova ? 160 : 35), vy: nova ? Math.sin(angle) * 160 : -120 - i * 4,
-          size: 16, life: 1.1, gravity: 80, spin: 3, shape: nova ? 'star' : 'rect',
-          color: nova ? 0xffdc50 : hex(rainbow[i % rainbow.length]) });
+          size: 16, life: 1.1, gravity: 80, spin: 3, shape: hearts && i % 3 ? 'heart' : nova ? 'star' : 'rect',
+          color: hearts ? (i % 2 ? 0xff81a8 : 0xf74d76) : nova ? 0xffdc50 : hex(rainbow[i % rainbow.length]) });
       }
     }
     // Everyone else is a bit gutted.
@@ -1794,7 +1795,12 @@ export class BoardView {
       if (animate && this.effects.trails && p.moving && t >= p.nextTrail) {
         p.nextTrail = t + 0.045;
         const trail = look?.trail;
-        if (trail) {
+        if (trail === 'paws' || trail === 'cotton') {
+          const paw = trail === 'paws';
+          this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: paw ? 0 : -18, gravity: 0,
+            shape: paw ? 'paw' : 'cloud', size: paw ? 18 : 24, life: 0.45,
+            color: paw ? 0xff81a8 : [0xff81a8, 0xc9a2ff, 0x70e3bc, 0xfff5df][p.trailIndex++ % 4] });
+        } else if (trail) {
           const echo = trail === 'echo';
           this.trails.spawn({ x: p.root.x, y: p.root.y, vx: 0, vy: echo ? 0 : -18, gravity: 0,
             shape: echo ? 'circle' : 'star', size: echo ? 48 : 14, opacity: echo ? 0.26 : 1, spin: 3, life: 0.36,

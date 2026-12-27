@@ -38,7 +38,7 @@ describe('Wardrobe layers', () => {
   it('keeps the catalog counts and art for each accessory slot', () => {
     for (const slot of slots) {
       const items = accessories.filter(i => i.kind === slot);
-      expect(items.filter(i => i.journeyDays === undefined)).toHaveLength({ outfit: 4, face: 6, wings: 6, pet: 5 }[slot]);
+      expect(items.filter(i => i.journeyDays === undefined)).toHaveLength({ outfit: 6, face: 7, wings: 8, pet: 8 }[slot]);
       expect(items.filter(i => i.journeyDays !== undefined)).toHaveLength(slot === 'wings' || slot === 'pet' ? 1 : 0);
       for (const item of items) expect(accessoryArt(item.id).length).toBeGreaterThan(0);
     }

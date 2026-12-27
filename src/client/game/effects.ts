@@ -1,3 +1,4 @@
+import { loveBubbles, ribbonBack, ribbonFront, bubblegum, heartBurst, candyTrail } from '../../shared/kawaii';
 import { geto, portraitFor } from './sorcerers';
 import type { Cosmetics, Shape, FxSlot } from '../../shared/cosmetics';
 import type { Layer } from './rig';
@@ -5,6 +6,7 @@ import type { Layer } from './rig';
 export type Motion = 'spectrum' | 'pulse' | 'spin' | 'rise' | 'flicker' | 'drift' | 'still';
 export interface Accent {
   layer: Layer;
+  aura?: boolean;
   motion: Motion;
   shapes: Shape[];
 }
@@ -75,6 +77,12 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
     add('head', 'pulse', star(-24, -52, 6), star(24, -52, 6));
     add('head', 'spectrum', star(0, -64, 7));
   }
+  if (c.skin === 'bubblegum') add('skin', 'still', ...bubblegum);
+  if (c.aura === 'love') add('backEffect', 'rise', ...loveBubbles);
+  if (c.aura === 'ribbon') {
+    add('backEffect', 'pulse', ribbonBack);
+    parts.push({ layer: 'effect', motion: 'pulse', shapes: ribbonFront, aura: true });
+  }
   if (c.skin === 'galaxy-skin') {
     add('skin', 'still', dot(0, -5, 24, '#421984', 0.44), oval(0, -4, 24, 23, '#ddaaff', 1, 0.65));
     add('pattern', 'pulse', star(-20, -7, 4), star(14, 10, 4, ice), star(5, -27, 3), dot(-10, 12, 2, white));
@@ -136,7 +144,9 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
   }
   if (c.aura === 'glitch')
     add('backEffect', 'flicker', ...rainbow.map((v, i) => strip(i % 2 ? -38 : 18, -24 + i * 8, 21, v)));
-  if (preview === 'trail' && c.trail)
+  if (preview === 'trail' && (c.trail === 'paws' || c.trail === 'cotton'))
+    add('backEffect', 'rise', ...candyTrail(c.trail === 'paws'));
+  else if (preview === 'trail' && c.trail)
     add(
       'backEffect',
       'rise',
@@ -154,7 +164,8 @@ export function accents(c: Partial<Cosmetics>, preview?: FxSlot) {
         ? [oval(0, 23, 37, 9, ice, 4), oval(0, 23, 31, 6, '#9956ff')]
         : rainbow.map((v, i) => strip(-20 + i * 6, 21 - i * 8, 16, v))),
     );
-  if (preview === 'victory' && c.victory)
+  if (preview === 'victory' && c.victory === 'hearts') add('effect', 'pulse', ...heartBurst);
+  else if (preview === 'victory' && c.victory)
     add(
       'effect',
       'spin',

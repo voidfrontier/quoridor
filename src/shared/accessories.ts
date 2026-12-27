@@ -1,3 +1,4 @@
+import { kawaiiAccessories } from './kawaii';
 import type { CosmeticItem, Shape } from './cosmetics';
 
 export const slots = ['outfit', 'wings', 'face', 'pet'] as const;
@@ -28,6 +29,14 @@ export const accessories: CosmeticItem[] = [
   { kind:'pet', id:'luna-pet',name:'Luna',level:36 },
   { kind: 'pet', id: 'starlight-pal', name: 'Starlight Pal', level: 1, journeyDays: 7 },
   { kind: 'wings', id: 'starlight-wings', name: 'Starlight Wings', level: 1, journeyDays: 14 },
+  { kind: 'face', id: 'bandage', name: 'Heart Bandage', level: 3 },
+  { kind: 'pet', id: 'pudding', name: 'Pudding Pal', level: 5 },
+  { kind: 'outfit', id: 'bib', name: 'Baby Bib', level: 6 },
+  { kind: 'wings', id: 'teddy', name: 'Teddy Backpack', level: 35 },
+  { kind: 'pet', id: 'mochicorn', name: 'Mochicorn', level: 39 },
+  { kind: 'wings', id: 'cherub', name: 'Cherub Wings', level: 46 },
+  { kind: 'outfit', id: 'princess', name: 'Princess Mochi', level: 49 },
+  { kind: 'pet', id: 'dream-dragon', name: 'Dreamy Dragon', level: 50 },
 ];
 
 /** With no progression arguments this validates catalog IDs for wire/storage, not entitlement. */
@@ -69,6 +78,7 @@ const gold = '#ffcb44', pink = '#ff5179', mint = '#5bf3cf';
 
 // Wings use one half, mirrored by both renderers. Keep all art inside the cell.
 const art: Record<string, Shape[]> = {
+  ...kawaiiAccessories,
   'yuta-uniform': [
     path('M-25 1 Q0 9 25 1 Q23 21 0 23 Q-22 21 -25 1 Z', '#f6f7ff'),
     path('M-24 5 L-18 6 L-2 22 L-10 20 Z', '#293349'),

@@ -81,7 +81,7 @@ export function pawnSvg(color: string, hat: string | undefined, opts: { wear?: A
   const art = bodyArt(color);
   const hatClass = hat === 'dragon' ? 'dragon-idle' : evolution(hat)?.forms ? `evolving ${hat}` : '';
   const content: Partial<Record<Layer, string>> = {
-    wings: wear?.wings === 'yuta-katana' ? wings : wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : '',
+    wings: wear?.wings === 'yuta-katana' || wear?.wings === 'teddy' ? wings : wings ? `<g class="wd-wings">${wings}<g transform="scale(-1 1)">${wings}</g></g>` : '',
     face: wear?.face === 'yuta-eyes' ? '' : character ? shapesSvg([...character.eyes, ...character.smile], color) : faceSvg(),
     outfit: shapesSvg(accessoryArt(wear?.outfit), color),
     faceAccessory: shapesSvg(accessoryArt(wear?.face), color),
