@@ -535,26 +535,44 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 @container (max-width: 270px) {
   .sequence button:nth-of-type(3), .sequence > svg { display: none; }
 }
-.preferences {
-  position: absolute; z-index: 20; top: 66px; right: 12px; display: grid; gap: 12px;
-  width: min(300px, 92%); padding: 18px 18px 22px; border-radius: var(--radius);
-  background: white; color: var(--ink); box-shadow: 0 7px 0 #48289e, 0 14px 32px var(--overlay);
+/* The hidden desktop emote button balances the menu button. */
+.game .topbar:has([data-act=menu]):not(:has(.battle-ping)) {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px;
 }
-.preferences strong { display: flex; align-items: center; gap: 9px; font-size: 21px; }
-.preferences strong svg { color: var(--sky1); }
-.preferences label {
-  display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
-  background: #f2eeff; border-radius: 14px; cursor: pointer; font-weight: 700;
+.game-menu {
+  margin: auto; padding: 20px; border: 0; border-radius: 26px;
+  width: min(354px, 92vw); max-height: 94dvh; background: white; color: var(--ink);
+  box-shadow: 0 7px 0 #c9bdf2, 0 18px 40px var(--overlay);
 }
-.preferences input {
-  appearance: none; margin: 0; padding: 3px; width: 46px; height: 26px;
+.game-menu[open] { display: grid; gap: 10px; animation: card-in .3s ease-out; }
+.game-menu::backdrop { background: rgba(36, 20, 82, .55); }
+.game-menu header, .game-menu h2, .game-menu label, .leave-game {
+  display: flex; align-items: center; gap: 10px;
+}
+.game-menu header { justify-content: space-between; margin-bottom: 8px; }
+.game-menu h2 { margin: 0; font-size: 24px; }
+.game-menu h2 svg { background: var(--sun); padding: 8px; width: 38px; height: 38px; border-radius: 13px; }
+.game-menu .iconbtn { width: 36px; height: 36px; background: #f2eeff; box-shadow: 0 3px 0 #c9bdf2; }
+.game-menu label {
+  padding: 11px 12px; background: #f2eeff; border-radius: 15px;
+  cursor: pointer; font-weight: 700; font-size: 16px;
+}
+.game-menu label svg { color: #7044d6; width: 21px; }
+.game-menu .green { margin: 8px 0 4px; }
+.game-menu small { color: var(--ink-soft); text-align: center; }
+.leave-game {
+  background: transparent; color: #c12f4b; border: 0; justify-content: center;
+  font: 700 16px var(--font); cursor: pointer; min-height: 40px; border-radius: 14px;
+}
+.leave-game:hover { background: #ffedf1; }
+.game-menu input {
+  appearance: none; margin: 0 0 0 auto; padding: 3px; width: 46px; height: 26px;
   border-radius: 99px; background: #ab9cd7; cursor: pointer;
 }
-.preferences input::before {
+.game-menu input::before {
   content: ''; display: block; width: 20px; height: 20px; border-radius: 50%;
   background: white; box-shadow: 0 2px 0 #24145233; transition: transform .15s;
 }
-.preferences input:checked { background: #38bd63; }
-.preferences input:checked::before { transform: translateX(20px); }
-.preferences label:has(:disabled) { opacity: .55; cursor: default; }
-.preferences small { color: var(--ink-soft); font-size: 14px; line-height: 1.35; }
+.game-menu input:checked { background: #38bd63; }
+.game-menu input:checked::before { transform: translateX(20px); }
+.game-menu label:has(:disabled) { opacity: .55; cursor: default; }

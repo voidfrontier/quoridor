@@ -1,7 +1,7 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
-import { ChessPawn, ChevronRight, createElement, Delete, Play, Route, RectangleHorizontal, RectangleVertical, Settings, X } from 'lucide';
+import { ChessPawn, ChevronRight, createElement, Delete, LogOut, Menu, Play, Route, RectangleHorizontal, RectangleVertical, SlidersHorizontal, Volume2, X } from 'lucide';
 import { validTarget } from '../../shared/team';
 import { project } from './premoves';
 import { team, won, validate } from '../../shared/rules';
@@ -19,7 +19,7 @@ import { analyticsEnabled, track } from '../analytics';
 import { MatchAnalytics } from '../match-analytics';
 import { MatchLifecycle, type RematchSource } from '../match-lifecycle';
 import { uuid } from '../guest';
-import { buzz, setMood, sfx, startMusic } from '../audio';
+import { buzz, setMood, setSfx, sfx, sfxEnabled, startMusic } from '../audio';
 import { watch } from '../replay';
 import { share } from '../replay-pages';
 import { publicationButton } from '../community';
@@ -113,10 +113,9 @@ export class GameScreen {
     this.root = el(`
       <div class="game">
         <div class="topbar">
-          <button class="iconbtn" data-act="menu" aria-label="Leave game">✕</button>
+          <button class="iconbtn" data-act="menu" aria-label="Game menu" aria-haspopup="dialog"></button>
           <div class="roomcode"><span class="rc-title">${esc(opts.title)}</span><span class="watchers" role="status" hidden>👀 <b>0</b><span class="wl"> watching</span></span></div>
           ${this.s.state.formation && !this.s.watching ? '<button class="btn small white battle-ping" aria-pressed="false" data-act="ping">Ping</button>' : ''}
-          <button class="iconbtn" data-act="preferences" aria-label="Premove settings" hidden></button>
           <button class="iconbtn" data-act="emote" aria-label="Emotes">😀</button>
         </div>
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
@@ -128,13 +127,18 @@ export class GameScreen {
             <button data-act="pop" aria-label="Remove last premove"></button>
             <button data-act="clear" aria-label="Clear premoves"></button>
           </div>
-          <div class="preferences" hidden>
-            <strong>Premoves</strong>
-            <label>Enable premoves <input type="checkbox" role="switch" name="premoves"></label>
-            <label>Include walls <input type="checkbox" role="switch" name="walls"></label>
-            <small>Legal moves play automatically on your turn, even if your opponent changes direction.</small>
-            <button class="btn small green" data-act="preferences">Done</button>
-          </div>
+          <dialog class="game-menu" aria-label="Game Menu">
+            <header>
+              <h2>Game Menu</h2>
+              <button class="iconbtn" data-act="resume" aria-label="Close menu"></button>
+            </header>
+            <label>Sound Effects <input type="checkbox" role="switch" name="effects"></label>
+            <label>Premove <input type="checkbox" role="switch" name="premoves"></label>
+            <label>Include Walls <input type="checkbox" role="switch" name="walls"></label>
+            ${this.s.mode === 'online' && !this.s.watching ? '<small>The turn timer keeps running.</small>' : ''}
+            <button class="btn green" data-act="resume" autofocus>Resume</button>
+            <button class="leave-game" data-act="confirm-leave">Leave Game</button>
+          </dialog>
           <div class="actions">
             <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↩️<span class="lbl"> Undo</span><span class="ucount"></span></button>
             <div class="seg" role="group" aria-label="Action">
@@ -167,13 +171,24 @@ export class GameScreen {
         sfx.invalid(); buzz([20, 40, 20]);
       },
     });
-    this.q('.preferences strong').prepend(createElement(Route));
-    this.q('.topbar [data-act=preferences]').append(createElement(Settings));
+    this.q('[data-act=menu]').append(createElement(Menu));
+    this.q('.game-menu h2').prepend(createElement(SlidersHorizontal));
+    this.q('.game-menu header button').append(createElement(X, { width: 20 }));
+    this.q('.game-menu .green').prepend(createElement(Play, { width: 21, fill: 'currentColor' }));
+    this.q('.leave-game').prepend(createElement(LogOut, { width: 18 }));
+    const effects = this.q<HTMLInputElement>('[name=effects]');
+    effects.parentElement!.prepend(createElement(Volume2));
+    effects.onchange = () => {
+      setSfx(effects.checked);
+      sfx.click();
+    };
     this.q('[data-act=pop]').append(createElement(Delete, { width: 19 }));
     this.q('[data-act=clear]').append(createElement(X, { width: 19 }));
-    this.q('[aria-label="Premove settings"]').hidden = !!this.s.watching;
     const enabled = this.q<HTMLInputElement>('[name=premoves]');
     const walls = this.q<HTMLInputElement>('[name=walls]');
+    enabled.parentElement!.prepend(createElement(Route));
+    walls.parentElement!.prepend(createElement(RectangleHorizontal));
+    enabled.parentElement!.hidden = walls.parentElement!.hidden = !!this.s.watching;
     enabled.checked = this.enabled;
     walls.checked = this.includeWalls;
     walls.disabled = !this.enabled;
@@ -558,6 +573,7 @@ export class GameScreen {
         }
         break;
       case 'undoAsk':
+        this.gameMenu.close();
         // The game is frozen while the others decide.
         this.board.cancelPending();
         this.board.setActiveSeat(null);
@@ -595,6 +611,7 @@ export class GameScreen {
     }
     this.renderPlayers();
     if (st.winner !== null) {
+      this.gameMenu.close();
       this.resetPlans();
       this.board.setActiveSeat(null);
       this.updateControls();
@@ -830,15 +847,27 @@ export class GameScreen {
     if (on) toast('Tap a square, pawn or wall gap. Repeat to remove.');
   }
 
+  private get gameMenu() { return this.q<HTMLDialogElement>('.game-menu'); }
+
   private onButton(act: string) {
     if (act === 'ping') { this.setPing(!this.board.ping); return; }
     if (this.board.ping) this.setPing(false);
     switch (act) {
-      case 'preferences': {
-        const panel = this.q('.preferences');
-        panel.hidden = !panel.hidden;
+      case 'menu':
+        this.closeTray();
+        this.stopAiming();
+        this.q<HTMLInputElement>('[name=effects]').checked = sfxEnabled();
+        this.gameMenu.showModal();
+        sfx.click();
         break;
-      }
+      case 'resume':
+        this.gameMenu.close();
+        sfx.click();
+        break;
+      case 'confirm-leave':
+        this.gameMenu.close();
+        this.confirmLeave();
+        break;
       case 'plan':
       case 'pop':
       case 'clear': {
@@ -858,7 +887,6 @@ export class GameScreen {
       case 'emote': this.stopAiming(); this.toggleTray(); break;
       case 'taunt': this.sendTaunt(); break;
       case 'aim-cancel': this.stopAiming(); break;
-      case 'menu': this.confirmLeave(); break;
       case 'replay': if (this.s.recording) watch(this.s.recording, this.s, () => this.requestRematch('replay')); break;
       case 'rematch':
         sfx.click();
@@ -886,6 +914,7 @@ export class GameScreen {
   }
 
   private onKey(e: KeyboardEvent) {
+    if (this.gameMenu.open) return;
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'r' || k === ' ') { e.preventDefault(); this.board.rotateWall(); }
@@ -893,7 +922,6 @@ export class GameScreen {
     if (k === 'm') this.setWallMode(false);
     if (k === 'backspace' && this.plans[this.owner].length) { e.preventDefault(); this.onButton('pop'); }
     if (k === 'escape') {
-      this.q('.preferences').hidden = true;
       if (this.plans[this.owner].length) this.onButton('clear');
       this.board.cancelPending();
       this.setWallMode(false);
