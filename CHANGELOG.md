@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- See GM messages and official announcements on the main menu. Look for GM Hunt on Quick Match for a chance to earn Kingslayer in a 1v1 duel. ([#92](https://github.com/voidfrontier/quoridor/pull/92), [6c9f5fd](https://github.com/voidfrontier/quoridor/commit/6c9f5fd1c6f6cf6e96c2f955b0b00deee797705e))
+
 ## [1.11.21](https://github.com/voidfrontier/quoridor/compare/v1.11.20...v1.11.21) (2026-12-27)
 
 ### Features

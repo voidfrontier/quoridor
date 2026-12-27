@@ -240,3 +240,21 @@ it('does not slide an imminent bot-fill alarm when the other queue changes', asy
   await run(2);
   expect(storage.at).toBe(due);
 });
+
+it('refreshes a waiting GM hunt across hibernation and stops it on match or disconnect', async () => {
+  const fetch = vi.fn(async () => new Response('{}'));
+  const { add, run, fire, drop, tasks, storage } = setup({ PRESENCE: { idFromName: x => x, get: () => ({ fetch }) } });
+  const gm = add();
+  gm.ticket.hunt = true;
+  await run(2);
+  await fire();
+  add();
+  await run(2);
+  const again = add();
+  again.ticket.hunt = true;
+  await run(2);
+  await drop(again);
+  await Promise.all(tasks);
+  expect(fetch.mock.calls.map(([, options]) => options.body)).toEqual(['on', 'on', 'off', 'on', 'off']);
+  expect(storage.at).toBeNull();
+});

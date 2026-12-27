@@ -14,6 +14,7 @@ interface Ticket extends QueuePlayer {
   pid: string;
   size: PlayerCount;
   since: number;
+  hunt?: boolean;
   retry?: { at: number; count: number };
 }
 type Entry = { ws: WebSocket; t: Ticket };
@@ -28,12 +29,13 @@ export class Matchmaker extends DurableObject<Env> {
     const pid = url.searchParams.get('pid');
     const size: PlayerCount = url.searchParams.get('size') === '4' ? 4 : 2;
     if (!isValidPid(pid)) return new Response('bad pid', { status: 400 });
-    const gm = telegramEnabled(this.env) && await isGmSecret(url.searchParams.get('gm'));
+    const gm = await isGmSecret(url.searchParams.get('gm'));
 
     // Same player queuing again (new tab, retry): drop the old ticket.
     for (const ws of this.ctx.getWebSockets(pid)) {
       const old = ws.deserializeAttachment() as Ticket | null;
       if (old) this.restoreNotice(old);
+      if (old?.hunt) this.huntEnded = true;
       try {
         ws.close(4000, 'replaced');
       } catch {
@@ -46,6 +48,7 @@ export class Matchmaker extends DurableObject<Env> {
     const ticket: Ticket = {
       pid,
       gm,
+      hunt: gm && size === 2 && url.searchParams.get('hunt') === '1',
       name: cleanName(url.searchParams.get('name')),
       size,
       battle: size === 4 && url.searchParams.get('battle') === '1', since: Date.now(),
@@ -93,10 +96,28 @@ export class Matchmaker extends DurableObject<Env> {
     const work = this.tail.then(async () => {
       if (!size || size === 2) await this.drain(2);
       if (!size || size === 4) await this.drain(4);
+      this.syncHunt();
       await this.schedule();
     });
     this.tail = work.catch(() => {});
     return work;
+  }
+
+  // Serialize best-effort updates separately so Presence cannot delay a match.
+  private huntEnded = false;
+  private huntUpdates = Promise.resolve();
+  private syncHunt() {
+    const queue = this.waiting(2);
+    const open = queue.length === 1 && queue[0].t.hunt;
+    if (!open && !this.huntEnded && !queue.some(e => e.t.hunt)) return;
+    this.huntEnded = false;
+    this.huntUpdates = this.huntUpdates.then(async () => {
+      const ns = this.env.PRESENCE;
+      await ns.get(ns.idFromName('global')).fetch('https://presence/hunt', {
+        method: 'POST', body: open ? 'on' : 'off', signal: AbortSignal.timeout(3000),
+      });
+    }).catch(() => { /* A missed update expires after 90 seconds. */ });
+    this.ctx.waitUntil(this.huntUpdates);
   }
 
   // Both queues share one alarm. A two-player retry must not erase a pending
@@ -110,7 +131,8 @@ export class Matchmaker extends DurableObject<Env> {
 
   private async schedule() {
     const current = await this.ctx.storage.getAlarm();
-    const two = this.deadline(2, this.waiting(2));
+    const queue = this.waiting(2);
+    const two = this.deadline(2, queue) ?? (queue.length === 1 && queue[0].t.hunt ? Date.now() + 60000 : null);
     const four = this.deadline(4, this.waiting(4));
     if (two === null && four === null) {
       if (current !== null) await this.ctx.storage.deleteAlarm();
@@ -207,6 +229,7 @@ export class Matchmaker extends DurableObject<Env> {
   }
 
   private retire(ws: WebSocket, code: number, reason: string) {
+    if ((ws.deserializeAttachment() as Ticket | null)?.hunt) this.huntEnded = true;
     ws.serializeAttachment(null);
     try {
       ws.close(code, reason);

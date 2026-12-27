@@ -1,0 +1,53 @@
+.gm-slot { width: min(440px, 100%); flex: none; }
+.gm-slot:not(:empty) { margin-bottom: 16px; }
+.gm-banner { display: flex; align-items: center; gap: 8px; border-radius: 18px; padding: 7px 9px 7px 14px; color: var(--ink); text-align: left; box-shadow: 0 4px 0 #24145240; }
+.gm-banner + .gm-banner { margin-top: 10px; }
+.gm-banner button, .gm-control [data-act=close] { background: transparent; border: 0; color: inherit; font: bold 22px var(--font); cursor: pointer; padding: 0; min-width: 28px; min-height: 30px; }
+.gm-ticker { border: 2px solid var(--sun); border-radius: 25px; color: white; background: #321773; padding-block: 3px; }
+.gm-ticker strong { color: var(--sun); white-space: nowrap; border-right: 2px solid; padding-right: 9px; }
+.gm-ticker div { flex: 1; overflow: hidden; }
+.gm-ticker span { display: block; width: max-content; white-space: nowrap; }
+.gm-banner button.gm-join { display: block; font-size: 15px; text-decoration: underline; }
+.gm-official > span { display: grid; place-items: center; }
+.gm-banner button:not(.gm-join), .gm-control [data-act=close] { display: grid; place-items: center; }
+.gm-banner svg, .gm-control svg, .gm-hunt svg { vertical-align: middle; flex: none; }
+.gm-ticker strong svg, .gm-control :is(h2, .gm-tabs button, .gm-running strong) svg, .gm-hunt svg { margin-right: 5px; }
+.gm-control h2 svg { color: #a56500; fill: var(--sun); }
+.gm-join svg { margin-left: 4px; }
+.gm-official > div { flex: 1; font-size: 14px; }
+.gm-official small { display: block; font-weight: 700; font-size: 10px; letter-spacing: 1px; }
+.gm-official strong { display: block; font-size: 18px; }
+.gm-official.folded :is(small,.gm-detail) { display: none; }
+.btn.gm-hunt { flex-wrap: wrap; gap: 0 8px; padding-block: 7px; }
+.gm-hunt small { width: 100%; font-size: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .gm-ticker .moving { animation: gm-scroll linear infinite alternate; }
+  .gm-ticker:hover .moving { animation-play-state: paused; }
+  .gm-official { animation: screen-in .3s; }
+}
+@keyframes gm-scroll { 0%, 12% { transform: translateX(0); } 88%, 100% { transform: translateX(var(--travel)); } }
+@media (prefers-reduced-motion: reduce) {
+  .gm-ticker span { width: auto; white-space: normal; overflow-wrap: anywhere; }
+}
+.gm-door .card.gm-control { max-height: 100%; overflow: auto; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.gm-control h2 { font-size: clamp(19px, 5vw, 25px); margin: 0 22px; }
+.gm-control [data-act=close] { position: absolute; top: 12px; right: 10px; }
+.gm-control label, .gm-running > div { display: flex; align-items: center; justify-content: space-between; font-weight: 700; gap: 8px; }
+.gm-auto input { appearance: none; margin: 0; border-radius: 20px; background: #aea4d5; padding: 3px; width: 48px; cursor: pointer; }
+.gm-auto input:checked { background: #39c558; }
+.gm-auto input:before { content: ''; display: block; background: white; height: 22px; width: 22px; border-radius: 50%; }
+.gm-auto input:checked:before { transform: translateX(20px); }
+.gm-tabs, .gm-actions { display: flex; gap: 8px; }
+.gm-tabs { background: #eee9ff; padding: 4px; border-radius: 15px; }
+.gm-tabs button, .gm-running button { border: none; font: bold 15px var(--font); color: var(--ink); background: transparent; cursor: pointer; padding: 8px 4px; border-radius: 12px; flex: 1; }
+.gm-tabs [aria-pressed=true] { background: #6136df; color: white; }
+.gm-control .text { border: 2px solid #ded5ff; padding: 10px 12px; border-radius: 14px; background: #faf8ff; color: var(--ink); font: 600 16px var(--font); width: 100%; resize: vertical; }
+.gm-control label select.text { width: 60%; }
+.gm-control [hidden], .gm-control :is(.gm-preview,.gm-running,[role=status]):empty { display: none; }
+.gm-custom small { display: block; text-align: right; }
+.gm-preview { font-size: 14px; }
+.gm-preview .gm-banner { margin-bottom: 8px; }
+.gm-actions .btn { min-height: 44px; padding: 8px; font-size: 17px; }
+.gm-running > div { background: #e5f9ed; border-radius: 14px; padding: 6px 9px; margin-top: 5px; font-size: 14px; text-align: left; }
+.gm-running time { margin-left: auto; }
+.gm-running button { flex: none; background: #ffe2e5; color: #a42438; padding: 6px 10px; }
