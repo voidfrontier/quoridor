@@ -49,7 +49,8 @@ Reach your opposite edge to win for your team. A player who forfeits still takes
 Results count toward games and wins without changing Elo. Rematches keep teams and formation.
 
 Tap **Ping**, then a square, pawn or legal wall gap. Repeat to remove a ping.
-Each player can have three active pings. A fourth replaces the oldest. Your pings clear
+Each player’s three active pings are numbered in order and pulse briefly on arrival. Wall hints
+use a dashed slot, not a placed wall. A fourth replaces the oldest. Your pings clear
 when your teammate acts. Opponents, spectators and replay viewers cannot see them.
 
 ## Match replays
