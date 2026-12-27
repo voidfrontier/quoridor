@@ -111,6 +111,9 @@ try {
 
       await page.getByRole('button', { name: 'Done', exact: true }).click();
       await dialog(page).waitFor({ state: 'detached' });
+      // The PWA back guard removes its history entry asynchronously on dialog close.
+      // A reload racing that traversal can be aborted even though equip persisted.
+      await page.waitForFunction(() => window.history.state?.qpBack !== true);
       await page.reload({ waitUntil: 'domcontentloaded' });
       await open(page);
       await expectEquipped(page, 'yuta-hair');
