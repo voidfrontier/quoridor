@@ -6,7 +6,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
-- Queue pawn moves and walls in every play mode, preview your route and adjust premoves or sound effects from the Game Menu. ([#85](https://github.com/voidfrontier/quoridor/pull/85), [9cba76c](https://github.com/voidfrontier/quoridor/commit/9cba76cff5568ade36181697138d18be5ab06e37))
+- Queue pawn moves and walls online or against bots, preview your route and adjust premoves or sound effects from the Game Menu. ([#85](https://github.com/voidfrontier/quoridor/pull/85), [9cba76c](https://github.com/voidfrontier/quoridor/commit/9cba76cff5568ade36181697138d18be5ab06e37))
 
 ## [1.11.17](https://github.com/voidfrontier/quoridor/compare/v1.11.16...v1.11.17) (2026-12-23)
 
