@@ -1,6 +1,28 @@
 {
-  "latest": "1.11.20",
+  "latest": "1.11.21",
   "releases": [
+    {
+      "version": "1.11.21",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Team pings pulse briefly when sent, then keep numbered wall, pawn and move hints in your teammate's color"
+        },
+        {
+          "kind": "new",
+          "text": "Tap any unlocked wardrobe item to equip it instantly. Equipped items are clearly marked, and Undo restores your previous choice"
+        },
+        {
+          "kind": "new",
+          "text": "Share community matches directly and preserve recorded outfits"
+        },
+        {
+          "kind": "new",
+          "text": "Keep bubbles readable and pace throws within a shared time budget"
+        }
+      ]
+    },
     {
       "version": "1.11.20",
       "date": "2026-12-27",
@@ -174,20 +196,6 @@
         {
           "kind": "fix",
           "text": "Accept Champion bot dialogue when sharing and publishing"
-        }
-      ]
-    },
-    {
-      "version": "1.11.5",
-      "date": "2026-12-22",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Unlock Gojo at level 20 and Sukuna at level 25 alongside existing rewards"
-        },
-        {
-          "kind": "new",
-          "text": "Share online and Champion games and store replays only on publish"
         }
       ]
     }

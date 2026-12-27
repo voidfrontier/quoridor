@@ -1,6 +1,6 @@
 import { it, expect } from 'vitest';
 import { append, beginReplay, type Replay } from '../src/shared/replay';
-import { replayIndex, markerGroups, stats } from '../src/client/replay-model';
+import { reactionDelays, replayIndex, markerGroups, stats } from '../src/client/replay-model';
 import { supported } from '../src/client/recordings';
 
 function example() {
@@ -50,4 +50,20 @@ it('opens old logs and v2 without exposing the viewer seat', () => {
   };
   expect(supported(legacy)).toBe(true);
   expect(replayIndex(legacy).states.at(-1)?.winner).toBe(1);
+});
+
+it('uses existing breathing room and skips hidden reactions', () => {
+  const events = example().events.map((event, i) => ({ ...event, ms: i * 100 }));
+  expect(reactionDelays(events, () => true)).toEqual([0, 250, 800, 0, 0, 0, 0]);
+  expect(reactionDelays(events, e => e.seat >= 0)[1]).toBe(0);
+  expect(reactionDelays(events, () => false).every(ms => ms === 0)).toBe(true);
+  events.forEach((e, i) => { e.ms = i * 1500; });
+  expect(reactionDelays(events, () => true).every(ms => ms === 0)).toBe(true);
+});
+
+it('caps the total delay of a burst at eight seconds before playback scaling', () => {
+  const events = Array(120).fill(example().events[2]);
+  const delays = reactionDelays(events, () => true);
+  expect(delays.reduce((a, b) => a + b, 0)).toBeCloseTo(8000);
+  expect(delays.at(-1)).toBe(0);
 });
