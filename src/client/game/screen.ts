@@ -188,7 +188,7 @@ export class GameScreen {
     const walls = this.q<HTMLInputElement>('[name=walls]');
     enabled.parentElement!.prepend(createElement(Route));
     walls.parentElement!.prepend(createElement(RectangleHorizontal));
-    enabled.parentElement!.hidden = walls.parentElement!.hidden = !!this.s.watching;
+    enabled.parentElement!.hidden = walls.parentElement!.hidden = !this.supportsPremoves;
     enabled.checked = this.enabled;
     walls.checked = this.includeWalls;
     walls.disabled = !this.enabled;
@@ -235,7 +235,12 @@ export class GameScreen {
           this.plans[e.seat] = [];
           if (e.seat === this.s.viewSeat) this.planning = false;
         }
-        this.board.showPlan(0, []);
+        // Keep the remaining route in place while the accepted action animates.
+        if (e.seat === this.s.viewSeat && this.supportsPremoves) {
+          const rest = this.plans[e.seat];
+          this.board.showPlan(e.seat, rest, this.s.state.pawns[e.seat]);
+          this.renderPlanBar(rest, false);
+        }
       }
       if (e.k === 'undoAsk' || e.k === 'undone' || e.k === 'sync') this.resetPlans();
       this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e)));
@@ -400,8 +405,9 @@ export class GameScreen {
   private available = 0;
 
   private get owner() { return this.s.viewSeat ?? this.s.state.turn; }
+  private get supportsPremoves() { return this.opts.kind !== 'hotseat' && !this.s.watching; }
   private get queuing() {
-    return this.enabled && !this.s.watching && (this.planning ||
+    return this.enabled && this.supportsPremoves && (this.planning ||
       (this.s.viewSeat !== null && this.s.state.turn !== this.owner));
   }
 
@@ -456,12 +462,28 @@ export class GameScreen {
       steps.length = valid;
     }
     const mine = this.s.canAct(seat);
-    const shared = this.s.viewSeat === null;
-    const visible = !shared || this.planning;
     this.available = this.queuing ? (this.includeWalls ? board.wallsLeft[seat] : 0) : st.wallsLeft[seat];
     this.board.setActiveSeat(this.queuing || mine ? seat : null, this.queuing ? board : undefined, !this.queuing || this.includeWalls);
-    this.board.showPlan(seat, visible ? steps : []);
-    this.q('.planbar').hidden = !this.enabled || (!mine && !steps.length);
+    this.board.showPlan(seat, steps);
+    this.renderPlanBar(steps, mine);
+    if (mine && !this.planning && steps.length) {
+      const ply = st.ply;
+      this.execution = window.setTimeout(() => {
+        if (this.destroyed || this.locked || document.hidden || this.s.state.ply !== ply ||
+            !this.s.canAct(seat) || !steps.length || this.s.seats[seat].takeover) return;
+        if (validate(this.s.state, seat, steps[0])) {
+          steps.length = 0;
+          this.configureInput();
+          this.updateControls();
+          return;
+        }
+        this.act(steps.shift()!);
+      }, 250);
+    }
+  }
+
+  private renderPlanBar(steps: Action[], mine: boolean) {
+    this.q('.planbar').hidden = !this.supportsPremoves || !this.enabled || (!mine && !steps.length);
     const plan = this.q('[data-act=plan]');
     plan.hidden = !mine;
     const play = this.planning && steps.length > 0;
@@ -469,11 +491,11 @@ export class GameScreen {
     const icon = play ? Play : this.planning ? X : Route;
     plan.replaceChildren(createElement(icon, { width: 18, height: 18, 'stroke-width': 2.5 }),
       play ? 'Play' : this.planning ? 'Cancel' : 'Plan');
-    this.q('[data-act=pop]').hidden = !visible || !steps.length;
+    this.q('[data-act=pop]').hidden = !steps.length;
     this.q('[data-act=clear]').hidden = !steps.length;
     const sequence = this.q('.sequence');
     sequence.replaceChildren();
-    if (visible && steps.length) {
+    if (steps.length) {
       steps.slice(0, 4).forEach((step, index) => {
         const button = document.createElement('button');
         button.className = step.type;
@@ -492,28 +514,12 @@ export class GameScreen {
       count.setAttribute('aria-label', count.title);
       sequence.append(count);
     }
-    if (mine && !this.planning && steps.length) {
-      const ply = st.ply;
-      this.execution = window.setTimeout(() => {
-        if (this.destroyed || this.locked || document.hidden || this.s.state.ply !== ply ||
-            !this.s.canAct(seat) || !steps.length || this.s.seats[seat].takeover) return;
-        if (validate(this.s.state, seat, steps[0])) {
-          steps.length = 0;
-          this.configureInput();
-          this.updateControls();
-          return;
-        }
-        this.act(steps.shift()!);
-      }, 250);
-    }
   }
 
   private act(a: Action) {
     clearTimeout(this.execution);
     this.locked = true;
     this.planning = false;
-    this.board.showPlan(0, []);
-    this.q('.planbar').hidden = true;
     sfx.select();
     this.board.setActiveSeat(null); // lock input until the move resolves
     this.s.act(a);
@@ -871,7 +877,7 @@ export class GameScreen {
       case 'plan':
       case 'pop':
       case 'clear': {
-        if (this.locked || this.s.watching) return;
+        if (this.locked || !this.supportsPremoves || !this.enabled) return;
         const steps = this.plans[this.owner];
         if (act === 'plan') this.planning = !this.planning;
         else if (act === 'pop') steps.pop();

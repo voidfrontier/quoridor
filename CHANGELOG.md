@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- Queued moves and walls stay visible during turn animations. Pass & Play now hides premove controls on shared devices. ([#86](https://github.com/voidfrontier/quoridor/pull/86), [76aa451](https://github.com/voidfrontier/quoridor/commit/76aa451e9b3d63797ad03ed768ab5cc3dd3f3771))
+
 ## [1.11.18](https://github.com/voidfrontier/quoridor/compare/v1.11.17...v1.11.18) (2026-12-27)
 
 ### Features

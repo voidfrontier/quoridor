@@ -1368,10 +1368,16 @@ export class BoardView {
     });
   }
 
-  showPlan(seat: number, steps: Action[]) {
+  private shownSteps: Action[] = [];
+
+  showPlan(seat: number, steps: Action[], start = this.state?.pawns[seat]) {
+    // The queue mutates in place, but its individual actions are immutable.
+    const previous = this.shownSteps;
+    if (previous.length === steps.length && steps.every((step, i) => step === previous[i])) return;
+    this.shownSteps = steps.slice();
     clearLayer(this.plans);
-    if (!steps.length || !this.state) return;
-    let from = this.state.pawns[seat];
+    if (!steps.length || !start) return;
+    let from = start;
     let first = true;
     const path = this.plans.addChild(new Graphics());
     const color = SEAT_COLORS[seat];
@@ -1416,7 +1422,7 @@ export class BoardView {
       const label = badge.addChild(new Text({ text: String(i + 1), style: { fontSize: 25, fill: 0xffffff, fontWeight: 'bold' } }));
       label.anchor.set(0.5);
       if (label.width > 34) label.scale.set(34 / label.width);
-      if (!this.reducedMotion.matches) gsap.from(badge.scale, { x: 0, y: 0, duration: 0.15 });
+      if (i >= previous.length && !this.reducedMotion.matches) gsap.from(badge.scale, { x: 0, y: 0, duration: 0.15 });
     });
   }
 
