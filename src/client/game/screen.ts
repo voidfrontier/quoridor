@@ -1,7 +1,7 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
-import { ChessPawn, createElement, Delete, RectangleHorizontal, RectangleVertical, Settings, X } from 'lucide';
+import { ChessPawn, ChevronRight, createElement, Delete, Play, Route, RectangleHorizontal, RectangleVertical, Settings, X } from 'lucide';
 import { validTarget } from '../../shared/team';
 import { project } from './premoves';
 import { team, won, validate } from '../../shared/rules';
@@ -129,10 +129,11 @@ export class GameScreen {
             <button data-act="clear" aria-label="Clear premoves"></button>
           </div>
           <div class="preferences" hidden>
-            <label><input type="checkbox" name="premoves"> Premove</label>
-            <label><input type="checkbox" name="walls"> Include walls</label>
-            <small>Queued actions play automatically if legal, even if opponents change direction.</small>
-            <button data-act="preferences">Done</button>
+            <strong>Premoves</strong>
+            <label>Enable premoves <input type="checkbox" role="switch" name="premoves"></label>
+            <label>Include walls <input type="checkbox" role="switch" name="walls"></label>
+            <small>Legal moves play automatically on your turn, even if your opponent changes direction.</small>
+            <button class="btn small green" data-act="preferences">Done</button>
           </div>
           <div class="actions">
             <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↩️<span class="lbl"> Undo</span><span class="ucount"></span></button>
@@ -166,6 +167,7 @@ export class GameScreen {
         sfx.invalid(); buzz([20, 40, 20]);
       },
     });
+    this.q('.preferences strong').prepend(createElement(Route));
     this.q('.topbar [data-act=preferences]').append(createElement(Settings));
     this.q('[data-act=pop]').append(createElement(Delete, { width: 19 }));
     this.q('[data-act=clear]').append(createElement(X, { width: 19 }));
@@ -445,8 +447,13 @@ export class GameScreen {
     this.board.setActiveSeat(this.queuing || mine ? seat : null, this.queuing ? board : undefined, !this.queuing || this.includeWalls);
     this.board.showPlan(seat, visible ? steps : []);
     this.q('.planbar').hidden = !this.enabled || (!mine && !steps.length);
-    this.q('[data-act=plan]').hidden = !mine;
-    this.q('[data-act=plan]').textContent = this.planning ? (steps.length ? 'Play' : 'Cancel') : 'Plan';
+    const plan = this.q('[data-act=plan]');
+    plan.hidden = !mine;
+    const play = this.planning && steps.length > 0;
+    plan.classList.toggle('ready', play);
+    const icon = play ? Play : this.planning ? X : Route;
+    plan.replaceChildren(createElement(icon, { width: 18, height: 18, 'stroke-width': 2.5 }),
+      play ? 'Play' : this.planning ? 'Cancel' : 'Plan');
     this.q('[data-act=pop]').hidden = !visible || !steps.length;
     this.q('[data-act=clear]').hidden = !steps.length;
     const sequence = this.q('.sequence');
@@ -454,13 +461,21 @@ export class GameScreen {
     if (visible && steps.length) {
       steps.slice(0, 4).forEach((step, index) => {
         const button = document.createElement('button');
-        button.title = 'Highlight premove ' + (index + 1);
+        button.className = step.type;
+        const action = step.type === 'move' ? 'pawn' : step.o === 'h' ? 'horizontal wall' : 'vertical wall';
+        button.title = 'Highlight premove ' + (index + 1) + ' · ' + action;
+        if (index) sequence.append(createElement(ChevronRight, { width: 12, height: 16 }));
         const icon = step.type === 'move' ? ChessPawn : step.o === 'h' ? RectangleHorizontal : RectangleVertical;
         button.append(createElement(icon, { width: 17, height: 17 }));
         button.onclick = () => this.board.highlightPlan(index);
         sequence.append(button);
       });
-      sequence.append(steps.length + ' queued');
+      const count = document.createElement('b');
+      count.setAttribute('role', 'status');
+      count.textContent = String(steps.length);
+      count.title = steps.length + ' queued';
+      count.setAttribute('aria-label', count.title);
+      sequence.append(count);
     }
     if (mine && !this.planning && steps.length) {
       const ply = st.ply;

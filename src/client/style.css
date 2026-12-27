@@ -493,26 +493,68 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
 
-.planbar, .preferences {
-  display: flex; align-items: center; gap: 8px; color: white;
-  background: #291f54; padding: 4px 8px; border-radius: 16px; font-weight: 700;
+.planbar {
+  container-type: inline-size;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: min(100%, 356px); padding: 6px 7px 9px; margin-bottom: 4px;
+  color: var(--ink); background: #efe9ff; border-radius: 18px;
+  box-shadow: 0 4px 0 var(--overlay);
 }
-.planbar:has(.sequence:empty) { gap: 3px; }
-.planbar button, .preferences button {
-  border: none; border-radius: 12px; background: #fff; color: #291f54;
-  min-width: 34px; min-height: 34px; font: inherit; cursor: pointer;
+.planbar button, .sequence {
+  display: flex; align-items: center; justify-content: center;
 }
-.sequence { display: flex; align-items: center; font-size: 13px; white-space: nowrap; }
-.planbar .sequence button { color: white; background: transparent; min-width: 0; padding: 0 3px; }
-.planbar button svg { vertical-align: middle; }
-.planbar .sequence button:hover { background: #594490; }
-@media (max-width: 370px) {
-  .planbar { gap: 3px; }
-  .planbar .sequence button:nth-child(n+3) { display: none; }
+.planbar button {
+  gap: 5px; border: 0; border-radius: 12px; cursor: pointer;
+  background: white; color: var(--ink); font: 700 15px var(--font);
+  min-height: 36px; min-width: 36px; padding: 0 6px; box-shadow: 0 3px 0 #c9bdf2;
+}
+.planbar button:hover { filter: brightness(.96); }
+.planbar button:active { transform: translateY(2px); box-shadow: none; }
+.planbar [data-act=plan] { background: var(--sun); box-shadow: 0 3px 0 #d99a00; padding: 0 10px; }
+.planbar [data-act=plan].ready { background: var(--green); box-shadow: 0 3px 0 #2f9e40; }
+.planbar:has(.sequence:empty):has([data-act=clear][hidden]) [data-act=plan] { flex: 1; }
+.planbar [data-act=clear] { color: #b92e52; background: #ffe1e8; box-shadow: 0 3px 0 #f3abc0; }
+.sequence:not(:empty) { flex: 1; }
+.sequence > svg { color: #8069bf; }
+.sequence button { min-width: 30px; min-height: 32px; border-radius: 10px; }
+.sequence .move { background: #c6eeff; box-shadow: 0 3px 0 #88c7ed; }
+.sequence .wall { background: #ffe3aa; box-shadow: 0 3px 0 #eebd72; }
+.sequence:has(button:nth-of-type(4)) > svg { width: 8px; }
+.sequence b {
+  background: var(--ink); color: white; font-size: 13px; text-align: center;
+  margin-left: 6px; padding: 3px 6px; min-width: 22px; border-radius: 20px;
+}
+@container (max-width: 334px) {
+  .sequence button:nth-of-type(4), .sequence > svg:nth-of-type(3) { display: none; }
+}
+@container (max-width: 304px) {
+  .sequence > svg { width: 8px; }
+  .sequence button { margin: 0 1px; min-width: 26px; padding: 0 3px; }
+  .planbar [data-act=plan] { padding: 0 6px; }
+}
+@container (max-width: 270px) {
+  .sequence button:nth-of-type(3), .sequence > svg { display: none; }
 }
 .preferences {
-  position: absolute; z-index: 20; top: 60px; right: 12px;
-  width: min(270px, 90%); padding: 16px; flex-direction: column; align-items: stretch;
+  position: absolute; z-index: 20; top: 66px; right: 12px; display: grid; gap: 12px;
+  width: min(300px, 92%); padding: 18px 18px 22px; border-radius: var(--radius);
+  background: white; color: var(--ink); box-shadow: 0 7px 0 #48289e, 0 14px 32px var(--overlay);
 }
-.preferences label { padding: 6px; }
-.preferences input { accent-color: #78e6ce; }
+.preferences strong { display: flex; align-items: center; gap: 9px; font-size: 21px; }
+.preferences strong svg { color: var(--sky1); }
+.preferences label {
+  display: flex; align-items: center; justify-content: space-between; padding: 10px 12px;
+  background: #f2eeff; border-radius: 14px; cursor: pointer; font-weight: 700;
+}
+.preferences input {
+  appearance: none; margin: 0; padding: 3px; width: 46px; height: 26px;
+  border-radius: 99px; background: #ab9cd7; cursor: pointer;
+}
+.preferences input::before {
+  content: ''; display: block; width: 20px; height: 20px; border-radius: 50%;
+  background: white; box-shadow: 0 2px 0 #24145233; transition: transform .15s;
+}
+.preferences input:checked { background: #38bd63; }
+.preferences input:checked::before { transform: translateX(20px); }
+.preferences label:has(:disabled) { opacity: .55; cursor: default; }
+.preferences small { color: var(--ink-soft); font-size: 14px; line-height: 1.35; }

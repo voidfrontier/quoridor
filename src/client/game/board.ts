@@ -1409,13 +1409,13 @@ export class BoardView {
           y += 22;
         }
       }
-      const badge = this.plans.addChild(new Graphics().circle(0, 0, 17).fill(0x291f54).stroke({ color: 0xffffff, width: 2 }));
+      const badge = this.plans.addChild(new Graphics().circle(0, 0, 20).fill(0x241452).stroke({ color: 0xffffff, width: 3 }));
       badge.label = 'step-' + i;
       badge.position.set(x, y);
       badge.rotation = -this.viewRotation;
-      const label = badge.addChild(new Text({ text: String(i + 1), style: { fontSize: 21, fill: 0xffffff, fontWeight: 'bold' } }));
+      const label = badge.addChild(new Text({ text: String(i + 1), style: { fontSize: 25, fill: 0xffffff, fontWeight: 'bold' } }));
       label.anchor.set(0.5);
-      if (label.width > 29) label.scale.set(29 / label.width);
+      if (label.width > 34) label.scale.set(34 / label.width);
       if (!this.reducedMotion.matches) gsap.from(badge.scale, { x: 0, y: 0, duration: 0.15 });
     });
   }
