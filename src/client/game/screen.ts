@@ -3,7 +3,7 @@
 
 import { ChessPawn, ChevronRight, createElement, Delete, LogOut, Menu, Play, Route, RectangleHorizontal, RectangleVertical, SlidersHorizontal, Volume2, X } from 'lucide';
 import { validTarget } from '../../shared/team';
-import { project } from './premoves';
+import { premoveMode, project } from './premoves';
 import { team, won, validate } from '../../shared/rules';
 import { titleName } from '../../shared/achievements';
 import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
@@ -407,8 +407,7 @@ export class GameScreen {
   private get owner() { return this.s.viewSeat ?? this.s.state.turn; }
   private get supportsPremoves() { return this.opts.kind !== 'hotseat' && !this.s.watching; }
   private get queuing() {
-    return this.enabled && this.supportsPremoves && (this.planning ||
-      (this.s.viewSeat !== null && this.s.state.turn !== this.owner));
+    return this.enabled && this.supportsPremoves && this.planning;
   }
 
   private visibility = () => {
@@ -462,11 +461,12 @@ export class GameScreen {
       steps.length = valid;
     }
     const mine = this.s.canAct(seat);
+    const mode = premoveMode(mine, this.queuing, steps.length);
     this.available = this.queuing ? (this.includeWalls ? board.wallsLeft[seat] : 0) : st.wallsLeft[seat];
-    this.board.setActiveSeat(this.queuing || mine ? seat : null, this.queuing ? board : undefined, !this.queuing || this.includeWalls);
+    this.board.setActiveSeat(mode.interactive ? seat : null, this.queuing ? board : undefined, !this.queuing || this.includeWalls);
     this.board.showPlan(seat, steps);
     this.renderPlanBar(steps, mine);
-    if (mine && !this.planning && steps.length) {
+    if (mode.execute) {
       const ply = st.ply;
       this.execution = window.setTimeout(() => {
         if (this.destroyed || this.locked || document.hidden || this.s.state.ply !== ply ||
@@ -483,14 +483,16 @@ export class GameScreen {
   }
 
   private renderPlanBar(steps: Action[], mine: boolean) {
-    this.q('.planbar').hidden = !this.supportsPremoves || !this.enabled || (!mine && !steps.length);
+    const bar = this.q('.planbar');
+    bar.hidden = !this.supportsPremoves || !this.enabled || (this.locked && !steps.length);
+    bar.classList.toggle('editing', this.queuing);
     const plan = this.q('[data-act=plan]');
-    plan.hidden = !mine;
-    const play = this.planning && steps.length > 0;
+    plan.hidden = this.locked;
+    const play = this.queuing && steps.length > 0;
     plan.classList.toggle('ready', play);
     const icon = play ? Play : this.planning ? X : Route;
     plan.replaceChildren(createElement(icon, { width: 18, height: 18, 'stroke-width': 2.5 }),
-      play ? 'Play' : this.planning ? 'Cancel' : 'Plan');
+      premoveMode(mine, this.queuing, steps.length).label);
     this.q('[data-act=pop]').hidden = !steps.length;
     this.q('[data-act=clear]').hidden = !steps.length;
     const sequence = this.q('.sequence');
@@ -628,6 +630,8 @@ export class GameScreen {
     this.checkKnockedOut();
     const canAct = this.s.canAct(st.turn);
     this.locked = this.pendingAnimations > 0;
+    // An empty editor opened while waiting must not intercept the first live move.
+    if (canAct && this.announcedTurn !== st.ply && !this.plans[this.owner].length) this.planning = false;
     this.configureInput();
     // On touch screens every turn starts in Move, so a stray tap can't drop a wall.
     const newTurn = this.announcedTurn !== st.ply;
@@ -794,13 +798,14 @@ export class GameScreen {
       undo.title = `Ask to undo ${this.s.viewSeat === null ? `${this.nameOf(undoSeat)}'s` : 'your'} last move (${left} left)`;
     }
     // Not my turn: the Move/Wall switch is hidden, so the Undo button takes its place.
-    this.q('.controls .actions').classList.toggle('waiting', !mineNow && undoSeat !== null);
+    this.q('.controls .actions').classList.toggle('waiting', !mineNow && (undoSeat !== null || (this.enabled && this.supportsPremoves)));
     this.updateHint();
   }
 
   private updateHint() {
     const st = this.s.state;
     const hint = this.q('.hint');
+    delete hint.dataset.turn;
     if (st.winner !== null) { hint.textContent = ''; return; }
     const u = this.s.undo;
     if (u) {
@@ -811,8 +816,9 @@ export class GameScreen {
       return;
     }
     if (this.queuing && !st.out[this.owner]) {
-      const prompt = this.board.wallMode ? 'Queue a wall' : 'Tap a glowing cell to queue a move';
-      hint.textContent = this.planning ? prompt : this.nameOf(st.turn) + '’s turn · ' + prompt;
+      hint.dataset.turn = 'plan';
+      hint.textContent = this.s.canAct(this.owner)
+        ? 'Planning mode · Your turn' : 'Planning mode · Moves play on your turn';
       return;
     }
     if (!this.s.canAct(st.turn)) {
@@ -821,9 +827,13 @@ export class GameScreen {
       const me = this.s.viewSeat;
       if (this.s.watching) hint.textContent = `👀 Watching · ${wait}`;
       else if (me !== null && st.out[me]) hint.textContent = `👀 You're out · ${wait}`;
-      else hint.textContent = wait;
+      else if (this.enabled && this.supportsPremoves) {
+        hint.dataset.turn = 'waiting';
+        hint.textContent = this.nameOf(st.turn) + '’s turn';
+      } else hint.textContent = wait;
       return;
     }
+    if (this.supportsPremoves && this.enabled) hint.dataset.turn = 'mine';
     const touch = matchMedia('(pointer: coarse)').matches;
     if (this.board.wallMode) {
       hint.textContent = touch ? 'Tap a spot to preview, tap again (or ✓) to place' : 'Click to place · right-click or R to rotate';

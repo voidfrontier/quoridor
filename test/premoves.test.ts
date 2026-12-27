@@ -1,6 +1,15 @@
 import { expect, it } from 'vitest';
 import { newGame, play, type Action } from '../src/shared/rules';
-import { project } from '../src/client/game/premoves';
+import { premoveMode, project } from '../src/client/game/premoves';
+
+it('keeps the board inactive until Plan and preserves saved moves until our turn', () => {
+  expect(premoveMode(false, false, 0)).toEqual({ interactive: false, execute: false, label: 'Plan Next Moves' });
+  expect(premoveMode(false, true, 1)).toEqual({ interactive: true, execute: false, label: 'Done Planning' });
+  expect(premoveMode(false, false, 1)).toEqual({ interactive: false, execute: false, label: 'Edit' });
+  expect(premoveMode(true, false, 1).execute).toBe(true);
+  expect(premoveMode(true, false, 0)).toEqual({ interactive: true, execute: false, label: 'Plan' });
+  expect(premoveMode(true, true, 1)).toEqual({ interactive: true, execute: false, label: 'Play' });
+});
 
 const move = (y: number, x = 4): Action => ({ type: 'move', x, y });
 const wall: Action = { type: 'wall', x: 3, y: 5, o: 'h' };

@@ -1540,7 +1540,7 @@ export class BoardView {
     if (this.activeSeat === null || input.winner !== null || input.turn !== this.activeSeat || this.busy) return;
     this.legal = pawnMoves(input, this.activeSeat);
     if (this.wallMode) return;
-    const col = SEAT_COLORS[this.activeSeat];
+    const col = this.projected ? 0x7945ef : SEAT_COLORS[this.activeSeat];
     for (const m of this.legal) {
       const dot = new Graphics().circle(0, 0, 14).fill({ color: col, alpha: 0.7 });
       dot.circle(0, 0, 22).stroke({ width: 4, color: col, alpha: 0.35 });
