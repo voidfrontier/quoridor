@@ -5,7 +5,7 @@ import { portraitFor, gojo } from './sorcerers';
 import { choreograph, jellyDance, danceTrack } from './dances';
 import { danceArt, isFantasy } from './dance-art';
 import { gsap } from 'gsap';
-import { Application, Container, Graphics, Point, Rectangle, UPDATE_PRIORITY, type FederatedPointerEvent } from 'pixi.js';
+import { Application, Container, Graphics, Text, Point, Rectangle, UPDATE_PRIORITY, type FederatedPointerEvent } from 'pixi.js';
 import { key } from '../../shared/team';
 import type { Mark, Target } from '../../shared/protocol';
 import { COLORS } from '../../shared/protocol';
@@ -48,6 +48,7 @@ const SEAT_COLORS = COLORS.map(hex);
 
 export interface BoardCallbacks {
   onAction(a: Action): void;
+  onPlanTarget?(a: Action): boolean;
   onInvalid(action: Action['type']): void;
 }
 
@@ -480,7 +481,7 @@ export class BoardView {
     this.drawBoard();
     this.ghost.visible = false;
     this.ghostPawn.visible = false;
-    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.magic.layer, this.fx.layer);
+    this.root.addChild(this.bg, this.tints, this.hints, this.ghostPawn, this.wallsLayer, this.ghost, this.trails.layer, this.pawnsLayer, this.plans, this.magic.layer, this.fx.layer);
     this.root.pivot.set(BOARD / 2, BOARD / 2);
     this.app.stage.addChild(this.root, this.screenFx.layer);
 
@@ -745,7 +746,7 @@ export class BoardView {
     this.refresh();
   }
 
-  private makeWall(w: Wall, by: number): Container {
+  private makeWall(w: Wall, by: number, preview = false): Container {
     const col = SEAT_COLORS[by];
     const c = new Container();
     const len = WALL_LEN, th = WALL_TH;
@@ -768,7 +769,7 @@ export class BoardView {
       light.rotation = body.rotation;
       drawShapes(light, magmaLight, col);
     }
-    this.wallSprites.set(`${w.x},${w.y},${w.o}`, c);
+    if (!preview) this.wallSprites.set(`${w.x},${w.y},${w.o}`, c);
     return c;
   }
 
@@ -1355,9 +1356,76 @@ export class BoardView {
 
   // ------------------------------------------------------------ input state
 
-  setActiveSeat(seat: number | null) {
+  private projected?: GameState;
+  private allowWalls = true;
+  private readonly plans = new Container();
+
+  highlightPlan(index: number) {
+    const badge = this.plans.children.find(child => child.label === 'step-' + index);
+    if (!badge || this.reducedMotion.matches) return;
+    gsap.fromTo(badge.scale, { x: 1, y: 1 }, {
+      x: 1.65, y: 1.65, duration: 0.25, repeat: 3, yoyo: true, overwrite: true,
+    });
+  }
+
+  showPlan(seat: number, steps: Action[]) {
+    clearLayer(this.plans);
+    if (!steps.length || !this.state) return;
+    let from = this.state.pawns[seat];
+    let first = true;
+    const path = this.plans.addChild(new Graphics());
+    const color = SEAT_COLORS[seat];
+    steps.forEach((step, i) => {
+      let x = cellCenter(step.x), y = cellCenter(step.y);
+      if (step.type === 'wall') {
+        const wall = this.plans.addChild(this.makeWall(step, seat, true));
+        wall.alpha = 0.48;
+        x = wall.x;
+        y = wall.y;
+        const edge = wall.addChild(new Graphics());
+        if (step.o === 'v') edge.rotation = Math.PI / 2;
+        for (let d = -WALL_LEN / 2; d < WALL_LEN / 2; d += 16) {
+          edge.moveTo(d, 0).lineTo(d + 9, 0);
+        }
+        edge.stroke({ width: 4, color: 0xffffff });
+      } else {
+        const dx = x - cellCenter(from.x), dy = y - cellCenter(from.y);
+        const length = Math.hypot(dx, dy);
+        for (let d = 18; d < length - 10; d += 18) {
+          path.circle(x - dx * d / length, y - dy * d / length, 5).fill(color);
+        }
+        from = step;
+        if (first) {
+          const pawn = new PawnSprite(seat, this.looks[seat]?.hat);
+          pawn.setWear(this.looks[seat]);
+          pawn.root.rotation = -this.viewRotation;
+          pawn.root.position.set(x, y);
+          pawn.ring.visible = false;
+          pawn.root.alpha = 0.45;
+          this.plans.addChild(pawn.root);
+          if (!this.reducedMotion.matches) gsap.to(pawn.root, { alpha: 0.68, duration: 0.7, repeat: -1, yoyo: true });
+          first = false;
+          x += 24;
+          y += 22;
+        }
+      }
+      const badge = this.plans.addChild(new Graphics().circle(0, 0, 20).fill(0x241452).stroke({ color: 0xffffff, width: 3 }));
+      badge.label = 'step-' + i;
+      badge.position.set(x, y);
+      badge.rotation = -this.viewRotation;
+      const label = badge.addChild(new Text({ text: String(i + 1), style: { fontSize: 25, fill: 0xffffff, fontWeight: 'bold' } }));
+      label.anchor.set(0.5);
+      if (label.width > 34) label.scale.set(34 / label.width);
+      if (!this.reducedMotion.matches) gsap.from(badge.scale, { x: 0, y: 0, duration: 0.15 });
+    });
+  }
+
+  setActiveSeat(seat: number | null, projected?: GameState, allowWalls = true) {
+    this.projected = projected;
+    this.allowWalls = allowWalls;
     this.activeSeat = seat;
     this.pending = null;
+    this.clearHover();
     this.onPendingChange(null);
     this.refresh();
   }
@@ -1387,7 +1455,7 @@ export class BoardView {
   confirmPending(start = this.perfStart()) {
     if (!this.pending || this.activeSeat === null || !this.state) return;
     const w = this.pending;
-    if (canPlaceWall(this.state, this.activeSeat, w)) {
+    if (canPlaceWall(this.projected ?? this.state, this.activeSeat, w)) {
       this.markPerfInput(start, 'wall');
       this.pending = null;
       this.onPendingChange(null);
@@ -1460,8 +1528,9 @@ export class BoardView {
       }
       if (!close) { this.danger.delete(i); this.danger.delete(100 + i); }
     }
-    if (this.activeSeat === null || s.winner !== null || s.turn !== this.activeSeat || this.busy) return;
-    this.legal = pawnMoves(s, this.activeSeat);
+    const input = this.projected ?? s;
+    if (this.activeSeat === null || input.winner !== null || input.turn !== this.activeSeat || this.busy) return;
+    this.legal = pawnMoves(input, this.activeSeat);
     if (this.wallMode) return;
     const col = SEAT_COLORS[this.activeSeat];
     for (const m of this.legal) {
@@ -1537,8 +1606,8 @@ export class BoardView {
   }
 
   private canInteract() {
-    return this.activeSeat !== null && !this.busy && this.state?.winner === null
-      && this.state?.turn === this.activeSeat;
+    return this.activeSeat !== null && !this.busy && (this.projected ?? this.state)?.winner === null
+      && (this.projected ?? this.state)?.turn === this.activeSeat;
   }
 
   private onPointerMove(e: FederatedPointerEvent) {
@@ -1547,8 +1616,8 @@ export class BoardView {
     if (e.pointerType === 'touch' && !this.wallMode) return;
     const p = this.boardPoint(e);
     const groove = this.wallMode ? this.orient : this.grooveAt(p.x, p.y);
-    const s = this.state!;
-    if (groove && s.wallsLeft[this.activeSeat!] > 0) {
+    const s = this.projected ?? this.state!;
+    if (this.allowWalls && groove && s.wallsLeft[this.activeSeat!] > 0) {
       if (!this.wallMode) this.orient = groove;
       const w = this.anchorAt(p.x, p.y, groove);
       if (!this.hoverWall || w.x !== this.hoverWall.x || w.y !== this.hoverWall.y || w.o !== this.hoverWall.o) {
@@ -1592,15 +1661,17 @@ export class BoardView {
     if (e.button === 2) return;
     const perfStart = this.perfStart();
     const p = this.boardPoint(e);
-    const s = this.state!;
+    const s = this.projected ?? this.state!;
     const seat = this.activeSeat!;
     const touch = e.pointerType !== 'mouse';
 
     const groove = this.wallMode ? this.orient : (touch ? null : this.grooveAt(p.x, p.y));
     if (groove) {
+      if (!this.allowWalls) return;
       if (s.wallsLeft[seat] <= 0) { this.cb.onInvalid('wall'); return; }
       if (!this.wallMode) this.orient = groove;
       const w = this.anchorAt(p.x, p.y, groove);
+      if (this.cb.onPlanTarget?.({ type: 'wall', ...w })) return;
       if (touch) {
         // First tap previews, tapping the same spot again places it.
         if (this.pending && this.pending.x === w.x && this.pending.y === w.y && this.pending.o === w.o) {
@@ -1626,6 +1697,7 @@ export class BoardView {
     }
     const c = this.cellAt(p.x, p.y);
     if (!c) return;
+    if (this.cb.onPlanTarget?.({ type: 'move', x: c.x, y: c.y })) return;
     if (this.legal.some((m) => m.x === c.x && m.y === c.y)) {
       this.markPerfInput(perfStart, 'move');
       this.clearHover();
@@ -1638,7 +1710,7 @@ export class BoardView {
   }
 
   private showGhost(w: Wall) {
-    const s = this.state!;
+    const s = this.projected ?? this.state!;
     const ok = this.activeSeat !== null && canPlaceWall(s, this.activeSeat, w);
     const g = this.ghost;
     gsap.killTweensOf(g, 'alpha');

@@ -1,8 +1,10 @@
 // The in-game screen: player cards, board, controls, emotes, banners and the
 // results overlay. Works the same for local and online sessions.
 
+import { ChessPawn, ChevronRight, createElement, Delete, LogOut, Menu, Play, Route, RectangleHorizontal, RectangleVertical, SlidersHorizontal, Volume2, X } from 'lucide';
 import { validTarget } from '../../shared/team';
-import { team, won } from '../../shared/rules';
+import { project } from './premoves';
+import { team, won, validate } from '../../shared/rules';
 import { titleName } from '../../shared/achievements';
 import { COLOR_NAMES, COLORS, EMOTES, type Emote, FATAL_ROOM_ERRORS, RECONNECT_MS } from '../../shared/protocol';
 import { unlockedEmotes } from '../../shared/cosmetics';
@@ -17,7 +19,7 @@ import { analyticsEnabled, track } from '../analytics';
 import { MatchAnalytics } from '../match-analytics';
 import { MatchLifecycle, type RematchSource } from '../match-lifecycle';
 import { uuid } from '../guest';
-import { buzz, setMood, sfx, startMusic } from '../audio';
+import { buzz, setMood, setSfx, sfx, sfxEnabled, startMusic } from '../audio';
 import { watch } from '../replay';
 import { share } from '../replay-pages';
 import { publicationButton } from '../community';
@@ -111,7 +113,7 @@ export class GameScreen {
     this.root = el(`
       <div class="game">
         <div class="topbar">
-          <button class="iconbtn" data-act="menu" aria-label="Leave game">✕</button>
+          <button class="iconbtn" data-act="menu" aria-label="Game menu" aria-haspopup="dialog"></button>
           <div class="roomcode"><span class="rc-title">${esc(opts.title)}</span><span class="watchers" role="status" hidden>👀 <b>0</b><span class="wl"> watching</span></span></div>
           ${this.s.state.formation && !this.s.watching ? '<button class="btn small white battle-ping" aria-pressed="false" data-act="ping">Ping</button>' : ''}
           <button class="iconbtn" data-act="emote" aria-label="Emotes">😀</button>
@@ -119,6 +121,24 @@ export class GameScreen {
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
+          <div class="planbar" hidden>
+            <button data-act="plan" hidden>Plan</button>
+            <span class="sequence"></span>
+            <button data-act="pop" aria-label="Remove last premove"></button>
+            <button data-act="clear" aria-label="Clear premoves"></button>
+          </div>
+          <dialog class="game-menu" aria-label="Game Menu">
+            <header>
+              <h2>Game Menu</h2>
+              <button class="iconbtn" data-act="resume" aria-label="Close menu"></button>
+            </header>
+            <label>Sound Effects <input type="checkbox" role="switch" name="effects"></label>
+            <label>Premove <input type="checkbox" role="switch" name="premoves"></label>
+            <label>Include Walls <input type="checkbox" role="switch" name="walls"></label>
+            ${this.s.mode === 'online' && !this.s.watching ? '<small>The turn timer keeps running.</small>' : ''}
+            <button class="btn green" data-act="resume" autofocus>Resume</button>
+            <button class="leave-game" data-act="confirm-leave">Leave Game</button>
+          </dialog>
           <div class="actions">
             <button class="btn small white undo" data-act="undo" aria-label="Undo your last move" hidden>↩️<span class="lbl"> Undo</span><span class="ucount"></span></button>
             <div class="seg" role="group" aria-label="Action">
@@ -134,12 +154,57 @@ export class GameScreen {
       </div>`);
     const wrap = this.root.querySelector<HTMLElement>('.boardwrap')!;
     this.board = new BoardView(wrap, {
-      onAction: (a) => this.act(a),
+      onAction: (a) => this.input(a),
+      onPlanTarget: target => {
+        if (!this.queuing || this.locked) return false;
+        const steps = this.plans[this.owner];
+        const last = steps.at(-1);
+        if (last && last.type === target.type && last.x === target.x && last.y === target.y &&
+            (last.type === 'move' || (target.type === 'wall' && last.o === target.o))) {
+          this.onButton('pop');
+          return true;
+        }
+        return false;
+      },
       onInvalid: (action) => {
         this.matchLifecycle.invalid(action);
         sfx.invalid(); buzz([20, 40, 20]);
       },
     });
+    this.q('[data-act=menu]').append(createElement(Menu));
+    this.q('.game-menu h2').prepend(createElement(SlidersHorizontal));
+    this.q('.game-menu header button').append(createElement(X, { width: 20 }));
+    this.q('.game-menu .green').prepend(createElement(Play, { width: 21, fill: 'currentColor' }));
+    this.q('.leave-game').prepend(createElement(LogOut, { width: 18 }));
+    const effects = this.q<HTMLInputElement>('[name=effects]');
+    effects.parentElement!.prepend(createElement(Volume2));
+    effects.onchange = () => {
+      setSfx(effects.checked);
+      sfx.click();
+    };
+    this.q('[data-act=pop]').append(createElement(Delete, { width: 19 }));
+    this.q('[data-act=clear]').append(createElement(X, { width: 19 }));
+    const enabled = this.q<HTMLInputElement>('[name=premoves]');
+    const walls = this.q<HTMLInputElement>('[name=walls]');
+    enabled.parentElement!.prepend(createElement(Route));
+    walls.parentElement!.prepend(createElement(RectangleHorizontal));
+    enabled.parentElement!.hidden = walls.parentElement!.hidden = !!this.s.watching;
+    enabled.checked = this.enabled;
+    walls.checked = this.includeWalls;
+    walls.disabled = !this.enabled;
+    enabled.onchange = walls.onchange = () => {
+      this.enabled = enabled.checked;
+      this.includeWalls = walls.checked;
+      walls.disabled = !this.enabled;
+      this.resetPlans();
+      this.configureInput();
+      this.setWallMode(false);
+      try {
+        localStorage.setItem('qp.premoves', String(this.enabled));
+        localStorage.setItem('qp.premoveWalls', String(this.includeWalls));
+      } catch { /* Session preferences still apply. */ }
+    };
+    document.addEventListener('visibilitychange', this.visibility);
     this.board.onDanger = (seat, steps) => this.onDanger(seat, steps);
     this.board.onPendingChange = (w) => {
       this.q('[data-act=place]').hidden = !w;
@@ -162,6 +227,17 @@ export class GameScreen {
       // Observe authoritative accepted actions immediately rather than waiting behind
       // animation promises. This preserves the first-action and checkpoint timing.
       this.observeLifecycle(e);
+      if (e.k === 'played') {
+        this.pendingAnimations++;
+        this.locked = true;
+        clearTimeout(this.execution);
+        if (e.auto) {
+          this.plans[e.seat] = [];
+          if (e.seat === this.s.viewSeat) this.planning = false;
+        }
+        this.board.showPlan(0, []);
+      }
+      if (e.k === 'undoAsk' || e.k === 'undone' || e.k === 'sync') this.resetPlans();
       this.queue = this.queue.then(() => (this.destroyed ? undefined : this.onEvent(e)));
     });
 
@@ -186,6 +262,8 @@ export class GameScreen {
   destroy() {
     if (this.destroyed) return;
     this.destroyed = true;
+    clearTimeout(this.execution);
+    document.removeEventListener('visibilitychange', this.visibility);
     this.endMatch('abandoned');
     this.off();
     cancelAnimationFrame(this.raf);
@@ -203,6 +281,8 @@ export class GameScreen {
     this.q('.offline-pill').classList.toggle('on', !online);
     if (!online && this.offlineSince === null) {
       this.offlineSince = Date.now();
+      this.resetPlans();
+      this.board.setActiveSeat(null);
       track('connection_lost', this.matchProps());
     } else if (online && this.offlineSince !== null) {
       const offline = Date.now() - this.offlineSince;
@@ -214,6 +294,7 @@ export class GameScreen {
         bot_took_over: offline >= RECONNECT_MS,
       });
       this.offlineSince = null;
+      if (!this.locked) this.configureInput();
     }
   }
 
@@ -309,7 +390,130 @@ export class GameScreen {
     });
   }
 
+  private enabled = preference('qp.premoves');
+  private includeWalls = preference('qp.premoveWalls');
+  private plans: Action[][] = [[], [], [], []];
+  private planning = false;
+  private locked = true;
+  private pendingAnimations = 0;
+  private execution?: number;
+  private available = 0;
+
+  private get owner() { return this.s.viewSeat ?? this.s.state.turn; }
+  private get queuing() {
+    return this.enabled && !this.s.watching && (this.planning ||
+      (this.s.viewSeat !== null && this.s.state.turn !== this.owner));
+  }
+
+  private visibility = () => {
+    if (document.hidden) this.resetPlans();
+    if (!this.locked) {
+      this.configureInput();
+      this.updateControls();
+    }
+  };
+
+  private resetPlans() {
+    clearTimeout(this.execution);
+    this.plans = [[], [], [], []];
+    this.planning = false;
+    this.board.showPlan(0, []);
+    this.q('.planbar').hidden = true;
+  }
+
+  private input(a: Action) {
+    if (this.locked || this.s.undo || document.hidden) return;
+    if (!this.queuing) {
+      if (this.s.canAct(this.owner)) {
+        this.plans[this.owner] = [];
+        this.act(a);
+      }
+      return;
+    }
+    if (a.type === 'wall' && !this.includeWalls) return;
+    this.plans[this.owner].push(a);
+    sfx.select();
+    this.configureInput();
+    if (!this.available && this.board.wallMode) this.setWallMode(false);
+    else this.updateControls();
+  }
+
+  private configureInput() {
+    clearTimeout(this.execution);
+    const st = this.s.state, seat = this.owner, steps = this.plans[seat];
+    const player = this.s.seats[seat];
+    if (this.locked || this.s.undo || this.s.watching || document.hidden || st.winner !== null ||
+        st.out[seat] || player?.kind !== 'local' || player.takeover || this.offlineSince !== null) {
+      this.board.setActiveSeat(null);
+      this.board.showPlan(0, []);
+      this.q('.planbar').hidden = true;
+      return;
+    }
+    const { board, valid } = project(st, seat, steps);
+    if (valid < steps.length) {
+      const count = steps.length - valid;
+      toast(count + (count === 1 ? ' premove' : ' premoves') + ' cancelled · board changed');
+      steps.length = valid;
+    }
+    const mine = this.s.canAct(seat);
+    const shared = this.s.viewSeat === null;
+    const visible = !shared || this.planning;
+    this.available = this.queuing ? (this.includeWalls ? board.wallsLeft[seat] : 0) : st.wallsLeft[seat];
+    this.board.setActiveSeat(this.queuing || mine ? seat : null, this.queuing ? board : undefined, !this.queuing || this.includeWalls);
+    this.board.showPlan(seat, visible ? steps : []);
+    this.q('.planbar').hidden = !this.enabled || (!mine && !steps.length);
+    const plan = this.q('[data-act=plan]');
+    plan.hidden = !mine;
+    const play = this.planning && steps.length > 0;
+    plan.classList.toggle('ready', play);
+    const icon = play ? Play : this.planning ? X : Route;
+    plan.replaceChildren(createElement(icon, { width: 18, height: 18, 'stroke-width': 2.5 }),
+      play ? 'Play' : this.planning ? 'Cancel' : 'Plan');
+    this.q('[data-act=pop]').hidden = !visible || !steps.length;
+    this.q('[data-act=clear]').hidden = !steps.length;
+    const sequence = this.q('.sequence');
+    sequence.replaceChildren();
+    if (visible && steps.length) {
+      steps.slice(0, 4).forEach((step, index) => {
+        const button = document.createElement('button');
+        button.className = step.type;
+        const action = step.type === 'move' ? 'pawn' : step.o === 'h' ? 'horizontal wall' : 'vertical wall';
+        button.title = 'Highlight premove ' + (index + 1) + ' · ' + action;
+        if (index) sequence.append(createElement(ChevronRight, { width: 12, height: 16 }));
+        const icon = step.type === 'move' ? ChessPawn : step.o === 'h' ? RectangleHorizontal : RectangleVertical;
+        button.append(createElement(icon, { width: 17, height: 17 }));
+        button.onclick = () => this.board.highlightPlan(index);
+        sequence.append(button);
+      });
+      const count = document.createElement('b');
+      count.setAttribute('role', 'status');
+      count.textContent = String(steps.length);
+      count.title = steps.length + ' queued';
+      count.setAttribute('aria-label', count.title);
+      sequence.append(count);
+    }
+    if (mine && !this.planning && steps.length) {
+      const ply = st.ply;
+      this.execution = window.setTimeout(() => {
+        if (this.destroyed || this.locked || document.hidden || this.s.state.ply !== ply ||
+            !this.s.canAct(seat) || !steps.length || this.s.seats[seat].takeover) return;
+        if (validate(this.s.state, seat, steps[0])) {
+          steps.length = 0;
+          this.configureInput();
+          this.updateControls();
+          return;
+        }
+        this.act(steps.shift()!);
+      }, 250);
+    }
+  }
+
   private act(a: Action) {
+    clearTimeout(this.execution);
+    this.locked = true;
+    this.planning = false;
+    this.board.showPlan(0, []);
+    this.q('.planbar').hidden = true;
     sfx.select();
     this.board.setActiveSeat(null); // lock input until the move resolves
     this.s.act(a);
@@ -331,6 +535,8 @@ export class GameScreen {
         }
         this.hideTauntChip();
         await this.board.play(e.seat, e.a, this.s.state);
+        this.pendingAnimations--;
+        if (this.pendingAnimations || this.destroyed) break;
         this.afterChange(false);
         if (!this.s.state.formation && e.a.type === 'wall' && !e.auto) this.offerTaunt(e.seat, e.before);
         break;
@@ -353,6 +559,7 @@ export class GameScreen {
         break;
       case 'error':
         if (['illegal_move', 'illegal_wall', 'no_walls_left', 'stale', 'not_your_turn'].includes(e.code)) {
+          this.resetPlans();
           sfx.invalid();
           toast(e.message.includes('_') ? 'Not allowed!' : e.message);
           this.afterChange(false);
@@ -366,6 +573,7 @@ export class GameScreen {
         }
         break;
       case 'undoAsk':
+        this.gameMenu.close();
         // The game is frozen while the others decide.
         this.board.cancelPending();
         this.board.setActiveSeat(null);
@@ -379,6 +587,10 @@ export class GameScreen {
         this.onUndoNo(e.seat, e.by, e.reason);
         break;
       case 'room':
+        if (this.s.seats[this.owner]?.takeover) {
+          this.resetPlans();
+          this.board.setActiveSeat(null);
+        }
         this.board.setLooks(this.looks());
         this.renderUndo();
         this.updateWatchers();
@@ -399,6 +611,8 @@ export class GameScreen {
     }
     this.renderPlayers();
     if (st.winner !== null) {
+      this.gameMenu.close();
+      this.resetPlans();
       this.board.setActiveSeat(null);
       this.updateControls();
       this.sawResult = true;
@@ -407,11 +621,12 @@ export class GameScreen {
     }
     this.checkKnockedOut();
     const canAct = this.s.canAct(st.turn);
-    this.board.setActiveSeat(canAct ? st.turn : null);
+    this.locked = this.pendingAnimations > 0;
+    this.configureInput();
     // On touch screens every turn starts in Move, so a stray tap can't drop a wall.
     const newTurn = this.announcedTurn !== st.ply;
     const resetToMove = newTurn && this.board.wallMode && matchMedia('(pointer: coarse)').matches;
-    if (resetToMove || (st.wallsLeft[st.turn] <= 0 && this.board.wallMode)) this.setWallMode(false);
+    if (resetToMove || (this.available <= 0 && this.board.wallMode)) this.setWallMode(false);
     this.updateControls();
     if (newTurn) {
       this.announcedTurn = st.ply;
@@ -552,10 +767,10 @@ export class GameScreen {
 
   private updateControls() {
     const st = this.s.state;
-    const mineNow = st.winner === null && this.s.canAct(st.turn);
+    const mineNow = st.winner === null && !this.s.undo && !st.out[this.owner] && (this.s.canAct(st.turn) || this.queuing);
     const seg = this.q('.controls .seg');
     seg.style.visibility = mineNow ? 'visible' : 'hidden';
-    const left = st.wallsLeft[st.turn] ?? 0;
+    const left = this.available;
     this.q('.wallcount').textContent = `×${left}`;
     this.q<HTMLButtonElement>('[data-act=wall]').disabled = left <= 0;
     this.q('[data-act=rotate]').hidden = !(mineNow && this.board.wallMode);
@@ -587,6 +802,11 @@ export class GameScreen {
       hint.textContent = u.seat === this.s.viewSeat
         ? `⏪ Asking to undo… waiting for ${waiting.join(', ')}`
         : `⏪ ${this.nameOf(u.seat)} asked to undo`;
+      return;
+    }
+    if (this.queuing && !st.out[this.owner]) {
+      const prompt = this.board.wallMode ? 'Queue a wall' : 'Tap a glowing cell to queue a move';
+      hint.textContent = this.planning ? prompt : this.nameOf(st.turn) + '’s turn · ' + prompt;
       return;
     }
     if (!this.s.canAct(st.turn)) {
@@ -627,10 +847,39 @@ export class GameScreen {
     if (on) toast('Tap a square, pawn or wall gap. Repeat to remove.');
   }
 
+  private get gameMenu() { return this.q<HTMLDialogElement>('.game-menu'); }
+
   private onButton(act: string) {
     if (act === 'ping') { this.setPing(!this.board.ping); return; }
     if (this.board.ping) this.setPing(false);
     switch (act) {
+      case 'menu':
+        this.closeTray();
+        this.stopAiming();
+        this.q<HTMLInputElement>('[name=effects]').checked = sfxEnabled();
+        this.gameMenu.showModal();
+        sfx.click();
+        break;
+      case 'resume':
+        this.gameMenu.close();
+        sfx.click();
+        break;
+      case 'confirm-leave':
+        this.gameMenu.close();
+        this.confirmLeave();
+        break;
+      case 'plan':
+      case 'pop':
+      case 'clear': {
+        if (this.locked || this.s.watching) return;
+        const steps = this.plans[this.owner];
+        if (act === 'plan') this.planning = !this.planning;
+        else if (act === 'pop') steps.pop();
+        else steps.length = 0;
+        this.configureInput();
+        this.setWallMode(false);
+        break;
+      }
       case 'move': sfx.click(); this.setWallMode(false); break;
       case 'wall': sfx.click(); this.setWallMode(true); break;
       case 'rotate': this.board.rotateWall(); break;
@@ -638,7 +887,6 @@ export class GameScreen {
       case 'emote': this.stopAiming(); this.toggleTray(); break;
       case 'taunt': this.sendTaunt(); break;
       case 'aim-cancel': this.stopAiming(); break;
-      case 'menu': this.confirmLeave(); break;
       case 'replay': if (this.s.recording) watch(this.s.recording, this.s, () => this.requestRematch('replay')); break;
       case 'rematch':
         sfx.click();
@@ -666,12 +914,19 @@ export class GameScreen {
   }
 
   private onKey(e: KeyboardEvent) {
+    if (this.gameMenu.open) return;
     if ((e.target as HTMLElement)?.tagName === 'INPUT') return;
     const k = e.key.toLowerCase();
     if (k === 'r' || k === ' ') { e.preventDefault(); this.board.rotateWall(); }
-    if (k === 'w') this.setWallMode(!this.board.wallMode);
+    if (k === 'w' && this.available) this.setWallMode(!this.board.wallMode);
     if (k === 'm') this.setWallMode(false);
-    if (k === 'escape') { this.board.cancelPending(); this.setWallMode(false); this.stopAiming(); }
+    if (k === 'backspace' && this.plans[this.owner].length) { e.preventDefault(); this.onButton('pop'); }
+    if (k === 'escape') {
+      if (this.plans[this.owner].length) this.onButton('clear');
+      this.board.cancelPending();
+      this.setWallMode(false);
+      this.stopAiming();
+    }
     if (k === 'enter') this.board.confirmPending();
     if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); this.askUndo(); }
   }
@@ -1372,4 +1627,9 @@ export class GameScreen {
       </div>`);
     this.root.appendChild(this.overlay);
   }
+}
+
+function preference(key: string) {
+  try { return localStorage.getItem(key) !== 'false'; }
+  catch { return true; }
 }

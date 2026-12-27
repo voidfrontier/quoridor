@@ -492,3 +492,87 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.planbar {
+  container-type: inline-size;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  width: min(100%, 356px); padding: 6px 7px 9px; margin-bottom: 4px;
+  color: var(--ink); background: #efe9ff; border-radius: 18px;
+  box-shadow: 0 4px 0 var(--overlay);
+}
+.planbar button, .sequence {
+  display: flex; align-items: center; justify-content: center;
+}
+.planbar button {
+  gap: 5px; border: 0; border-radius: 12px; cursor: pointer;
+  background: white; color: var(--ink); font: 700 15px var(--font);
+  min-height: 36px; min-width: 36px; padding: 0 6px; box-shadow: 0 3px 0 #c9bdf2;
+}
+.planbar button:hover { filter: brightness(.96); }
+.planbar button:active { transform: translateY(2px); box-shadow: none; }
+.planbar [data-act=plan] { background: var(--sun); box-shadow: 0 3px 0 #d99a00; padding: 0 10px; }
+.planbar [data-act=plan].ready { background: var(--green); box-shadow: 0 3px 0 #2f9e40; }
+.planbar:has(.sequence:empty):has([data-act=clear][hidden]) [data-act=plan] { flex: 1; }
+.planbar [data-act=clear] { color: #b92e52; background: #ffe1e8; box-shadow: 0 3px 0 #f3abc0; }
+.sequence:not(:empty) { flex: 1; }
+.sequence > svg { color: #8069bf; }
+.sequence button { min-width: 30px; min-height: 32px; border-radius: 10px; }
+.sequence .move { background: #c6eeff; box-shadow: 0 3px 0 #88c7ed; }
+.sequence .wall { background: #ffe3aa; box-shadow: 0 3px 0 #eebd72; }
+.sequence:has(button:nth-of-type(4)) > svg { width: 8px; }
+.sequence b {
+  background: var(--ink); color: white; font-size: 13px; text-align: center;
+  margin-left: 6px; padding: 3px 6px; min-width: 22px; border-radius: 20px;
+}
+@container (max-width: 334px) {
+  .sequence button:nth-of-type(4), .sequence > svg:nth-of-type(3) { display: none; }
+}
+@container (max-width: 304px) {
+  .sequence > svg { width: 8px; }
+  .sequence button { margin: 0 1px; min-width: 26px; padding: 0 3px; }
+  .planbar [data-act=plan] { padding: 0 6px; }
+}
+@container (max-width: 270px) {
+  .sequence button:nth-of-type(3), .sequence > svg { display: none; }
+}
+/* The hidden desktop emote button balances the menu button. */
+.game .topbar:has([data-act=menu]):not(:has(.battle-ping)) {
+  display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px;
+}
+.game-menu {
+  margin: auto; padding: 20px; border: 0; border-radius: 26px;
+  width: min(354px, 92vw); max-height: 94dvh; background: white; color: var(--ink);
+  box-shadow: 0 7px 0 #c9bdf2, 0 18px 40px var(--overlay);
+}
+.game-menu[open] { display: grid; gap: 10px; animation: card-in .3s ease-out; }
+.game-menu::backdrop { background: rgba(36, 20, 82, .55); }
+.game-menu header, .game-menu h2, .game-menu label, .leave-game {
+  display: flex; align-items: center; gap: 10px;
+}
+.game-menu header { justify-content: space-between; margin-bottom: 8px; }
+.game-menu h2 { margin: 0; font-size: 24px; }
+.game-menu h2 svg { background: var(--sun); padding: 8px; width: 38px; height: 38px; border-radius: 13px; }
+.game-menu .iconbtn { width: 36px; height: 36px; background: #f2eeff; box-shadow: 0 3px 0 #c9bdf2; }
+.game-menu label {
+  padding: 11px 12px; background: #f2eeff; border-radius: 15px;
+  cursor: pointer; font-weight: 700; font-size: 16px;
+}
+.game-menu label svg { color: #7044d6; width: 21px; }
+.game-menu .green { margin: 8px 0 4px; }
+.game-menu small { color: var(--ink-soft); text-align: center; }
+.leave-game {
+  background: transparent; color: #c12f4b; border: 0; justify-content: center;
+  font: 700 16px var(--font); cursor: pointer; min-height: 40px; border-radius: 14px;
+}
+.leave-game:hover { background: #ffedf1; }
+.game-menu input {
+  appearance: none; margin: 0 0 0 auto; padding: 3px; width: 46px; height: 26px;
+  border-radius: 99px; background: #ab9cd7; cursor: pointer;
+}
+.game-menu input::before {
+  content: ''; display: block; width: 20px; height: 20px; border-radius: 50%;
+  background: white; box-shadow: 0 2px 0 #24145233; transition: transform .15s;
+}
+.game-menu input:checked { background: #38bd63; }
+.game-menu input:checked::before { transform: translateX(20px); }
+.game-menu label:has(:disabled) { opacity: .55; cursor: default; }

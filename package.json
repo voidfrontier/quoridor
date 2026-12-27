@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "gsap": "^3.15.1",
+    "lucide": "^1.96.0",
     "pixi.js": "^8.15.0",
     "posthog-js": "^1.457.5"
   },
