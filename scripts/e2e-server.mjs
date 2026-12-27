@@ -578,7 +578,15 @@ async function wardrobeRoom(hat = 'dragon') {
   const skin = hat === 'butterfly' ? 'geto' : 'gojo';
   const a = await connect('Sky', `cos=${hat}.magma.${dance}&wear=1.knight.ember.sunmark.chick&fx=1${skin === 'geto' ? 6 : 4}1321`);
   const secondary = hat === 'worldtree' ? 'levitate' : hat === 'genesis' ? 'crosscut' : 'supernova';
-  const b = await connect('Moon', `cos=universe.galaxy.${secondary}${secondary === 'supernova' ? '' : '&fx=156112'}`);
+  const kawaii = hat === 'adaptation';
+  const princess = {
+    hat: 'mochi-crown', wall: 'candy-kingdom', dance: secondary, outfit: 'princess', wings: 'cherub',
+    face: 'bandage', pet: 'dream-dragon', skin: 'bubblegum', aura: 'ribbon', trail: 'cotton', victory: 'hearts',
+  };
+  const matchesPrincess = cos => Object.entries(princess).every(([key, id]) => cos[key] === id);
+  const b = await connect('Moon', kawaii
+    ? `cos=mochi-crown.candy-kingdom.${secondary}&wear=1.princess.cherub.bandage.dream-dragon&fx=178503`
+    : `cos=universe.galaxy.${secondary}${secondary === 'supernova' ? '' : '&fx=156112'}`);
   const w = await connect('Star', 'watch=1');
   const clients = [a, b, w];
   const snapshots = [];
@@ -589,10 +597,10 @@ async function wardrobeRoom(hat = 'dragon') {
     ok(rooms.every(r => JSON.stringify(r.game) === JSON.stringify(state)
       && r.seats[0].cos.hat === hat && r.seats[0].cos.dance === dance
       && r.seats[0].cos.skin === skin && r.seats[0].cos.aura === 'volt' && r.seats[1].cos.dance === secondary
-      && (secondary === 'supernova' ? !r.seats[1].cos.skin : r.seats[1].cos.skin === 'sukuna' && r.seats[1].cos.aura === 'rift-red')
+      && (kawaii ? matchesPrincess(r.seats[1].cos) : secondary === 'supernova' ? !r.seats[1].cos.skin : r.seats[1].cos.skin === 'sukuna' && r.seats[1].cos.aura === 'rift-red')
       && r.seats[0].cos.trail === 'echo' && r.seats[0].cos.spawn === 'phase' && r.seats[0].cos.victory === 'nova'
       && r.seats[0].cos.pet === 'chick' && r.seats[0].cos.face === 'sunmark'
-      && r.seats[0].cos.wings === 'ember' && r.seats[0].cos.outfit === 'knight' && !r.seats[1].cos.pet && r.seats[1].cos.wall === 'galaxy'),
+      && r.seats[0].cos.wings === 'ember' && r.seats[0].cos.outfit === 'knight' && (kawaii || (!r.seats[1].cos.pet && r.seats[1].cos.wall === 'galaxy'))),
       'wardrobe: two players and spectator agree on ' + label);
     snapshots.push(state);
     return state;
@@ -621,7 +629,7 @@ async function wardrobeRoom(hat = 'dragon') {
     ok(final.winner === 0 && replay.info.seats[0].cos.hat === hat && replay.info.seats[0].cos.dance === dance
       && replay.info.seats[0].cos.skin === skin && replay.info.seats[0].cos.victory === 'nova'
       && replay.info.seats[0].cos.pet === 'chick' && replay.info.seats[0].cos.wings === 'ember'
-      && replay.info.seats[1].cos.hat === 'universe', 'wardrobe: replay retains outfits');
+      && (kawaii ? matchesPrincess(replay.info.seats[1].cos) : replay.info.seats[1].cos.hat === 'universe'), 'wardrobe: replay retains outfits');
     a.send({ t: 'rematch' });
     b.send({ t: 'rematch' });
     const next = await sync(m => m.room?.phase === 'playing' && m.room.game.ply === 0, 'rematch');
@@ -651,7 +659,7 @@ async function wardrobeRoom(hat = 'dragon') {
 try {
   if (process.argv.includes('--badges')) await onlineBadges();
   else if (process.argv.includes('--wardrobe')) {
-    for (const hat of ['dragon', 'butterfly', 'worldtree', 'genesis']) await wardrobeRoom(hat);
+    for (const hat of ['dragon', 'butterfly', 'worldtree', 'genesis', 'adaptation']) await wardrobeRoom(hat);
   }
   else {
     await presenceCheck();

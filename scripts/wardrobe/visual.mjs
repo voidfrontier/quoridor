@@ -118,12 +118,13 @@ try {
     const board = new BoardView(host, {});
     try {
       board.setLooks(
-        Array.from({ length: 4 }, () => ({
-          hat: 'classic',
+        Array.from({ length: 4 }, (_, i) => ({
+          hat: ['classic', 'mochi-crown', 'moon-bunny', 'strawberry'][i],
           wall: 'classic',
           dance: 'levitate',
-          aura: 'cosmic',
-          trail: 'rainbow',
+          aura: ['cosmic', 'ribbon', 'love', 'cosmic'][i],
+          trail: ['rainbow', 'paws', 'cotton', 'rainbow'][i],
+          victory: 'hearts',
         })),
       );
       await board.sync(newGame(4));
@@ -138,6 +139,8 @@ try {
       for (const pawn of board.pawns) pawn.moving = false;
       for (let i = 0; i < 80; i++) board.tick(16);
       if (board.trails.layer.children.length) throw Error('Trail leak');
+      board.celebrate(0);
+      if (!board.fx.live.some(p => p.shape === 'heart')) throw Error('Missing victory hearts');
       window.checkBoard = board;
     } catch (e) {
       board.destroy();

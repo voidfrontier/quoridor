@@ -1,3 +1,4 @@
+import { evolveMochi } from '../shared/kawaii';
 // XP, level and equipped cosmetics, kept in this browser (localStorage `qp.progress`).
 // Guests have no account, so progress lives where their guest id lives.
 
@@ -202,6 +203,7 @@ function rewardLines(rewards: JourneyReward[]): XpLine[] {
 function rememberUnlocks(s: Stored, before: number, beforeDays: number): CosmeticItem[] {
   if (isGm()) return [];
   const beforeLv = levelFor(before), afterLv = levelFor(s.xp);
+  s.hat = evolveMochi(s.hat, beforeLv, afterLv);
   const afterDays = earnedJourneyDays(s.journey);
   const unlocked = [
     ...unlocksBetween(beforeLv, afterLv),
