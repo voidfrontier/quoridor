@@ -7,6 +7,7 @@ import { sfx, sfxEnabled, setSfx } from './audio';
 import { supported, type Recording } from './recordings';
 import { el, esc, toast } from './ui';
 import { addShareButton, cards, closeSheet, fetchReplay, unpackReplay, page, sheet, summary } from './replay-pages';
+import { fetchCommunityRecording } from './community';
 import { showLibrary } from './replay-library';
 import { duration, isReaction, markerGroups, replayIndex, stats, type RecordedEvent } from './replay-model';
 import type { Session } from './session';
@@ -16,9 +17,15 @@ export function openLibrary() {
   showLibrary(watch);
 }
 
-export async function openLink(code: string, embedded = false) {
+export async function openLink(code: string, kind: 'legacy' | 'embedded' | 'community' = 'legacy') {
   history.replaceState(history.state, '', location.pathname);
   try {
+    if (kind === 'community') {
+      watch(await fetchCommunityRecording(code));
+      track('public_replay_opened');
+      return;
+    }
+    const embedded = kind === 'embedded';
     const replay = embedded ? await unpackReplay(code) : await fetchReplay(code);
     if (!supported(replay)) throw Error();
     watch(embedded ? { replay } : { replay, code });

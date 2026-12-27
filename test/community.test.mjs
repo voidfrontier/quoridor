@@ -208,7 +208,7 @@ it('binds online uploads to match, participant, expiry and exact replay includin
     first: 0,
     names: ['A', 'B', 'C', 'D'],
     reactions: 0,
-    info: { mode: 'friends', formation: 'Parallel', seats: [{ bot: false, cos: { hat: 'starlight-crown', wings: 'starlight-wings', skin: 'gojo', title: 'private' } }, ...Array(3).fill({ bot: false })] },
+    info: { mode: 'friends', formation: 'Parallel', seats: [{ bot: false, cos: { hat: 'starlight-crown', wings: 'starlight-wings', skin: 'gojo', wall: 'candy', trail: 'echo', title: 'private' } }, ...Array(3).fill({ bot: false })] },
     events: [
       { t: 'out', seat: 0, ms: 5 },
       { t: 'out', seat: 1, ms: 10 },
@@ -234,6 +234,17 @@ it('binds online uploads to match, participant, expiry and exact replay includin
   expect(watched.replay.info.formation).toBe('Parallel');
   expect(published.info.seats[0].cos).toBeUndefined();
   expect(communityRecording(published, undefined).replay.info.seats[0].cos).toBeUndefined();
-  expect((await unpackReplay(await packReplay(replay))).info.formation).toBe('Parallel');
+  expect(published.portraits).toEqual(entry.portraits);
+  const shared = await unpackReplay(await packReplay(replay));
+  expect(shared.info.formation).toBe('Parallel');
+  expect(shared.info.seats[0].cos).toEqual({ ...decodePortrait(entry.portraits[0]), wall: 'candy', trail: 'echo' });
+  expect(shared.info.seats[1]).toEqual({ bot: false });
+  expect((await request('/' + code, 'DELETE', key)).ok).toBe(true);
+  expect((await upload(key, { ...body, includeOutfits: true })).ok).toBe(true);
+  const [next] = (await (await request()).json()).entries;
+  expect((await request('/' + entry.id)).status).toBe(404);
+  const direct = await (await request('/' + next.id)).json();
+  expect(direct.info.seats).toEqual(shared.info.seats);
+  expect(JSON.stringify(direct)).not.toContain('private');
   sql.close();
 });

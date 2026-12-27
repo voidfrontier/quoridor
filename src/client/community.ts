@@ -3,8 +3,18 @@ import { decodePortrait, type CommunityEntry } from '../shared/community';
 import { avatarPortrait } from './avatar-portrait';
 import { track } from './analytics';
 import { communityRecording, supported, type Recording } from './recordings';
+import { publicShareButton } from './replay-pages';
 import { duration } from './replay-model';
 import { el, esc, toast } from './ui';
+
+export async function fetchCommunityRecording(id: string): Promise<Recording> {
+  if (!/^[a-f0-9-]{36}$/.test(id)) throw Error();
+  const response = await fetch('/api/community/' + id);
+  if (!response.ok) throw Error();
+  const { portraits, ...replay } = await response.json();
+  if (!supported(replay)) throw Error();
+  return { ...communityRecording(replay, portraits), publicId: id };
+}
 
 type Access = Pick<Recording, 'code' | 'publishKey'>;
 type Publication = Required<Access> & { expires: number; started: number };
@@ -38,8 +48,8 @@ export function publicationButton(item: Partial<Recording>, refresh?: () => void
     if (
       !confirm(
         remove
-          ? 'Remove this replay from Community Replays? Existing Share links stay active.'
-          : 'Publish player nicknames, equipped pawn appearances, moves and reactions for up to 30 days after the match? Confirm the players agree. Use this browser to unpublish. Clearing site data removes your controls.',
+          ? 'Remove this replay from Community Replays? Community links will stop working. Private copies stay active.'
+          : 'Publish player nicknames, equipped outfits and effects, moves and reactions for up to 30 days after the match? Confirm the players agree. Use this browser to unpublish. Clearing site data removes your controls.',
       )
     )
       return;
@@ -58,7 +68,13 @@ export function publicationButton(item: Partial<Recording>, refresh?: () => void
         headers: { Authorization: 'Bearer ' + publishKey },
         body:
           !remove && item.replay && item.expires
-            ? JSON.stringify({ replay: item.replay, proof: item.proof, expires: item.expires, includePortraits: true })
+            ? JSON.stringify({
+                replay: item.replay,
+                proof: item.proof,
+                expires: item.expires,
+                includePortraits: true,
+                includeOutfits: true,
+              })
             : undefined,
       });
       if (res.status === 404 || (!remove && [400, 409, 413, 429].includes(res.status))) {
@@ -125,16 +141,14 @@ export function gallery(list: HTMLElement, watch: (item: Recording) => void) {
           <p>${moves} moves · ${duration(ms)}</p><time class="muted">Published ${new Date(published).toLocaleString()}</time>
           <footer><button class="btn entry">▶ Watch</button></footer></article>`);
         const button = card.querySelector('button')!;
+        button.after(publicShareButton(id));
         button.onclick = async () => {
           button.disabled = true;
           track('public_replay_play_clicked');
           try {
-            const response = await fetch('/api/community/' + id);
-            if (!response.ok) throw Error();
-            const replay = await response.json();
-            if (!supported(replay)) throw Error();
+            const recording = await fetchCommunityRecording(id);
             if (card.isConnected && !card.closest('[hidden]')) {
-              watch(communityRecording(replay, entry.portraits));
+              watch(recording);
               track('public_replay_opened');
             }
           } catch {

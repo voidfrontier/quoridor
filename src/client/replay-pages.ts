@@ -71,7 +71,7 @@ export async function share(item: Recording) {
   if (
     !confirm(
       expires
-        ? 'Copy a permanent replay link containing player names, moves and reactions? Anyone with it can keep a copy. This does not publish to Community Replays.'
+        ? 'Copy a permanent replay link containing player names, outfits, moves and reactions? Anyone with it can keep a copy. This does not publish to Community Replays.'
         : 'Anyone with this link can see player names and reactions for 30 days after the match. Copy link?',
     )
   )
@@ -85,6 +85,10 @@ export async function share(item: Recording) {
     toast(expires ? 'Could not create a replay link in this browser.' : 'Link unavailable or expired.');
     return;
   }
+  await copyLink(url);
+}
+
+async function copyLink(url: string) {
   try {
     await navigator.clipboard.writeText(url);
     void refreshJourney('share_replay').catch(() => {});
@@ -94,9 +98,18 @@ export async function share(item: Recording) {
   }
 }
 
+export function publicShareButton(id: string) {
+  const button = el<HTMLButtonElement>('<button class="btn small blue">Share link</button>');
+  button.onclick = () => void copyLink(location.origin + '/#community=' + id);
+  return button;
+}
+
 export function addShareButton(parent: HTMLElement, item: Recording) {
-  const code = item.code;
-  if (!code) {
+  if (item.publicId) {
+    parent.append(publicShareButton(item.publicId));
+    return;
+  }
+  if (!item.code) {
     parent.remove();
     return;
   }

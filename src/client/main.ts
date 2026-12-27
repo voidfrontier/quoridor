@@ -724,7 +724,8 @@ function howTo() {
 // ----------------------------------------------------------------- boot
 
 const embeddedReplay = location.hash.startsWith('#replay=') ? location.hash.slice(8) : '';
-if (embeddedReplay) history.replaceState(history.state, '', location.pathname + location.search);
+const communityId = location.hash.startsWith('#community=') ? location.hash.slice(11) : '';
+if (embeddedReplay || communityId) history.replaceState(history.state, '', location.pathname + location.search);
 const params = new URLSearchParams(location.search);
 const deepRoom = (params.get('room') ?? '').toUpperCase();
 initAnalytics();
@@ -746,7 +747,7 @@ if (isValidCode(deepRoom)) {
     joinRoom(deepRoom, 'friends', { watch, via: 'link' });
   });
 }
-else if (!embeddedReplay && !params.has('replay') && ['2', '4'].includes(params.get('quick') ?? '')) {
+else if (!embeddedReplay && !communityId && !params.has('replay') && ['2', '4'].includes(params.get('quick') ?? '')) {
   const size = params.get('quick') === '4' ? 4 : 2;
   const url = new URL(location.href);
   url.searchParams.delete('quick');
@@ -756,7 +757,8 @@ else if (!embeddedReplay && !params.has('replay') && ['2', '4'].includes(params.
 }
 else {
   menu();
-  if (embeddedReplay) void openLink(embeddedReplay, true);
+  if (communityId) void openLink(communityId, 'community');
+  else if (embeddedReplay) void openLink(embeddedReplay, 'embedded');
   else if (params.has('replay')) void openLink(params.get('replay')!);
   else void maybeShowWhatsNew(() => app.querySelector('.wn-dot')?.setAttribute('hidden', ''));
 }
