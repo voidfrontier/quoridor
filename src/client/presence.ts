@@ -27,6 +27,17 @@ function emit(c: PresenceCounts | null) {
   listeners.forEach((fn) => fn(c));
 }
 
+export async function postBroadcast(key: string | null, command: object) {
+  if (!key) throw new Error('GM required');
+  const res = await fetch('/api/presence', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'X-GM-Key': key },
+    body: JSON.stringify({ action: 'broadcast', ...command }),
+  });
+  if (!res.ok) throw new Error('Broadcast failed');
+  emit(await res.json() as PresenceCounts);
+}
+
 function schedule(delay: number) {
   clearTimeout(timer);
   timer = window.setTimeout(() => void beat(), Math.max(0, delay));

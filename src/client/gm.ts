@@ -2,6 +2,7 @@
 // where the game master types the secret (or turns GM off again).
 
 import './gm.css';
+import { mountControl } from './broadcast';
 import { guessLimiter } from '../shared/gm';
 import { activateGm, deactivateGm, isGm } from './progress';
 import { confetti } from './wardrobe';
@@ -26,8 +27,7 @@ export function openGmDoor() {
       <div class="card">
         <div class="gm-crown">👑</div>
         ${on
-          ? `<h2>Game Master</h2><p class="muted">You're the GM on this device.</p>
-             <button class="btn white" data-act="off">Turn off GM</button>`
+          ? ''
           : `<h2>Secret door</h2>
              <form class="gm-form"><input class="text" name="key" type="password" autocomplete="off"
                autocapitalize="off" spellcheck="false" maxlength="200" placeholder="Secret key" aria-label="Secret key" />
@@ -35,7 +35,8 @@ export function openGmDoor() {
              <button class="btn green" type="submit">Unlock</button></form>`}
         <button class="btn ghost" data-act="close" style="margin-top:10px">Close</button>
       </div></div>`);
-  const close = () => node.remove();
+  const dispose = on ? mountControl(node.querySelector('.card')!) : null;
+  const close = () => { dispose?.(); node.remove(); };
   node.addEventListener('click', (e) => {
     const t = e.target as HTMLElement;
     if (t === node || t.closest('[data-act=close]')) close();
@@ -54,7 +55,7 @@ export function openGmDoor() {
       card.innerHTML = '<div class="gm-crown big">👑</div><h2>Welcome, Game Master</h2><p class="muted">Everything is unlocked.</p>';
       confetti(card, 48);
       sfx.confettiPop();
-      window.setTimeout(close, 1800);
+      window.setTimeout(() => { if (node.isConnected) { close(); openGmDoor(); } }, 1200);
       return;
     }
     limiter.miss(Date.now());

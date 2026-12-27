@@ -1,3 +1,5 @@
+import type { Bulletin } from './broadcast';
+
 // "Who's online" counter shared by the client and the Presence Durable Object.
 //
 // Every open tab sends a small heartbeat (POST /api/presence) about once a minute while it is
@@ -34,6 +36,7 @@ export interface PresenceBeat {
 }
 
 export interface PresenceCounts {
+  bulletin?: Bulletin;
   /** Everyone with the game open, including the menu. */
   online: number;
   /** In a game: online rooms, vs bot and Pass & Play. */

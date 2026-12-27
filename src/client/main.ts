@@ -24,6 +24,7 @@ import { mountInstallChip, initPwa } from './pwa';
 import { onPresence, presencePill, setPresence, startPresence } from './presence';
 import { liveScreen } from './live';
 import { mountVersionLabel } from './version';
+import { mountBulletin } from './broadcast';
 import { openGmDoor, wiggle } from './gm';
 import { GM_TAPS, tapCounter } from '../shared/gm';
 import { initBackground, openBackgroundPicker } from './bg';
@@ -189,6 +190,7 @@ function menu() {
   const daily = mountDailyJourney();
   node.querySelector('.journey-slot')!.replaceWith(daily.node);
   const liveN = node.querySelector<HTMLElement>('.live-n')!;
+  const stopBulletin = mountBulletin(node);
   const offLive = onPresence((c) => {
     const n = c?.games ?? 0;
     liveN.hidden = n === 0;
@@ -226,7 +228,7 @@ function menu() {
       node.querySelector('.stats')!.textContent = `⭐ ${p.rating} rating · ${p.wins} wins in ${p.games} online games`;
     }
   }).catch(() => { /* offline is fine */ });
-  show(node, () => { online.stop(); offLive(); chip.stop(); offInstall(); offHall(); daily.stop(); }, 'menu');
+  show(node, () => { online.stop(); stopBulletin(); offLive(); chip.stop(); offInstall(); offHall(); daily.stop(); }, 'menu');
 }
 
 // ------------------------------------------------------------ live games

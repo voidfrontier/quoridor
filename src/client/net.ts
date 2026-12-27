@@ -5,6 +5,7 @@ import type { PlayerCount } from '../shared/rules';
 import type { LiveList } from '../shared/live';
 import { rememberHallProof } from './hall-access';
 import { guest } from './guest';
+import { autoHunt } from './broadcast';
 import { equipped, gmProof } from './progress';
 import { selectedRewards } from './rewards';
 import { encodeWear } from '../shared/accessories';
@@ -109,6 +110,7 @@ export class MatchQueue {
     if (battle) q.set('battle', '1');
     const gm = gmProof();
     if (gm) q.set('gm', gm);
+    if (gm && size === 2 && autoHunt()) q.set('hunt', '1');
     this.ws = new WebSocket(wsUrl(`/api/match?${q}`));
     this.ws.onmessage = (ev) => {
       try {
