@@ -8,6 +8,7 @@ export interface Recording {
   proof?: string;
   expires?: number;
   community?: boolean;
+  publicId?: string;
   // Private to this browser and never included in shared replay JSON.
   seat?: number | null;
 }

@@ -7,7 +7,7 @@ function reply(value: unknown, status = 200) {
   return Response.json(value, { status, headers: { 'Cache-Control': 'no-store' } });
 }
 
-function publicReplay(r: Replay): Replay {
+function publicReplay(r: Replay, includeOutfits = false): Replay {
   return {
     version: r.version,
     first: r.first,
@@ -18,7 +18,7 @@ function publicReplay(r: Replay): Replay {
       mode: r.info!.mode,
       formation: r.info!.formation,
       champion: r.info!.champion,
-      seats: r.info!.seats.map((seat) => replaySeat(seat, r.info?.mode === 'bot' && !!r.info.champion)),
+      seats: r.info!.seats.map((seat) => replaySeat(seat, includeOutfits || (r.info?.mode === 'bot' && !!r.info.champion))),
     },
     events: r.events.map((e) => {
       if (e.t !== 'play') return e;
@@ -54,11 +54,13 @@ export async function community(req: Request, db: D1Database) {
   const id = url.pathname.match(/^\/api\/community\/([a-f0-9-]{36})$/)?.[1];
   if (!id) return missing();
   if (req.method === 'GET') {
-    const data = await db
-      .prepare('SELECT data FROM replays WHERE public_id = ? AND expires > ?')
+    const row = await db
+      .prepare('SELECT data, summary FROM replays WHERE public_id = ? AND published IS NOT NULL AND expires > ?')
       .bind(id, now)
-      .first<string>('data');
-    return data ? reply(publicReplay(JSON.parse(data))) : missing();
+      .first<{ data: string; summary: string }>();
+    if (!row) return missing();
+    const { portraits, includeOutfits } = JSON.parse(row.summary);
+    return reply({ ...publicReplay(JSON.parse(row.data), includeOutfits === true), portraits });
   }
   if (req.method !== 'PUT' && req.method !== 'DELETE') return reply({}, 405);
   const key = req.headers.get('Authorization')?.match(/^Bearer ([a-f0-9-]{36})$/)?.[1];
@@ -81,6 +83,7 @@ export async function community(req: Request, db: D1Database) {
   if (req.body) {
     let replay: Replay;
     let expires: number;
+    let includeOutfits = false;
     let portraits: (string | null)[] | undefined;
     try {
       const input = await readReplayBody(req.body);
@@ -97,7 +100,8 @@ export async function community(req: Request, db: D1Database) {
           !(await replayProof(db, id, key, expires, input.replay, input.proof))
         )
           return missing();
-        replay = publicReplay(input.replay);
+        includeOutfits = input.includeOutfits === true;
+        replay = publicReplay(input.replay, includeOutfits);
       }
       // Older clients did not include appearance in their publish consent.
       // Only new explicit opt-in uploads expose a compact portrait summary.
@@ -113,6 +117,7 @@ export async function community(req: Request, db: D1Database) {
       names: replay.names,
       mode: replay.info!.mode,
       team: !!replay.info!.formation,
+      ...(includeOutfits ? { includeOutfits } : {}),
       ...(portraits ? { portraits } : {}),
       moves: replay.events.filter((e) => e.t === 'play').length,
       ms: replay.events.at(-1)?.ms ?? 0,

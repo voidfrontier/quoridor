@@ -28,8 +28,8 @@ export async function readReplayBody(stream: ReadableStream<Uint8Array>) {
 }
 
 // Use the same allowlist for links, uploads and public reads. Older seats lack a look.
-export function replaySeat({ bot, cos }: ReplayInfo['seats'][number], champion: boolean) {
-  if (!champion || !cos) return { bot };
+export function replaySeat({ bot, cos }: ReplayInfo['seats'][number], includeOutfits: boolean) {
+  if (!includeOutfits || !cos) return { bot };
   const look = cleanCosmetics(cos);
   if (titleName(cos.title)) look.title = cos.title;
   return { bot, cos: look };
@@ -63,7 +63,7 @@ export function checkedReplay(r: Replay): Replay {
   const seats = info.seats.map((seat, i) => {
     const { bot } = seat;
     if (typeof bot !== 'boolean' || (champion && bot !== (i !== 0))) invalid();
-    return replaySeat(seat, champion);
+    return replaySeat(seat, true);
   });
   const clean: Replay = {
     version: 2,

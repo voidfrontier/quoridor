@@ -74,7 +74,7 @@ the device. Shared links and older recordings default to Player 1. Older recordi
 metadata or a share code appear under All with an unknown mode.
 
 - **Share** copies a self-contained link for new online and Vs Bot Champion games. The compressed URL
-  fragment contains names, moves and reactions. It omits cosmetics and publishing credentials. The link
+  fragment contains names, recorded outfits, moves and reactions. It omits publishing credentials. The link
   never uploads the replay to D1 and cannot be revoked. Some messaging apps may truncate long links.
   Older Quick Match links still use their original 30-day server lifetime.
 - Online players receive the replay at game end. Spectators cannot publish. Pass & Play and
@@ -84,13 +84,16 @@ metadata or a share code appear under All with an unknown mode.
   last room save may be lost if a room hibernates before its next checkpoint.
 
 **Community Replays** lists 20 published matches per page. Choose **Publish replay** on the results
-screen or in **My Replays**. Ask the other players first. Nicknames, moves and reactions become public. With explicit confirmation, recorded pawn appearances also appear in the Community listing and during playback. Older entries without appearance data keep plain avatars.
+screen or in **My Replays**. Ask the other players first. Nicknames, moves and reactions become public. With confirmation, the listing shows pawn portraits and playback includes recorded outfits and effects. Older entries without appearance data keep plain avatars.
 Quick Match, public and private rooms, and Team Battle use server-signed recordings. Vs Bot Champion
 is labeled local. The server checks legal play and a finished game but cannot verify the bot's identity.
 
+Anyone can use **Share link** on a Community card or in the viewer. The `/#community=<public-id>`
+link opens that match directly and stops working on unpublish or expiry. Private copies remain playable.
+
 Only Publish uploads a new replay to D1. The first publisher can unpublish from the same browser, even
 after the local game rotates out of the last 20. Clearing site data loses this control. Unpublish deletes
-the new server copy. Previously shared links are independent. Online publication expires 30 days after
+the new server copy. Previously shared private links are independent. Online publication expires 30 days after
 the game ends, Champion 30 days after it starts. A daily cron removes expired rows.
 
 Apply migrations through `0007_replay_signing.sql` before deployment. Keep the signing table private
