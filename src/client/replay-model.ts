@@ -2,6 +2,22 @@ import { frames, type Replay } from '../shared/replay';
 
 export type RecordedEvent = Replay['events'][number];
 export const isReaction = (e: RecordedEvent) => e.t === 'emote' || e.t === 'throw';
+
+export const impactMs = 760;
+
+// Let reactions overlap subsequent moves. Share a single budget across the match
+// so even a sustained volley cannot add more than eight seconds at 1×.
+export function reactionDelays(events: RecordedEvent[], shown: (e: RecordedEvent) => boolean) {
+  const delays = events.map((event, index) => {
+    const next = events[index + 1];
+    if (!next || !shown(event) || !isReaction(event)) return 0;
+    const floor = event.t === 'throw' ? impactMs + 140 : event.e.length > 4 ? 1000 : 450;
+    const spacing = isReaction(next) && shown(next) ? Math.min(350, floor) : floor;
+    return Math.max(0, spacing - (next.ms - event.ms));
+  });
+  const total = delays.reduce((sum, ms) => sum + ms, 0);
+  return total > 8000 ? delays.map(ms => ms * 8000 / total) : delays;
+}
 export const duration = (ms: number) => {
   const seconds = Math.floor(ms / 1000);
   return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');

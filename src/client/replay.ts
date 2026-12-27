@@ -9,9 +9,10 @@ import { el, esc, toast } from './ui';
 import { addShareButton, cards, closeSheet, fetchReplay, unpackReplay, page, sheet, summary } from './replay-pages';
 import { fetchCommunityRecording } from './community';
 import { showLibrary } from './replay-library';
-import { duration, isReaction, markerGroups, replayIndex, stats, type RecordedEvent } from './replay-model';
+import { duration, isReaction, markerGroups, reactionDelays, replayIndex, stats, type RecordedEvent } from './replay-model';
 import type { Session } from './session';
 import './replay.css';
+import { replayEffects } from './replay-effects';
 
 export function openLibrary() {
   showLibrary(watch);
@@ -144,15 +145,18 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
     due = 0;
   const shown = (e: RecordedEvent) =>
     !isReaction(e) || (prefs.reactions && (e.seat >= 0 || prefs.spectators));
+  const effects = replayEffects(root, board, prefs.speed);
+  let delays = reactionDelays(r.events, shown);
   function gap() {
     const ms = (r.events[i]?.ms ?? 0) - (r.events[i - 1]?.ms ?? 0);
-    return Math.min(ms, prefs.smart ? 2000 : Infinity) / prefs.speed;
+    return (Math.min(ms, prefs.smart ? 2000 : Infinity) + (delays[i - 1] ?? 0)) / prefs.speed;
   }
   function pause() {
     if (timer) remaining = Math.max(0, due - performance.now());
     clearTimeout(timer);
     timer = 0;
     running = false;
+    if (i !== n) effects.pause();
     primary.textContent = i === n ? 'Restart' : 'Play';
   }
   function schedule() {
@@ -179,11 +183,12 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
     }
     running = true;
     primary.textContent = 'Pause';
+    effects.resume();
     schedule();
   }
   function cancelEffects() {
     clearTimeout(celebration);
-    root.querySelectorAll('.effect').forEach((x) => x.remove());
+    effects.clear();
   }
   function seek(index: number) {
     pause();
@@ -250,7 +255,7 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
       pending = undefined;
       return void render(target);
     }
-    if (e && shown(e) && (e.t === 'throw' || e.t === 'emote')) effect(root, board, e);
+    if (e && shown(e) && (e.t === 'throw' || e.t === 'emote')) effects.show(e);
     if (i === n) {
       if (animate && running) finish();
       else pause();
@@ -333,6 +338,7 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
         if (timer) remaining = Math.max(0, due - performance.now());
         if (i > 0) remaining *= old / speeds[j];
         prefs.speed = speeds[j];
+        effects.speed(prefs.speed);
         preferencesChanged();
         schedule();
       }),
@@ -349,8 +355,10 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
       const input = label.querySelector('input')!;
       input.checked = prefs[key];
       input.onchange = () => {
+        const before = gap();
         prefs[key] = input.checked;
-        if (key === 'smart' && i > 0) remaining = gap();
+        delays = reactionDelays(r.events, shown);
+        if (i > 0 && i < n) remaining = Math.max(0, remaining + gap() - before);
         if (!input.checked) cancelEffects();
         preferencesChanged();
       };
@@ -476,40 +484,4 @@ export function watch(item: Recording, session?: Session, onRematch?: () => void
   void render(0).then(() => {
     if (!closed) void refreshJourney(item.community ? 'community_replay' : 'open_replay').catch(() => {});
   });
-}
-
-function effect(d: HTMLElement, board: BoardView, e: Extract<RecordedEvent, { t: 'throw' | 'emote' }>) {
-  const box = d.getBoundingClientRect();
-  const from = board.pawnPoint(e.seat) ?? { x: box.left + box.width / 2, y: box.bottom - 120 };
-  const to = e.t === 'throw' ? board.pawnPoint(e.to) : null;
-  const icon = el('<span class="effect"></span>');
-  icon.textContent = e.t === 'throw' ? e.s : e.e;
-  const phrase = e.t === 'emote' && e.e.length > 4;
-  if (phrase) icon.classList.add('phrase');
-  icon.style.left = Math.max(4, Math.min(from.x - box.left - 14, box.width * (phrase ? 0.44 : 0.92))) + 'px';
-  icon.style.top = from.y - box.top + d.scrollTop - 20 + 'px';
-  d.append(icon);
-  if (e.t === 'throw') sfx.toss();
-  if (e.t === 'emote') {
-    sfx.emote();
-    if (e.seat >= 0) board.emoteHop(e.seat, false);
-  }
-  const dx = to ? to.x - from.x : 0,
-    dy = to ? to.y - from.y : -60;
-  icon.animate(
-    [
-      { transform: 'translate(0,0)' },
-      { transform: `translate(${dx / 2}px,${dy / 2 - 35}px)` },
-      { transform: `translate(${dx}px,${dy}px)`, opacity: to ? 1 : 0 },
-    ],
-    to ? 360 : 1100,
-  ).onfinish = () => {
-    if (icon.isConnected && to && e.t === 'throw') {
-      const kind = e.s === '🍅' ? 'tomato' : 'poop';
-      board.splatPawn(e.to, kind);
-      board.react(e.to, kind === 'tomato' ? 'angry' : 'sad', 1800);
-      sfx.splat(kind);
-    }
-    icon.remove();
-  };
 }
