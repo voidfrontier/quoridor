@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Bug Fixes
+
+- Keep the mobile game board steady during turn changes, wall selection, and premove planning instead of jumping or resizing as the controls change. ([#94](https://github.com/voidfrontier/quoridor/pull/94), [161a29c](https://github.com/voidfrontier/quoridor/commit/161a29ce7d731f9f0eca80a2f4a4a11ed1254c4f))
+
 ## [1.11.23](https://github.com/voidfrontier/quoridor/compare/v1.11.22...v1.11.23) (2026-12-27)
 
 ### Features
