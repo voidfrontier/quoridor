@@ -6,6 +6,7 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
+- Unlock Deku at level 15, Bakugo at level 23 and All Might at level 35 in Wardrobe. ([bad952b](https://github.com/voidfrontier/quoridor/commit/bad952bd92fd91dad628f24a2280cbc64db0d5d5))
 - During another player's turn, tap Plan Next Moves to queue moves or walls. Tap Done Planning to save them for your turn. ([#93](https://github.com/voidfrontier/quoridor/pull/93), [e79e392](https://github.com/voidfrontier/quoridor/commit/e79e3928dbcaf463f080d45c61c598c0ddd66740))
 
 ## [1.11.22](https://github.com/voidfrontier/quoridor/compare/v1.11.21...v1.11.22) (2026-12-27)
