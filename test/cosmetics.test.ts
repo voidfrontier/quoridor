@@ -32,11 +32,12 @@ describe('unlock ladder', () => {
       9: ['eggshell', 'flip', '🤔'],
       10: ['bricks', 'jellypal', 'love'],
       12: ['loaf', 'pixel-eyes', '😭'],
-      15: ['dust', 'mochi-baby', 'paws', '💀'],
+      15: ['deku', 'dust', 'mochi-baby', 'paws', '💀'],
       20: ['gojo', 'volt', '👀'],
+      23: ['bakugo', 'gem', 'portal'],
       25: ['echo', 'mochi-bow', 'sukuna', '💯'],
       30: ['dragon', 'flame', 'geto'],
-      35: ['kitsune', 'mochi-angel', 'saturn', 'teddy'],
+      35: ['all-might', 'kitsune', 'mochi-angel', 'saturn', 'teddy'],
       37: ['blossoms', 'phase', 'shortcake'],
       47: ['adaptation', 'aurora', 'cotton', 'wisp'],
       48: ['butterfly', 'hearts', 'prism'],
@@ -148,7 +149,7 @@ describe('Fantasy collections', () => {
     const rewards = unlocksBetween(28, 37);
     expect(Object.fromEntries(rewards.map(item => [item.id, item.level]))).toEqual({
       magma: 29, dragon: 30, awakening: 31, universe: 32, galaxy: 33, supernova: 34,
-      kitsune: 35, sakura: 36, blossoms: 37,
+      'all-might': 35, kitsune: 35, sakura: 36, blossoms: 37,
       lava: 29, flame: 30, geto: 30, 'galaxy-skin': 32, cosmic: 33, nova: 34, saturn: 35, 'luna-pet': 36, phase: 37, teddy: 35, 'mochi-angel': 35, shortcake: 37,
     });
   });

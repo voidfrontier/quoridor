@@ -315,6 +315,9 @@ export interface CosmeticItem {
 export const effects: CosmeticItem[] = [
   { kind: 'aura', id: 'orbit-blue', name: 'Azure Orbit', level: 1 },
   { kind: 'aura', id: 'rift-red', name: 'Crimson Rift', level: 1 },
+  { kind: 'skin', id: 'deku', name: 'Deku', level: 15 },
+  { kind: 'skin', id: 'bakugo', name: 'Bakugo', level: 23 },
+  { kind: 'skin', id: 'all-might', name: 'All Might', level: 35 },
   { kind: 'skin', id: 'gojo', name: 'Gojo Satoru', level: 20 },
   { kind: 'skin', id: 'sukuna', name: 'Ryomen Sukuna', level: 25 },
   { kind: 'skin', id: 'geto', name: 'Geto Suguru', level: 30 },
@@ -351,7 +354,7 @@ export function cleanEffects(raw: Record<string,unknown>, level=Infinity): Effec
 
 // Version 1: one digit per slot. Append only, never reorder or reuse a code.
 const wireEffects = {
-  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum'],
+  skin: ['', 'galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum', 'deku', 'bakugo', 'all-might'],
   aura: ['', 'volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red', 'love', 'ribbon'],
   trail: ['', 'rainbow', 'dust', 'echo', 'paws', 'cotton'],
   spawn: ['', 'portal', 'phase'],

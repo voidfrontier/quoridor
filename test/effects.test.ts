@@ -12,6 +12,9 @@ import { accents } from '../src/client/game/effects';
 
 describe('Wardrobe effects', () => {
   it.each([
+    ['deku', 15],
+    ['bakugo', 23],
+    ['all-might', 35],
     ['gojo', 20],
     ['sukuna', 25],
     ['geto', 30],

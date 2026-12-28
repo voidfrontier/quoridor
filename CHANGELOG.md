@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. This file is generated from [Conventional Commits](https://www.conventionalcommits.org) by `scripts/release/release.mjs`.
 
+## Unreleased
+
+### Features
+
+- Unlock Deku at level 15, Bakugo at level 23 and All Might at level 35 in Wardrobe. ([#95](https://github.com/voidfrontier/quoridor/pull/95), [bad952b](https://github.com/voidfrontier/quoridor/commit/bad952bd92fd91dad628f24a2280cbc64db0d5d5))
+
 ## [1.11.24](https://github.com/voidfrontier/quoridor/compare/v1.11.23...v1.11.24) (2026-12-28)
 
 ### Bug Fixes
