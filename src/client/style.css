@@ -583,3 +583,31 @@ input.code { text-transform: uppercase; letter-spacing: 6px; text-align: center;
 .game-menu input:checked { background: #38bd63; }
 .game-menu input:checked::before { transform: translateX(20px); }
 .game-menu label:has(:disabled) { opacity: .55; cursor: default; }
+
+/* Keep the mobile board's grid track constant across the turn lifecycle. The plan
+   slot depends on the match/settings, not on whether input is temporarily locked.
+   The action and hint slots do not collapse when their contents change. */
+.planbar-slot, .hint-slot { display: contents; }
+@media not all and (min-width: 900px) and (min-aspect-ratio: 5/4) {
+  .pcard .steps { min-width: 34px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .controls .actions { height: 54px; flex: 0 0 54px; }
+  .planbar-slot {
+    display: flex; align-items: flex-start;
+    width: min(100%, 356px); height: 55px; flex: 0 0 55px;
+  }
+  .planbar-slot .planbar { width: 100%; }
+  .planbar.editing:has(.ready) { flex-wrap: nowrap; }
+  .planbar.editing .ready { flex-basis: auto; white-space: nowrap; }
+  /* Preserve the full action label and total queue count on narrow screens. */
+  .planbar.editing:has(.ready) .sequence button:nth-of-type(n+2),
+  .planbar.editing:has(.ready) .sequence > svg { display: none; }
+  .hint-slot {
+    width: 100%; height: 42px; flex: 0 0 42px;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .controls .hint {
+    max-width: 100%; min-height: 0; line-height: 17px;
+    overflow-wrap: anywhere; overflow: hidden;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  }
+}

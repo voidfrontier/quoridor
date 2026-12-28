@@ -16,6 +16,7 @@ on:
       - 'src/shared/community.ts'
       - 'scripts/lobby/**'
       - 'scripts/team-hints/**'
+      - 'scripts/board-layout/**'
       - 'src/client/style.css'
       - 'src/shared/daily-journey.ts'
       - 'scripts/journey/**'
@@ -57,6 +58,8 @@ jobs:
         if: ${{ !cancelled() }}
       - run: node scripts/team-hints/visual.mjs
         if: ${{ !cancelled() }}
+      - run: node scripts/board-layout/visual.mjs
+        if: ${{ !cancelled() }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -90,5 +93,12 @@ jobs:
         with:
           name: wardrobe-equip-ui
           path: wardrobe-equip-results/*.png
+          if-no-files-found: ignore
+          retention-days: 5
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: board-layout-ui
+          path: board-layout-results/*.png
           if-no-files-found: ignore
           retention-days: 5

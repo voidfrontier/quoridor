@@ -121,11 +121,13 @@ export class GameScreen {
         <div class="players ${n === 4 ? 'p4' : ''}"></div>
         <div class="boardwrap"><div class="vignette"></div></div>
         <div class="controls">
-          <div class="planbar" hidden>
-            <button data-act="plan" hidden>Plan</button>
-            <span class="sequence"></span>
-            <button data-act="pop" aria-label="Remove last premove"></button>
-            <button data-act="clear" aria-label="Clear premoves"></button>
+          <div class="planbar-slot" ${this.supportsPremoves && this.enabled ? '' : 'hidden'}>
+            <div class="planbar" hidden>
+              <button data-act="plan" hidden>Plan</button>
+              <span class="sequence"></span>
+              <button data-act="pop" aria-label="Remove last premove"></button>
+              <button data-act="clear" aria-label="Clear premoves"></button>
+            </div>
           </div>
           <dialog class="game-menu" aria-label="Game Menu">
             <header>
@@ -148,7 +150,7 @@ export class GameScreen {
             <button class="btn small white" data-act="rotate" aria-label="Rotate wall" hidden>↻<span class="lbl"> Rotate</span></button>
             <button class="btn small green" data-act="place" aria-label="Place wall" hidden>✓<span class="lbl"> Place</span></button>
           </div>
-          <div class="hint"></div>
+          <div class="hint-slot"><div class="hint"></div></div>
         </div>
         <div class="offline-pill">Reconnecting…</div>
       </div>`);
@@ -194,6 +196,7 @@ export class GameScreen {
     walls.disabled = !this.enabled;
     enabled.onchange = walls.onchange = () => {
       this.enabled = enabled.checked;
+      this.q('.planbar-slot').hidden = !this.enabled || !this.supportsPremoves;
       this.includeWalls = walls.checked;
       walls.disabled = !this.enabled;
       this.resetPlans();

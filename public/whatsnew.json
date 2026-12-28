@@ -1,6 +1,26 @@
 {
-  "latest": "1.11.22",
+  "latest": "1.11.24",
   "releases": [
+    {
+      "version": "1.11.24",
+      "date": "2026-12-28",
+      "items": [
+        {
+          "kind": "fix",
+          "text": "The board stays steady when turns change and while planning moves"
+        }
+      ]
+    },
+    {
+      "version": "1.11.23",
+      "date": "2026-12-27",
+      "items": [
+        {
+          "kind": "new",
+          "text": "Make premove planning opt-in while waiting"
+        }
+      ]
+    },
     {
       "version": "1.11.22",
       "date": "2026-12-27",
@@ -176,26 +196,6 @@
         {
           "kind": "new",
           "text": "Community Replays shows equipped pawn appearances on newly published matches"
-        }
-      ]
-    },
-    {
-      "version": "1.11.8",
-      "date": "2026-12-22",
-      "items": [
-        {
-          "kind": "new",
-          "text": "Add daily quests, streaks and Starlight rewards"
-        }
-      ]
-    },
-    {
-      "version": "1.11.7",
-      "date": "2026-12-22",
-      "items": [
-        {
-          "kind": "fix",
-          "text": "Preserve Champion wardrobes when sharing and publishing"
         }
       ]
     }

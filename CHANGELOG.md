@@ -6,7 +6,18 @@ All notable changes to this project are documented here. This file is generated 
 
 ### Features
 
-- Unlock Deku at level 15, Bakugo at level 23 and All Might at level 35 in Wardrobe. ([bad952b](https://github.com/voidfrontier/quoridor/commit/bad952bd92fd91dad628f24a2280cbc64db0d5d5))
+- Unlock Deku at level 15, Bakugo at level 23 and All Might at level 35 in Wardrobe. ([#95](https://github.com/voidfrontier/quoridor/pull/95), [bad952b](https://github.com/voidfrontier/quoridor/commit/bad952bd92fd91dad628f24a2280cbc64db0d5d5))
+
+## [1.11.24](https://github.com/voidfrontier/quoridor/compare/v1.11.23...v1.11.24) (2026-12-28)
+
+### Bug Fixes
+
+- Keep the mobile game board steady during turn changes, wall selection, and premove planning instead of jumping or resizing as the controls change. ([#94](https://github.com/voidfrontier/quoridor/pull/94), [161a29c](https://github.com/voidfrontier/quoridor/commit/161a29ce7d731f9f0eca80a2f4a4a11ed1254c4f))
+
+## [1.11.23](https://github.com/voidfrontier/quoridor/compare/v1.11.22...v1.11.23) (2026-12-27)
+
+### Features
+
 - During another player's turn, tap Plan Next Moves to queue moves or walls. Tap Done Planning to save them for your turn. ([#93](https://github.com/voidfrontier/quoridor/pull/93), [e79e392](https://github.com/voidfrontier/quoridor/commit/e79e3928dbcaf463f080d45c61c598c0ddd66740))
 
 ## [1.11.22](https://github.com/voidfrontier/quoridor/compare/v1.11.21...v1.11.22) (2026-12-27)
