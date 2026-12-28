@@ -85,7 +85,7 @@ describe('Wardrobe catalog contracts', () => {
   });
   it('pins the original codes so a reordered mapping cannot silently change old looks', () => {
     const values = [
-      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum'],
+      ['galaxy-skin', 'lava', 'holo', 'gojo', 'sukuna', 'geto', 'bubblegum', 'deku', 'bakugo', 'all-might'],
       ['volt', 'flame', 'cosmic', 'glitch', 'orbit-blue', 'rift-red', 'love', 'ribbon'],
       ['rainbow', 'dust', 'echo', 'paws', 'cotton'],
       ['portal', 'phase'],
@@ -96,7 +96,7 @@ describe('Wardrobe catalog contracts', () => {
     values.forEach((ids, i) =>
       ids.forEach((id, j) => {
         const digits = ['0', '0', '0', '0', '0'];
-        digits[i] = String(j + 1);
+        digits[i] = (j + 1).toString(36);
         expect(decodeEffects('1' + digits.join(''))).toEqual({ [keys[i]]: id });
       }),
     );
